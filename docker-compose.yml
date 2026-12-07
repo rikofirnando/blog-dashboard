@@ -1,0 +1,172 @@
+x-runtime: &runtime
+  image: riko-blog:local
+  restart: unless-stopped
+  init: true
+  read_only: true
+  tmpfs:
+    - /tmp
+  security_opt:
+    - no-new-privileges:true
+  networks: [internal]
+  volumes:
+    - uploads:/uploads
+
+x-database-url: &database-url postgres://blog:${DB_PASSWORD:?Set DB_PASSWORD}@db:5432/blog
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/run/postgresql
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      POSTGRES_DB: blog
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./scripts/init-db.sh:/docker-entrypoint-initdb.d/01-role.sh:ro
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "blog", "-d", "blog"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  app:
+    <<: *runtime
+    build: .
+    networks: [internal, outbound]
+    environment:
+      DATABASE_URL: *database-url
+      APP_URL: ${APP_URL:?Set APP_URL}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:?Set SEED_ADMIN_EMAIL}
+      AUTH_SECRET: ${AUTH_SECRET:-}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
+      AUTH_TRUST_CLOUDFLARE: ${AUTH_TRUST_CLOUDFLARE:-false}
+      SMTP_URL: ${SMTP_URL:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      IMAGE_UPLOAD_MAX_BYTES: ${IMAGE_UPLOAD_MAX_BYTES:-20000000}
+      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+      PUBLIC_REVALIDATE_SECRET: ${PUBLIC_REVALIDATE_SECRET:-}
+      WORKER_HEALTH_URL: http://worker:3001/health
+      SOCIAL_WEBHOOK_URL: ${SOCIAL_WEBHOOK_URL:-}
+      SOCIAL_WEBHOOK_TOKEN: ${SOCIAL_WEBHOOK_TOKEN:-}
+    depends_on:
+      db:
+        condition: service_healthy
+      worker:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+
+  worker:
+    pull_policy: never
+    <<: *runtime
+    command: ["node", "dist/worker.js"]
+    networks: [internal, outbound]
+    environment:
+      DATABASE_URL: *database-url
+      APP_URL: ${APP_URL:?Set APP_URL}
+      INTERNAL_APP_URL: http://app:3000
+      PUBLIC_REVALIDATE_SECRET: ${PUBLIC_REVALIDATE_SECRET:-}
+      CF_ZONE_ID: ${CF_ZONE_ID:-}
+      CF_API_TOKEN: ${CF_API_TOKEN:-}
+      SMTP_URL: ${SMTP_URL:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      COMMENT_NOTIFY_EMAIL: ${COMMENT_NOTIFY_EMAIL:-}
+      SOCIAL_WEBHOOK_URL: ${SOCIAL_WEBHOOK_URL:-}
+      SOCIAL_WEBHOOK_TOKEN: ${SOCIAL_WEBHOOK_TOKEN:-}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:?Set SEED_ADMIN_EMAIL}
+      IMAGE_UPLOAD_MAX_BYTES: ${IMAGE_UPLOAD_MAX_BYTES:-20000000}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health').then(r => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  cloudflared:
+    image: cloudflare/cloudflared:${CLOUDFLARED_VERSION:-latest}
+    profiles: [production]
+    command: ["tunnel", "--no-autoupdate", "--metrics", "127.0.0.1:20241", "run"]
+    restart: unless-stopped
+    user: "65532:65532"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [internal, outbound]
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "cloudflared", "tunnel", "--metrics", "127.0.0.1:20241", "ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  backup:
+    image: riko-blog-backup:local
+    build:
+      context: .
+      dockerfile: Dockerfile.backup
+    profiles: [production]
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [internal, outbound]
+    environment:
+      DATABASE_URL: *database-url
+      RESTIC_PASSWORD: ${RESTIC_PASSWORD:-}
+      RESTIC_OFFSITE_REPOSITORY: ${RESTIC_OFFSITE_REPOSITORY:-}
+      BACKUP_HOST: ${BACKUP_HOST:-riko-blog}
+      BACKUP_ALERT_URL: ${BACKUP_ALERT_URL:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-}
+      B2_ACCOUNT_ID: ${B2_ACCOUNT_ID:-}
+      B2_ACCOUNT_KEY: ${B2_ACCOUNT_KEY:-}
+    volumes:
+      - uploads:/uploads:ro
+      - type: bind
+        source: ${BACKUP_DIR:-./backups}
+        target: /backup
+        bind:
+          create_host_path: false
+    depends_on:
+      db:
+        condition: service_healthy
+      app:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/backup-scheduler"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+networks:
+  internal:
+    internal: true
+  outbound:
+
+volumes:
+  pgdata:
+  uploads:

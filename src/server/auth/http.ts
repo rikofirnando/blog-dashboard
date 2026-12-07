@@ -1,0 +1,79 @@
+import { isIP } from "node:net";
+import type { z } from "zod";
+import { privateDigest } from "./crypto";
+import { AuthError } from "./errors";
+import { readSessionCookie, sessionCookie } from "./session";
+
+export function json(body: unknown, status = 200, session?: string) {
+  const headers = new Headers({ "Cache-Control": "no-store" });
+  if (session !== undefined) headers.set("Set-Cookie", sessionCookie(session));
+  return Response.json(body, { status, headers });
+}
+
+export function api<Context = unknown>(handler: (request: Request, context: Context) => Promise<Response>) {
+  return async (request: Request, context: Context) => {
+    try {
+      return await handler(request, context);
+    } catch (error) {
+      if (error instanceof AuthError) return json(error.body, error.status);
+      console.error("Permintaan autentikasi atau administrasi gagal.");
+      return json({ error: "INTERNAL_ERROR" }, 500);
+    }
+  };
+}
+
+export async function input<T extends z.ZodType>(request: Request, schema: T, maxBytes = 16_384): Promise<z.output<T>> {
+  if (request.headers.get("content-type")?.split(";")[0].trim() !== "application/json" || !request.body) {
+    throw new AuthError(400, { error: "INVALID_INPUT" });
+  }
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let source = "";
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxBytes) {
+        await reader.cancel();
+        throw new AuthError(413, { error: "INPUT_TOO_LARGE" });
+      }
+      source += decoder.decode(value, { stream: true });
+    }
+    const validated = schema.safeParse(JSON.parse(source + decoder.decode()));
+    if (validated.success) return validated.data;
+  } catch (error) {
+    if (error instanceof AuthError) throw error;
+  } finally {
+    reader.releaseLock();
+  }
+  throw new AuthError(400, { error: "INVALID_INPUT" });
+}
+
+export function validateOrigin(request: Request) {
+  const origin = new URL(process.env.APP_URL ?? "").origin;
+  if (request.headers.get("origin") !== origin) throw new AuthError(403, { error: "INVALID_ORIGIN" });
+}
+
+export function details(request: Request) {
+  const forwarded = process.env.AUTH_TRUST_CLOUDFLARE === "true"
+    ? request.headers.get("cf-connecting-ip")
+    : null;
+  const ip = forwarded && isIP(forwarded) ? forwarded : "unknown";
+  return { ipHash: privateDigest(`ip:${ip}`), userAgent: request.headers.get("user-agent")?.slice(0, 512) ?? null };
+}
+
+export const sessionToken = (request: Request) => readSessionCookie(request.headers);
+
+export function parseId(value: string, schema: z.ZodType<string>) {
+  const id = schema.safeParse(value);
+  if (!id.success) throw new AuthError(400, { error: "INVALID_INPUT" });
+  return id.data;
+}
+
+export function query<T extends z.ZodType>(request: Request, schema: T): z.output<T> {
+  const result = schema.safeParse(Object.fromEntries(new URL(request.url).searchParams));
+  if (!result.success) throw new AuthError(400, { error: "INVALID_INPUT" });
+  return result.data;
+}

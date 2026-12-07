@@ -1,0 +1,2 @@
+ALTER TABLE "comments" ADD COLUMN "visitor_hash" text;--> statement-breakpoint
+CREATE INDEX "comments_approved_email_visitor_idx" ON "comments" USING btree ("author_email","visitor_hash") WHERE "comments"."status" = 'approved' AND "comments"."user_id" IS NULL;

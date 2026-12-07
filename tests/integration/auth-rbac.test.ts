@@ -1,0 +1,468 @@
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
+import { and, eq, sql } from "drizzle-orm";
+import { migrate } from "drizzle-orm/node-postgres/migrator";
+import { generate } from "otplib";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { GET as listUsers, POST as inviteUser } from "../../src/app/api/admin/users/route";
+import { PATCH as patchUser } from "../../src/app/api/admin/users/[id]/route";
+import { PATCH as patchPost, DELETE as deletePost } from "../../src/app/api/admin/posts/[id]/route";
+import { POST as verifyTotp } from "../../src/app/api/auth/2fa/verify/route";
+import { POST as acceptInvite } from "../../src/app/api/auth/invite/route";
+import { POST as login } from "../../src/app/api/auth/login/route";
+import { POST as logout } from "../../src/app/api/auth/logout/route";
+import { POST as resetPassword } from "../../src/app/api/auth/reset-password/route";
+import { GET as getProfile, PATCH as patchProfile } from "../../src/app/api/auth/profile/route";
+import { getDb, getPool } from "../../src/db/client";
+import { auditLogs, authRateLimits, authTokens, categories, importJobs, media, postRevisions, posts, series, sessions, tags, userPermissions, users } from "../../src/db/schema";
+import type { Permission } from "../../src/lib/permissions";
+import { digest, hashPassword, newToken, openTotp } from "../../src/server/auth/crypto";
+import { bootstrapAdmin } from "../../src/server/services/bootstrap-admin";
+import { stopJobClient } from "../../src/worker/queues";
+import { limitKey } from "../../src/server/services/rate-limit";
+
+const base = "https://blog.test";
+const fixturePassword = "A passphrase for tests";
+const cookiePrefix = "__Host-riko-session=";
+let container: StartedPostgreSqlContainer | undefined;
+let passwordHash: string;
+let superId: string;
+let superCookie: string;
+let serial = 0;
+let storage: string;
+
+function req(path: string, method = "GET", cookie?: string, body?: unknown, origin = base) {
+  return new Request(new URL(path, base), {
+    method,
+    headers: {
+      Origin: origin, "Content-Type": "application/json", "User-Agent": "Phase 2 test",
+      ...(cookie ? { Cookie: cookie } : {}),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+}
+
+function context(id: string) {
+  return { params: Promise.resolve({ id }) };
+}
+
+function sessionFrom(response: Response) {
+  return response.headers.get("Set-Cookie")?.split(";")[0];
+}
+
+async function fixture(grants: Permission[] = []) {
+  const email = `fixture${++serial}@example.com`;
+  const [user] = await getDb().insert(users).values({ email, name: email, passwordHash }).returning();
+  if (grants.length) await getDb().insert(userPermissions).values(grants.map((permission) => ({ userId: user.id, permission })));
+  const token = newToken();
+  await getDb().insert(sessions).values({ id: digest(token), userId: user.id, expiresAt: sql`now() + interval '7 days'` });
+  return { ...user, cookie: cookiePrefix + token };
+}
+
+async function article(authorId: string) {
+  const [post] = await getDb().insert(posts).values({
+    authorId, title: "RBAC fixture", permalink: `test-${++serial}`, contentJson: { type: "doc", content: [{ type: "paragraph" }] }, contentHtml: "",
+  }).returning();
+  return post;
+}
+
+async function setPassword(handler: typeof acceptInvite, token: string, password = fixturePassword) {
+  return handler(req("/redeem", "POST", undefined, { token, password }), undefined);
+}
+
+beforeAll(async () => {
+  container = await new PostgreSqlContainer("postgres:16-alpine").start();
+  vi.stubEnv("DATABASE_URL", container.getConnectionUri());
+  vi.stubEnv("APP_URL", base);
+  vi.stubEnv("AUTH_SECRET", "a".repeat(64));
+  vi.stubEnv("ENCRYPTION_KEY", "12".repeat(32));
+  vi.stubEnv("SMTP_URL", "");
+  vi.stubEnv("SMTP_FROM", "");
+  vi.stubEnv("AUTH_TRUST_CLOUDFLARE", "false");
+  storage = await mkdtemp(join(tmpdir(), "blog-matrix-"));
+  vi.stubEnv("UPLOADS_DIR", storage);
+  await migrate(getDb(), { migrationsFolder: "./drizzle" });
+  passwordHash = await hashPassword(fixturePassword);
+
+  const original = (await bootstrapAdmin(getDb(), "super@example.com"))!;
+  expect(await bootstrapAdmin(getDb(), "super@example.com")).toBeUndefined();
+  await getDb().update(authTokens).set({ expiresAt: sql`now() - interval '1 second'` })
+    .where(eq(authTokens.tokenHash, digest(original)));
+  const token = await bootstrapAdmin(getDb(), "super@example.com");
+  expect(token).toBeTruthy();
+  expect(token).not.toBe(original);
+  expect((await setPassword(acceptInvite, original)).status).toBe(400);
+  expect((await setPassword(acceptInvite, token!)).status).toBe(200);
+  const [admin] = await getDb().select().from(users).where(eq(users.email, "super@example.com"));
+  superId = admin.id;
+  const challenge = await login(req("/login", "POST", undefined, { email: admin.email, password: fixturePassword }), undefined);
+  expect(challenge.headers.get("Set-Cookie")).toBeNull();
+  expect(challenge.status).toBe(200);
+  const data = await challenge.json();
+  expect(data.stage).toBe("enroll");
+  const response = await verifyTotp(req("/verify", "POST", undefined, {
+    challenge: data.challenge, code: await generate({ secret: data.secret }),
+  }), undefined);
+  expect(response.status).toBe(200);
+  expect(response.headers.get("Set-Cookie")).toMatch(/Path=\/; HttpOnly; Secure; SameSite=Lax/);
+  superCookie = sessionFrom(response)!;
+}, 120_000);
+
+afterAll(async () => {
+  if (container) {
+    try {
+      await stopJobClient();
+      await getPool().end();
+    } finally {
+      await container.stop();
+    }
+  }
+  if (storage) await rm(storage, { recursive: true, force: true });
+  vi.unstubAllEnvs();
+}, 30_000);
+
+describe("RBAC", () => {
+  it("AC-R1 menolak DELETE dan baris tetap utuh", async () => {
+    const user = await fixture(["post:update:any"]);
+    const post = await article(user.id);
+    const response = await deletePost(req("/posts/" + post.id, "DELETE", user.cookie), context(post.id));
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "FORBIDDEN", required: "post:delete" });
+    expect((await getDb().select().from(posts).where(eq(posts.id, post.id)))[0]).toEqual(post);
+  });
+
+  it("AC-R2 membedakan post:update:own dan post:update:any", async () => {
+    const [owner, other, editor] = await Promise.all([
+      fixture(["post:update:own"]), fixture(["post:update:own"]), fixture(["post:update:any"]),
+    ]);
+    const post = await article(owner.id);
+    const attempt = (cookie: string) => patchPost(req("/posts/" + post.id, "PATCH", cookie, { version: 1 }), context(post.id));
+    const denied = await attempt(other.cookie);
+    expect(denied.status).toBe(403);
+    expect(await denied.json()).toEqual({ error: "FORBIDDEN", required: "post:update:any" });
+    expect((await attempt(owner.cookie)).status).toBe(200);
+    expect((await attempt(editor.cookie)).status).toBe(409);
+  });
+
+  it("AC-R3 menonaktifkan user dan mencabut cookie lama pada request berikutnya", async () => {
+    const target = await fixture(["user:manage"]);
+    const before = await listUsers(req("/users", "GET", target.cookie), undefined);
+    expect(before.status).toBe(200);
+    const result = await patchUser(req("/users/" + target.id, "PATCH", superCookie, { action: "update", active: false }), context(target.id));
+    expect(result.status).toBe(200);
+    const after = await listUsers(req("/users", "GET", target.cookie), undefined);
+    expect(after.status).toBe(401);
+    expect(await getDb().select().from(sessions).where(eq(sessions.userId, target.id))).toHaveLength(0);
+  });
+
+  it("AC-R4 tidak mengizinkan penonaktifan atau penurunan Super Admin aktif terakhir", async () => {
+    for (const update of [{ active: false }, { superAdmin: false }]) {
+      const result = await patchUser(req("/users/" + superId, "PATCH", superCookie, { action: "update", ...update }), context(superId));
+      expect(result.status).toBe(409);
+    }
+    const [admin] = await getDb().select().from(users).where(eq(users.id, superId));
+    expect(admin).toMatchObject({ isActive: true, isSuperAdmin: true, totpEnabled: true });
+  });
+
+  it("membaca izin terbaru dan mencegah eskalasi manajer delegasi", async () => {
+    const manager = await fixture(["user:manage", "post:read"]);
+    const target = await fixture();
+    const attempt = (permissions: Permission[]) => patchUser(
+      req("/users/" + target.id, "PATCH", manager.cookie, { action: "update", permissions }), context(target.id),
+    );
+    expect((await attempt(["user:manage"])).status).toBe(403);
+    expect((await attempt(["post:delete"])).status).toBe(403);
+    expect((await attempt(["post:read"])).status).toBe(200);
+    const resetSuper = await patchUser(req("/users/" + superId, "PATCH", manager.cookie, { action: "reset-2fa" }), context(superId));
+    expect(resetSuper.status).toBe(403);
+    await getDb().delete(userPermissions).where(and(eq(userPermissions.userId, manager.id), eq(userPermissions.permission, "user:manage")));
+    expect((await listUsers(req("/users", "GET", manager.cookie), undefined)).status).toBe(403);
+  });
+});
+
+const adminRoutes = import.meta.glob("../../src/app/api/admin/**/route.{ts,tsx,js,jsx}", { eager: true });
+type Handler = (request: Request, context: { params: Promise<Record<string, unknown>> }) => Promise<Response>;
+const methods = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
+
+type MatrixCase = { route: string; method: string; permission?: Permission; success: number; body?: unknown };
+const matrix: MatrixCase[] = [
+  { route: "notifications", method: "GET", success: 200 },
+  { route: "notifications", method: "PATCH", success: 200, body: { all: true } },
+  { route: "scheduler", method: "POST", permission: "settings:manage", success: 200,
+    body: { action: "save", rule: { name: "Matrix scheduler", target: "publish", active: false, days: [], hour: 12, minute: 0, platforms: [], format: "post" } } },
+  { route: "scheduler/social", method: "POST", permission: "post:publish", success: 404,
+    body: { postId: "25099dce-e8fe-4d20-b866-52d29892f897", platforms: ["x"], format: "post" } },
+  { route: "comments", method: "GET", permission: "comment:moderate", success: 200 },
+  { route: "comments", method: "PATCH", permission: "comment:moderate", success: 200,
+    body: { action: "settings", autoApprove: true, words: [], domains: [] } },
+  { route: "users", method: "GET", permission: "user:manage", success: 200 },
+  { route: "users", method: "POST", permission: "user:manage", success: 201,
+    body: { email: "matrix@example.com", name: "Matrix", permissions: [] } },
+  { route: "users/[id]", method: "GET", permission: "user:manage", success: 200 },
+  { route: "users/[id]", method: "PATCH", permission: "user:manage", success: 200, body: { action: "update", name: "Matrix" } },
+  { route: "posts", method: "GET", success: 200 },
+  { route: "posts", method: "POST", permission: "post:create", success: 201, body: { title: "Matrix creation" } },
+  { route: "posts/schedule", method: "POST", permission: "post:publish", success: 200 },
+  { route: "export", method: "POST", success: 200 },
+  { route: "posts/[id]", method: "GET", permission: "post:read", success: 200 },
+  { route: "posts/[id]", method: "PATCH", permission: "post:update:any", success: 200, body: { version: 1 } },
+  { route: "posts/[id]", method: "DELETE", permission: "post:delete", success: 204 },
+  ...["publish", "schedule", "unpublish", "archive"].map((action): MatrixCase => ({
+    route: "posts/[id]/" + action, method: "POST", permission: "post:publish", success: 200,
+    body: { version: 1, ...(action === "schedule" ? { publishedAt: new Date(Date.now() + 3_600_000).toISOString() } : {}) },
+  })),
+  { route: "posts/[id]/restore", method: "POST", permission: "post:delete", success: 200 },
+  { route: "posts/[id]/revisions", method: "GET", permission: "post:update:any", success: 200 },
+  { route: "posts/[id]/revisions/[revisionId]/restore", method: "POST", permission: "post:update:any", success: 200,
+    body: { version: 1 } },
+  { route: "taxonomy/preset", method: "POST", permission: "taxonomy:manage", success: 200, body: { preset: "it" } },
+  ...["categories", "tags", "series"].flatMap((route): MatrixCase[] => [
+    { route, method: "GET", success: 200 },
+    { route, method: "POST", permission: "taxonomy:manage", success: 201, body: { name: "New " + route, title: "New series" } },
+    { route: route + "/[id]", method: "GET", success: 200 },
+    { route: route + "/[id]", method: "PATCH", permission: "taxonomy:manage", success: 200, body: { name: "Updated", title: "Updated" } },
+    { route: route + "/[id]", method: "DELETE", permission: "taxonomy:manage", success: 204 },
+  ]),
+  { route: "media", method: "GET", success: 200 },
+  { route: "media", method: "PATCH", permission: "media:delete", success: 200 },
+  { route: "media", method: "POST", permission: "media:upload", success: 202 },
+  { route: "media/[id]", method: "GET", success: 200 },
+  { route: "media/[id]", method: "PATCH", permission: "media:upload", success: 200, body: { altText: "Updated" } },
+  { route: "media/[id]", method: "DELETE", permission: "media:delete", success: 204 },
+  ...["OPTIONS", "POST", "HEAD", "PATCH", "DELETE"].map((method): MatrixCase => ({
+    route: "uploads/[[...upload]]", method, permission: "media:upload",
+    success: { OPTIONS: 204, POST: 201, HEAD: 200, PATCH: 204, DELETE: 204 }[method]!,
+  })),
+  { route: "ads", method: "PATCH", permission: "settings:manage", success: 200, body: {
+    action: "settings", preferences: { enabled: true, slots: { top: true, middle: false, bottom: false, right: true }, interval: 5, closeClicks: 5 },
+  } },
+  { route: "import/history", method: "PATCH", permission: "notion:import", success: 200 },
+  { route: "import/notion", method: "GET", permission: "notion:import", success: 200 },
+  { route: "import/notion", method: "POST", permission: "notion:import", success: 202 },
+  { route: "import/markdown", method: "POST", permission: "notion:import", success: 201,
+    body: { batchId: "25099dce-e8fe-4d20-b866-52d29892f897", files: [{ name: "matrix.md", source: "# Matrix\n\nIsi Markdown." }] } },
+  { route: "import/notion/[id]", method: "GET", permission: "notion:import", success: 200 },
+  ...["OPTIONS", "POST", "HEAD", "PATCH", "DELETE"].map((method): MatrixCase => ({
+    route: "import/notion/uploads/[[...upload]]", method, permission: "notion:import",
+    success: { OPTIONS: 204, POST: 201, HEAD: 200, PATCH: 204, DELETE: 204 }[method]!,
+  })),
+];
+
+function getHandler(route: string, method: string) {
+  return (adminRoutes[`../../src/app/api/admin/${route}/route.ts`] as Record<string, Handler>)[method];
+}
+
+function tusRequest(method: string, cookie?: string, key?: string, prefix = "/api/admin/uploads", data = Uint8Array.of(1), size = 10) {
+  const request = req(prefix + (key ? "/" + key : ""), method, cookie);
+  request.headers.set("Tus-Resumable", "1.0.0");
+  if (method === "POST") request.headers.set("Upload-Length", String(size));
+  if (method !== "PATCH") return request;
+  request.headers.set("Content-Type", "application/offset+octet-stream");
+  request.headers.set("Upload-Offset", "0");
+  return new Request(request.url, { method, headers: request.headers, body: new Uint8Array(data) });
+}
+
+describe("AC-R5 matriks permission", () => {
+  it("mewajibkan setiap metode yang diekspor rute admin terdaftar", () => {
+    const actual = Object.entries(adminRoutes).flatMap(([path, route]) => methods
+      .filter((method) => method in (route as object))
+      .map((method) => method + " " + path.split("/api/admin/")[1].replace(/\/route\.(?:tsx?|jsx?)$/, "")));
+    expect(actual.sort()).toEqual(matrix.map(({ route, method }) => method + " " + route).sort());
+  });
+
+  it.each(matrix)("$method $route memeriksa sesi dan permission", async ({ route, method, permission, success, body }) => {
+    const subject = await fixture();
+    const denied = await fixture();
+    const permitted = await fixture(permission ? [permission] : []);
+    const db = getDb();
+    const handler = getHandler(route, method);
+    let id = subject.id;
+    let revisionId: string | undefined;
+    let upload: string[] | undefined;
+    if (route.startsWith("posts/")) {
+      const post = await article(subject.id);
+      id = post.id;
+      const [category] = await db.insert(categories).values({ name: "Category", slug: "cat-" + ++serial }).returning();
+      await db.update(posts).set({ categoryId: category.id, ...(route === "posts/[id]/restore" ? { deletedAt: new Date() } : {}) })
+        .where(eq(posts.id, id));
+      const [snapshot] = await db.insert(postRevisions).values({
+        postId: id, title: post.title, contentJson: post.contentJson, version: post.version,
+      }).returning();
+      revisionId = snapshot.id;
+    }
+    if (route === "posts/schedule" || route === "export") {
+      const post = await article(permitted.id);
+      body = route === "export" ? { scope: "selected", ids: [post.id], format: "md" } : {
+        entries: [{ id: post.id, version: post.version, date: "2099-01-01", time: "09:00" }],
+      };
+    }
+    if (route === "categories/[id]") {
+      [{ id }] = await db.insert(categories).values({ name: "Category", slug: "cat-" + ++serial })
+        .returning({ id: categories.id });
+    }
+    if (route === "tags/[id]") {
+      [{ id }] = await db.insert(tags).values({ name: "Tag", slug: "tag-" + ++serial }).returning({ id: tags.id });
+    }
+    if (route === "series/[id]") {
+      [{ id }] = await db.insert(series).values({ title: "Series", slug: "series-" + ++serial })
+        .returning({ id: series.id });
+    }
+    if (route === "media/[id]" || (route === "media" && method === "PATCH")) {
+      [{ id }] = await db.insert(media).values({
+        uploaderId: permitted.id, kind: "image", mimeType: "image/webp", storagePath: "fixture", sizeBytes: 10n,
+      }).returning({ id: media.id });
+    }
+    if (route === "media" && method === "PATCH") body = { ids: [id], action: "trash" };
+    const tus = route.endsWith("/[[...upload]]");
+    const uploadPrefix = tus ? "/api/admin/" + route.replace("/[[...upload]]", "") : undefined;
+    if (route === "import/history") {
+      const [job] = await db.insert(importJobs).values({ userId: permitted.id, sourceFile: "", source: "markdown", status: "completed" })
+        .returning({ id: importJobs.id });
+      body = { id: job.id };
+    }
+    if (route === "import/notion/[id]") {
+      [{ id }] = await db.insert(importJobs).values({ userId: permitted.id, sourceFile: "[]" }).returning({ id: importJobs.id });
+    }
+    if (route === "import/notion" && method === "POST") {
+      const archive = new Uint8Array(await readFile("tests/fixtures/notion-export-sample.zip"));
+      const route = "import/notion/uploads/[[...upload]]";
+      const prefix = "/api/admin/import/notion/uploads";
+      const created = await getHandler(route, "POST")(tusRequest("POST", permitted.cookie, undefined, prefix, archive, archive.length),
+        { params: Promise.resolve({}) });
+      const key = created.headers.get("Location")!.split("/").at(-1)!;
+      const patched = await getHandler(route, "PATCH")(tusRequest("PATCH", permitted.cookie, key, prefix, archive),
+        { params: Promise.resolve({ upload: [key] }) });
+      expect(patched.status).toBe(204);
+      body = { uploads: [key] };
+    }
+    if (tus && ["HEAD", "PATCH", "DELETE"].includes(method)) {
+      const created = await getHandler(route, "POST")(tusRequest("POST", permitted.cookie, undefined, uploadPrefix), { params: Promise.resolve({}) });
+      expect(created.status).toBe(201);
+      upload = [created.headers.get("Location")!.split("/").at(-1)!];
+    }
+    const path = "/api/admin/" + route.replace("[id]", id).replace("[revisionId]", revisionId ?? "");
+    const send = (cookie?: string) => {
+      let request: Request;
+      if (tus) request = tusRequest(method, cookie, upload?.[0], uploadPrefix);
+      else if (route === "media" && method === "POST") {
+        const file = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jChsAAAAASUVORK5CYII=", "base64");
+        const headers = req(path, "GET", cookie).headers;
+        headers.set("Content-Type", "image/png");
+        request = new Request(new URL(path, base), { method, headers, body: new Uint8Array(file) });
+      } else request = req(path, method, cookie, body);
+      return handler(request, { params: Promise.resolve({ id, revisionId, upload }) });
+    };
+    expect((await send()).status).toBe(401);
+    if (permission) {
+      const response = await send(denied.cookie);
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual({ error: "FORBIDDEN", required: permission });
+    }
+    expect((await send(permitted.cookie)).status).toBe(success);
+  });
+});
+
+describe("Sesi, undangan, dan kata sandi", () => {
+  it("menolak Origin berbeda dan merotasi cookie setelah login", async () => {
+    const user = await fixture();
+    const body = { email: user.email.toUpperCase(), password: fixturePassword };
+    expect((await login(req("/login", "POST", user.cookie, body, "https://wrong.test"), undefined)).status).toBe(403);
+    const response = await login(req("/login", "POST", user.cookie, body), undefined);
+    expect(response.status).toBe(200);
+    const next = sessionFrom(response);
+    expect(next).toBeTruthy();
+    expect(next).not.toBe(user.cookie);
+    expect((await getProfile(req("/profile", "GET", user.cookie), undefined)).status).toBe(401);
+    expect((await getProfile(req("/profile", "GET", next), undefined)).status).toBe(200);
+    expect((await logout(req("/logout", "POST", next), undefined)).headers.get("Set-Cookie")).toContain("Max-Age=0");
+    expect((await getProfile(req("/profile", "GET", next), undefined)).status).toBe(401);
+  });
+
+  it("memperpanjang idle, menolak idle habis dan batas absolut", async () => {
+    const user = await fixture();
+    const hash = digest(user.cookie.slice(cookiePrefix.length));
+    await getDb().update(sessions).set({ expiresAt: sql`now() + interval '1 minute'` }).where(eq(sessions.id, hash));
+    expect((await getProfile(req("/profile", "GET", user.cookie), undefined)).status).toBe(200);
+    const [current] = await getDb().select().from(sessions).where(eq(sessions.id, hash));
+    expect(+current.expiresAt - Date.now()).toBeGreaterThan(6 * 86_400_000);
+    await getDb().update(sessions).set({ expiresAt: sql`now() - interval '1 second'` }).where(eq(sessions.id, hash));
+    expect((await getProfile(req("/profile", "GET", user.cookie), undefined)).status).toBe(401);
+    await getDb().update(sessions).set({ createdAt: sql`now() - interval '30 days'`, expiresAt: sql`now() + interval '1 minute'` }).where(eq(sessions.id, hash));
+    expect((await getProfile(req("/profile", "GET", user.cookie), undefined)).status).toBe(401);
+  });
+
+  it("mengizinkan satu klaim undangan, mereset kata sandi dan mencabut sesi", async () => {
+    const email = "invite-flow@example.com";
+    const result = await inviteUser(req("/users", "POST", superCookie, { name: "Invitation", email, permissions: ["post:read"] }), undefined);
+    expect(result.status).toBe(201);
+    const { link } = await result.json();
+    const token = new URL(link).searchParams.get("token")!;
+    const [stored] = await getDb().select().from(authTokens).where(eq(authTokens.tokenHash, digest(token)));
+    expect(+stored.expiresAt - Date.now()).toBeGreaterThan(71 * 60 * 60_000);
+    const responses = await Promise.all([setPassword(acceptInvite, token), setPassword(acceptInvite, token)]);
+    expect(responses.map((response) => response.status).sort()).toEqual([200, 400]);
+    const [user] = await getDb().select().from(users).where(eq(users.email, email));
+    expect(user.passwordHash).toMatch(/^\$argon2id\$/);
+    const logged = await login(req("/login", "POST", undefined, { email, password: fixturePassword }), undefined);
+    const cookie = sessionFrom(logged);
+    expect(cookie).toBeTruthy();
+    const reset = await patchUser(req("/users/" + user.id, "PATCH", superCookie, { action: "reset-password" }), context(user.id));
+    expect(reset.status).toBe(200);
+    expect((await getProfile(req("/profile", "GET", cookie), undefined)).status).toBe(401);
+    const resetToken = new URL((await reset.json()).link).searchParams.get("token")!;
+    expect((await setPassword(resetPassword, resetToken, "New password only for test")).status).toBe(200);
+    expect((await setPassword(resetPassword, resetToken)).status).toBe(400);
+    const audit = await getDb().select({ action: auditLogs.action, metadata: auditLogs.metadata })
+      .from(auditLogs).where(eq(auditLogs.targetId, user.id));
+    expect(audit.map(({ action }) => action)).toEqual(expect.arrayContaining(["user.invited", "auth.invite_accepted", "auth.password_reset"]));
+    expect(JSON.stringify(audit)).not.toContain(resetToken);
+  });
+
+  it("membatasi lima percobaan per pasangan IP dan email", async () => {
+    const email = "rate-limit@example.com";
+    const attempt = () => login(req("/login", "POST", undefined, { email, password: "Invalid password" }), undefined);
+    for (let index = 0; index < 5; index++) {
+      const result = await attempt();
+      expect(result.status).toBe(401);
+      expect(await result.json()).toEqual({ error: "INVALID_CREDENTIALS" });
+    }
+    expect((await attempt()).status).toBe(429);
+    const [{ ipHash }] = await getDb().select({ ipHash: auditLogs.ipHash }).from(auditLogs)
+      .where(eq(auditLogs.action, "auth.login_denied"));
+    const key = limitKey("login", email, ipHash!);
+    await getDb().update(authRateLimits).set({ windowStart: sql`now() - interval '16 minutes'`, failures: 9 })
+      .where(eq(authRateLimits.key, key));
+    expect((await attempt()).status).toBe(401);
+    const [bucket] = await getDb().select().from(authRateLimits).where(eq(authRateLimits.key, key));
+    expect(bucket.lockedUntil?.getTime()).toBeGreaterThan(Date.now());
+    expect((await attempt()).status).toBe(429);
+  }, 10_000);
+
+  it("menyegel rahasia TOTP dan hanya memvalidasi tantangan sekali", async () => {
+    const user = await fixture();
+    const start = await patchProfile(req("/profile", "PATCH", user.cookie, { action: "start-2fa", currentPassword: fixturePassword }), undefined);
+    expect(start.status).toBe(200);
+    const data = await start.json();
+    const body = { action: "confirm-2fa", challenge: data.challenge, code: await generate({ secret: data.secret }) };
+    expect((await verifyTotp(req("/verify", "POST", undefined, body), undefined)).status).toBe(401);
+    const complete = await patchProfile(req("/profile", "PATCH", user.cookie, body), undefined);
+    expect(complete.status).toBe(200);
+    expect((await patchProfile(req("/profile", "PATCH", sessionFrom(complete), body), undefined)).status).toBe(401);
+    const [account] = await getDb().select().from(users).where(eq(users.id, user.id));
+    expect(account.totpEnabled).toBe(true);
+    expect(account.totpSecret).not.toBe(data.secret);
+    expect(openTotp(account.totpSecret!, user.id)).toBe(data.secret);
+
+    const loginResult = await login(req("/login", "POST", undefined, { email: user.email, password: fixturePassword }), undefined);
+    expect(loginResult.headers.get("Set-Cookie")).toBeNull();
+    const loginData = await loginResult.json();
+    expect(loginData.stage).toBe("verify");
+    expect((await verifyTotp(req("/verify", "POST", undefined, { challenge: loginData.challenge, code: body.code }), undefined)).status).toBe(401);
+
+    const reset = await patchUser(req("/users/" + user.id, "PATCH", superCookie, { action: "reset-2fa" }), context(user.id));
+    expect(reset.status).toBe(200);
+    expect((await getProfile(req("/profile", "GET", sessionFrom(complete)), undefined)).status).toBe(401);
+  });
+});

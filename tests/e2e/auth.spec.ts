@@ -1,0 +1,104 @@
+import sharp from "sharp";
+import { randomUUID } from "node:crypto";
+import { inArray } from "drizzle-orm";
+import { users } from "../../src/db/schema";
+import { expect, test } from "@playwright/test";
+import { generate } from "otplib";
+import { closePool, getDb } from "../../src/db/client";
+import { bootstrapAdmin } from "../../src/server/services/bootstrap-admin";
+
+test("Super Admin menerima undangan, menyiapkan TOTP, dan membuka manajemen pengguna", async ({ page }) => {
+  const url = process.env.TEST_DATABASE_URL;
+  test.skip(!url, "Memerlukan PostgreSQL test kosong dengan migrasi terbaru");
+  process.env.DATABASE_URL = url;
+  const id = randomUUID();
+  const email = `super-${id}@example.com`;
+  const reviewer = `review-${id}@example.com`;
+  try {
+    const password = "Password for browser test only";
+    const token = await bootstrapAdmin(getDb(), email);
+    expect(token).toBeTruthy();
+    await page.goto(`/admin/invite?token=${token}`);
+    await page.getByLabel("Kata sandi baru").fill(password);
+    await page.getByLabel("Konfirmasi kata sandi").fill(password);
+    await page.getByRole("button", { name: "Simpan kata sandi" }).click();
+    await expect(page).toHaveURL(/\/admin\/login$/);
+
+    await page.getByLabel("Email").fill(email);
+    await page.getByLabel("Kata sandi").fill(password);
+    await page.getByRole("button", { name: "Masuk", exact: true }).click();
+    const key = page.locator("code").first();
+    await expect(key).toHaveText(/^[A-Z2-7]+$/);
+    const code = await generate({ secret: (await key.textContent())! });
+    await page.getByLabel("Kode autentikator").fill(code);
+    await page.getByRole("button", { name: "Verifikasi" }).click();
+    await expect(page).toHaveURL(/\/admin\/profile$/);
+    await expect(page.getByRole("heading", { name: "Profil saya" })).toBeVisible();
+    const topbar = page.locator("header").filter({ has: page.getByRole("heading", { name: "Profil saya" }) });
+    const side = page.getByRole("complementary", { name: "Sidebar" });
+    await expect(side.getByRole("button", { name: "Keluar", exact: true })).toBeVisible();
+    await expect(side.getByRole("button", { name: "Informasi Export", exact: true })).toBeVisible();
+    await topbar.getByRole("button", { name: "Bahasa", exact: true }).click();
+    await page.getByRole("button", { name: "English", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();
+    await page.getByRole("button", { name: "Language", exact: true }).click();
+    await page.getByRole("button", { name: "Bahasa Indonesia" }).click();
+    const theme = page.getByRole("button", { name: "Ganti tema" });
+    await theme.click();
+    await expect(theme).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await theme.click();
+
+    const viewport = page.viewportSize()!;
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("button", { name: "Buka navigasi" }).click();
+    const drawer = page.getByRole("dialog", { name: "Blog Dashboard" });
+    await expect(drawer.getByRole("link", { name: "Artikel", exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+    await page.setViewportSize(viewport);
+    await page.getByRole("button", { name: "Profil", exact: true }).click();
+    await page.getByRole("button", { name: "Edit Profil" }).last().click();
+    const editor = page.getByRole("dialog", { name: "Edit Profil" });
+    await editor.getByLabel("Nama lengkap").fill("Riko E2E");
+    await editor.getByLabel("Bio").fill("Menulis panduan dashboard.");
+    await editor.getByLabel("Nomor telepon").fill("+62 812 3456");
+    await editor.getByLabel("Instagram").fill("https://www.instagram.com/riko");
+    await editor.getByLabel("Twitter / X").fill("https://x.com/riko");
+    await editor.getByLabel("Website").fill("https://blog.learnwithriko.my.id");
+    await editor.getByRole("combobox", { name: "SKILLS", exact: true }).selectOption({ label: "Playwright" });
+    await editor.getByPlaceholder("Tambah skill custom...").fill("SQL");
+    await editor.getByRole("button", { name: "Tambah skill", exact: true }).click();
+    await editor.getByLabel("Ganti Foto Profil").setInputFiles({
+      name: "avatar.png", mimeType: "image/png",
+      buffer: await sharp({ create: { width: 20, height: 20, channels: 3, background: "#0284c7" } }).png().toBuffer(),
+    });
+    await expect(editor.locator('img[src^="blob:"]')).toBeVisible();
+    await editor.getByRole("button", { name: "Simpan", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Riko E2E" })).toBeVisible();
+    await expect(page.getByText("Playwright", { exact: true })).toBeVisible();
+    await expect(editor).toBeHidden();
+    await expect(page.locator('img[src^="data:image/webp;base64,"]').first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "Twitter / X" })).toHaveAttribute("href", "https://x.com/riko");
+
+
+    await page.getByRole("link", { name: "Pengguna" }).click();
+    await expect(page.getByRole("heading", { name: "Pengguna", exact: true })).toBeVisible();
+    const form = page.locator("form").filter({ has: page.getByRole("heading", { name: "Undang pengguna" }) });
+    await form.getByLabel("Nama").fill("Reviewer E2E");
+    await form.getByLabel("Email").fill(reviewer);
+    await form.getByRole("button", { name: "Reviewer", exact: true }).click();
+    await expect(form.getByRole("checkbox", { name: /post:read/ })).toBeChecked();
+    await form.getByRole("button", { name: "Buat undangan" }).click();
+    await expect(page.getByLabel("Tautan sekali pakai")).toHaveValue(/\/admin\/invite\?token=/);
+    await page.getByRole("button", { name: "Profil", exact: true }).click();
+    await page.getByRole("group", { name: "Profil", exact: true }).getByRole("button", { name: "Keluar", exact: true }).click();
+    await expect(page).toHaveURL(/\/admin\/login$/);
+  } finally {
+    try {
+      await getDb().delete(users).where(inArray(users.email, [email, reviewer]));
+    } finally {
+      await closePool();
+    }
+  }
+});

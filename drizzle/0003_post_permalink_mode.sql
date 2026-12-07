@@ -1,0 +1,2 @@
+ALTER TABLE "posts" ADD COLUMN "permalink_mode" varchar(9) DEFAULT 'custom' NOT NULL;--> statement-breakpoint
+ALTER TABLE "posts" ADD CONSTRAINT "posts_permalink_mode_check" CHECK ("posts"."permalink_mode" IN ('automatic','custom'));

@@ -1,0 +1,173 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Icon, type IconName } from "@/components/ui/icon";
+import { Table } from "@/components/ui/surface";
+import { ApiError, dateLabel, field, request } from "../client";
+import { Modal } from "@/components/ui/dialog";
+import { StatusBadge } from "../status-badge";
+import { RowAction, SelectAll, TableHeading } from "../data-controls";
+import { useUndoDelete } from "../undo-delete";
+
+const states: Record<string, string> = {
+  pending: "Menunggu", approved: "Disetujui", hidden: "Disembunyikan", rejected: "Ditolak", spam: "Spam",
+};
+const operations = [
+  ["Setujui", "approved", "check", (status: string) => status !== "approved" && status !== "hidden"],
+  ["Tolak", "rejected", "clear", (status: string) => status !== "rejected"],
+  ["Tampilkan", "approved", "preview", (status: string) => status === "hidden"],
+  ["Sembunyikan", "hidden", "archive", (status: string) => status === "approved"],
+] as const;
+import type { CommentSettings } from "@/lib/comment-settings";
+import { useConfirmDelete } from "../confirm-delete";
+import { ModerationSettings } from "./settings";
+
+type Row = {
+  id: string; title: string; permalink: string; name: string; email: string | null; body: string;
+  createdAt: string; parentId: string | null; replies: number; status: string;
+};
+
+export function ModerationPanel({ rows, settings, status, page, offset, hasNext, focus }: {
+  rows: Row[]; settings: CommentSettings; status: string; focus?: string; page: number; offset: number; hasNext: boolean;
+}) {
+  const router = useRouter();
+  useEffect(() => {
+    if (!focus) return;
+    const row = document.getElementById("comment-" + focus);
+    row?.scrollIntoView({ block: "center" });
+    row?.focus({ preventScroll: true });
+  }, [focus]);
+  const [reply, setReply] = useState<Row>();
+  const [selected, select] = useState<string[]>([]);
+  const [removed, setRemoved] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const { queue, waiting, toast } = useUndoDelete();
+  const { confirmDelete, confirmation } = useConfirmDelete();
+  const items = rows.filter((row) => !removed.includes(row.id));
+  const chosen = items.filter((row) => selected.includes(row.id));
+  const locked = busy || waiting;
+
+  async function save(data: object) {
+    setBusy(true);
+    setError("");
+    try {
+      await request("/api/admin/comments", "PATCH", data);
+      select([]);
+      router.refresh();
+      return true;
+    } catch (cause) {
+      setRemoved([]);
+      setError(cause instanceof ApiError && cause.code === "COMMENT_CONTENT_REJECTED"
+        ? "Komentar yang ditolak filter konten tidak dapat ditampilkan."
+        : cause instanceof Error ? cause.message : "Tindakan gagal.");
+      return false;
+    } finally { setBusy(false); }
+  }
+
+  function remove(ids: string[]) {
+    if (!ids.length) return;
+    const row = rows.find(({ id }) => id === ids[0]);
+    const label = ids.length === 1 && row ? `komentar dari ${row.name} pada “${row.title}”` : `${ids.length} komentar terpilih`;
+    confirmDelete({ description: `Hapus ${label} beserta balasannya?`, onConfirm: () => {
+      setRemoved(ids);
+      queue(`${ids.length} komentar akan dihapus.`, () => void save({ action: "delete", ids }), () => setRemoved([]));
+    } });
+  }
+
+  function controls(target: Row[]) {
+    return <>
+      {operations.map(([label, newStatus, icon, allowed]) => {
+        const ids = target.filter((row) => allowed(row.status)).map((row) => row.id);
+        return <Button key={label} type="button" variant="outline" disabled={locked || !ids.length}
+          onClick={() => void save({ action: "status", status: newStatus, ids })}><Icon name={icon} />{label}</Button>;
+      })}
+      <Button type="button" variant="destructive" disabled={locked || !target.length}
+        onClick={() => remove(target.map((row) => row.id))}><Icon name="trash" />Hapus</Button>
+    </>;
+  }
+
+  return <>
+    <ModerationSettings settings={settings} disabled={locked} save={save} />
+    {confirmation}
+    <nav aria-label="Status komentar" className="flex flex-wrap gap-2">
+      {focus && <Button asChild variant="outline"><Link href="/admin/comments?status=all">Lihat semua komentar</Link></Button>}
+      {Object.entries({ all: "Semua", ...states }).map(([key, label]) => <Button key={key} asChild variant="outline"
+        className={`rounded-full ${status === key ? "border-accent text-accent" : ""}`}>
+        <Link aria-current={key === status ? "page" : undefined} href={"/admin/comments?status=" + key}>{label}</Link>
+      </Button>)}
+    </nav>
+    <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Aksi massal">
+      {controls(chosen)}
+      {!!chosen.length && <span role="status" className="text-sm text-muted">{chosen.length} terpilih</span>}
+      <Button className="ml-auto" variant="outline" disabled={locked} onClick={() => { select([]); router.refresh(); }}>
+        <Icon name="refresh" />Reload
+      </Button>
+    </div>
+    {error && <p role="alert" className="text-sm text-[var(--color-danger)]">{error}</p>}
+    <Table>
+      <thead><tr>
+        <th scope="col"><SelectAll checked={items.length > 0 && chosen.length === items.length} partial={chosen.length > 0} disabled={locked || !items.length}
+          onChange={() => select(chosen.length === items.length ? [] : items.map((row) => row.id))} /></th>
+        {([
+          ["No.", "list"], ["Nama", "person"], ["Email", "mail"], ["Komentar", "comment"], ["Postingan", "articles"],
+          ["Waktu Posting", "calendar"], ["Status", "filter"], ["Actions", "options"],
+        ] as const satisfies readonly (readonly [string, IconName])[]).map(([label, icon]) => <TableHeading key={label} icon={icon}>{label}</TableHeading>)}
+      </tr></thead>
+      <tbody>
+        {!items.length && <tr><td colSpan={9} className="text-muted">Belum ada komentar dengan status ini.</td></tr>}
+        {items.map((row, index) => <tr key={row.id} id={"comment-" + row.id} tabIndex={focus === row.id ? -1 : undefined}
+          className="scroll-mt-5 align-top target:bg-[var(--color-hover)] focus-visible:outline-focus">
+          <td><input type="checkbox" aria-label={`Pilih komentar ${offset + index + 1} dari ${row.name}`} checked={selected.includes(row.id)}
+            className="size-4 accent-accent" disabled={locked} onChange={(event) =>
+              select(event.target.checked ? [...selected, row.id] : selected.filter((id) => id !== row.id))} /></td>
+          <td className="tabular-nums text-muted">{offset + index + 1}</td>
+          <td className="font-semibold">{row.name}</td>
+          <td className="break-all">{row.email ?? "—"}</td>
+          <td className="min-w-44">
+            <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{row.body}</p>
+            {(row.parentId || row.replies > 0) && <p className="mt-1 text-xs text-muted">
+              {row.parentId && "Balasan"}{row.parentId && row.replies > 0 && " · "}{row.replies > 0 && `${row.replies} balasan`}
+            </p>}
+          </td>
+          <td className="min-w-32 break-words [overflow-wrap:anywhere]"><Link className="text-accent underline" href={"/p/" + row.permalink + "#komentar"} target="_blank" rel="noopener noreferrer">{row.title}</Link></td>
+          <td className="whitespace-nowrap text-muted"><time dateTime={row.createdAt}>{dateLabel(row.createdAt)}</time></td>
+          <td><StatusBadge tone={row.status === "approved" ? "green" : row.status === "pending" ? "amber" :
+            row.status === "hidden" ? "gray" : "red"}>{states[row.status]}</StatusBadge></td>
+          <td><div className="flex items-center gap-1">
+            <RowAction icon="check" label="Setujui" disabled={locked || row.status === "approved" || row.status === "spam"}
+              onClick={() => void save({ action: "status", status: "approved", ids: [row.id] })} />
+            <RowAction icon="close" label="Tolak" disabled={locked || row.status === "rejected"}
+              onClick={() => void save({ action: "status", status: "rejected", ids: [row.id] })} />
+            <RowAction icon={row.status === "approved" ? "eyeOff" : "preview"} label={row.status === "approved" ? "Sembunyikan" : "Tampilkan"}
+              disabled={locked || !["approved", "hidden"].includes(row.status)}
+              onClick={() => void save({ action: "status", status: row.status === "approved" ? "hidden" : "approved", ids: [row.id] })} />
+            <RowAction icon="reply" label="Balas Komentar" disabled={locked || row.status !== "approved"} onClick={() => setReply(row)} />
+            <RowAction icon="trash" label="Hapus" disabled={locked} onClick={() => remove([row.id])} />
+          </div></td>
+        </tr>)}
+      </tbody>
+    </Table>
+    {(page > 1 || hasNext) && <nav aria-label="Halaman komentar" className="flex items-center justify-center gap-2 text-sm">
+      {page > 1 && <Button asChild variant="outline"><Link href={`?status=${status}&page=${page - 1}`}>Sebelumnya</Link></Button>}
+      <span className="text-muted">Halaman {page}</span>
+      {hasNext && <Button asChild variant="outline"><Link href={`?status=${status}&page=${page + 1}`}>Berikutnya</Link></Button>}
+    </nav>}
+    <Modal title="Balas Komentar" description={reply ? "Balas kepada " + reply.name : "Balasan penulis"} open={!!reply}
+      onOpenChange={(open) => { if (!open) setReply(undefined); }}>
+      {reply && <form className="space-y-3" onSubmit={(event) => {
+        event.preventDefault();
+        const body = new FormData(event.currentTarget).get("body");
+        void save({ action: "reply", id: reply.id, body });
+        setReply(undefined);
+      }}>
+        <label>Balasan penulis<textarea className={field} name="body" required maxLength={2000} /></label>
+        <Button type="submit" disabled={locked}>Balas</Button>
+      </form>}
+    </Modal>
+    {toast}
+  </>;
+}

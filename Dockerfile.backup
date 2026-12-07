@@ -1,0 +1,13 @@
+FROM postgres:16-alpine
+
+RUN apk add --no-cache bash ca-certificates curl jq restic tzdata flock \
+    && addgroup -g 1000 backup \
+    && adduser -D -u 1000 -G backup backup \
+    && mkdir -p /uploads \
+    && chown 1000:1000 /uploads
+COPY --chmod=755 scripts/backup.sh /usr/local/bin/blog-backup
+
+USER 1000:1000
+ENV HOME=/tmp RESTIC_CACHE_DIR=/tmp/restic-cache TZ=Asia/Jakarta
+ENTRYPOINT ["/usr/local/bin/blog-backup"]
+CMD ["schedule"]

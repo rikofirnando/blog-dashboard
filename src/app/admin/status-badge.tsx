@@ -1,0 +1,11 @@
+type Tone = "green" | "amber" | "red" | "gray";
+const colors: Record<Tone, string> = {
+  green: "border-emerald-500/40 bg-emerald-500/10 text-[var(--color-success)]",
+  amber: "border-amber-500/40 bg-amber-500/10 text-[var(--color-warning)]",
+  red: "border-red-500/40 bg-red-500/10 text-[var(--color-danger)]",
+  gray: "border-rule bg-paper text-muted",
+};
+
+export function StatusBadge({ tone, children }: { tone: Tone; children: React.ReactNode }) {
+  return <span className={`inline-flex whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-semibold ${colors[tone]}`}>{children}</span>;
+}

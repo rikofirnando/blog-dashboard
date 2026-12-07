@@ -1,0 +1,138 @@
+import { publicDocument, publicPage } from "@/server/render/public-document";
+import { ArticleShareBar, ArticleShareDialog } from "@/components/article/share";
+import { Icon } from "@/components/ui/icon";
+import { ArticleCards } from "../../article-cards";
+import { ArticleView } from "@/components/article/presentation";
+import { slug } from "@/lib/article-input";
+import { articleCover, publicRedirect, siteUrl } from "@/server/services/public-blog";
+import { cachedArticle, cachedArticleLinks } from "@/server/services/public-cache";
+import { formatDate, Shell } from "../../shell";
+import { PublicShell } from "../../public-shell";
+
+type Props = { params: Promise<{ permalink: string }> };
+export const revalidate = 3600;
+export function generateStaticParams() { return []; }
+export function GET(_request: Request, { params }: Props) {
+  return publicPage(() => renderArticle(params));
+}
+
+async function renderArticle(params: Props["params"]) {
+  const key = slug.safeParse((await params).permalink);
+  const redirect = key.success ? await publicRedirect(key.data) : undefined;
+  if (redirect) return new Response(null, { status: 301, headers: { Location: "/p/" + redirect, "Cache-Control": "no-store" } });
+  const article = key.success ? await cachedArticle(key.data) : null;
+  if (!article) return publicDocument(<Shell><h1 className="py-12 text-3xl font-bold">Halaman tidak ditemukan</h1></Shell>,
+    { title: "Halaman tidak ditemukan · Blog Dashboard", robots: "noindex" }, 404, "no-store");
+  const { translations, previous, next, related } = await cachedArticleLinks(article);
+  const locale = article.language === "en" ? "en" : "id";
+  const en = locale === "en";
+  const publication = new Date(article.publishedAt!);
+  const updated = new Date(article.updatedAt);
+  const url = article.canonical || siteUrl("/p/" + article.permalink);
+  const cover = articleCover(article);
+  const pdf = article.html.includes("<article-pdf");
+  const pdfOrigins = pdf ? Array.from(article.html.matchAll(/<article-pdf\b[^>]*><a href="(https:\/\/[^"/?#]+)[/?#"]/gi), (match) => match[1]) : [];
+  const sections = Array.isArray(article.toc) ? (article.toc as { id: string; level: number; text: string }[])
+    .filter((entry) => entry.level >= 2 && entry.level <= 4) : [];
+  const stats = { "@context": "https://schema.org", "@graph": [
+    { "@type": "BlogPosting", headline: article.title, description: article.description || article.excerpt, inLanguage: locale,
+      author: article.author ? { "@type": "Person", name: article.author } : undefined, datePublished: publication.toISOString(),
+      dateModified: updated.toISOString(), mainEntityOfPage: url, image: siteUrl(cover?.url || "/og/" + article.permalink + ".png") },
+    { "@type": "BreadcrumbList", itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Blog Dashboard", item: siteUrl("/") },
+      ...(article.categorySlug ? [{ "@type": "ListItem", position: 2, name: article.category, item: siteUrl("/category/" + article.categorySlug) }] : []),
+      { "@type": "ListItem", position: article.categorySlug ? 3 : 2, name: article.title, item: url },
+    ] },
+  ] };
+  const commentSection = article.commentMode !== "disallow_hide" ? <section id="komentar" aria-labelledby="comments-title" data-comments={article.permalink}
+    data-sitekey={process.env.TURNSTILE_SECRET_KEY ? process.env.TURNSTILE_SITE_KEY : undefined} className="mt-6 scroll-mt-24 space-y-4 border-t border-rule pt-6">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h2 id="comments-title" className="text-xl font-semibold">{en ? "Comments" : "Komentar"}</h2>
+      {article.commentMode === "allow" && <button type="button" data-comment-open hidden aria-expanded={false} aria-controls="comment-form"
+        className="!hidden inline-flex min-h-10 items-center gap-2 rounded-md border border-rule bg-card px-3 text-sm font-semibold text-accent hover:bg-[var(--color-hover)]">
+        <Icon name="comment" />{en ? "Write a comment" : "Tulis Komentar"}
+      </button>}
+    </div>
+    <p role="status" data-comment-result className="empty:hidden text-sm text-muted" />
+    {article.commentMode === "allow" && <div data-comment-form-home>
+      <form id="comment-form" method="post" action="/api/public/comments" data-comment-form hidden className="rounded-card border border-rule bg-card p-4">
+        <div className="grid gap-3">
+          <p data-reply-label hidden />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="min-w-0 text-sm">{en ? "Name" : "Nama"} <input className="mt-1 block w-full rounded border border-rule bg-paper p-2" name="name" autoComplete="name" placeholder={en ? "Optional" : "Opsional"} maxLength={80} /></label>
+            <label className="min-w-0 text-sm">Email <input className="mt-1 block w-full rounded border border-rule bg-paper p-2" name="email" type="email" autoComplete="email" required maxLength={254} /></label>
+          </div>
+          <label className="sr-only" aria-hidden="true">Company <input name="company" tabIndex={-1} autoComplete="off" /></label>
+          <label className="text-sm">{en ? "Comment" : "Komentar"} <textarea className="mt-1 block w-full rounded border border-rule bg-paper p-2" name="body" rows={3} required maxLength={2000} /></label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="anonymous" />{en ? "Send anonymously" : "Kirim sebagai Anonim"}</label>
+          <div data-turnstile />
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" className="rounded-md bg-accent px-4 py-2 text-sm font-semibold text-[var(--color-on-accent)]">{en ? "Send comment" : "Kirim Komentar"}</button>
+            <button type="button" data-comment-cancel className="rounded-md border border-rule px-4 py-2 text-sm hover:bg-[var(--color-hover)]">{en ? "Cancel" : "Batal"}</button>
+          </div>
+          <p role="status" data-comment-status className="empty:hidden text-sm text-muted" />
+        </div>
+      </form>
+    </div>}
+    <div data-comment-list aria-live="polite" />
+  </section> : null;
+  return publicDocument(await PublicShell({ locale, adPage: "article", children: <>
+    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(stats).replace(/</g, "\\u003c") }} />
+    <div data-reading-bar aria-hidden="true" className="fixed inset-x-0 top-0 pointer-events-none z-[51] h-1 origin-left scale-x-0 bg-accent" />
+    <div className="pt-5 text-sm text-muted">
+      {article.categorySlug && <a className="text-accent underline" href={"/category/" + article.categorySlug}>{article.category}</a>}
+      {translations.filter((row) => row.language !== locale).map((row) =>
+        <a key={row.permalink} className="ml-4 text-accent underline" href={"/p/" + row.permalink} hrefLang={row.language} lang={row.language}>
+          {row.language === "en" ? "Read in English" : "Baca dalam Bahasa Indonesia"}
+        </a>)}
+    </div>
+    <div data-article-ad-layout data-ad-category={article.categoryId ?? undefined} data-with-toc={sections.length ? "" : undefined} className={sections.length > 0 ? "grid gap-3 lg:grid-cols-[215px_minmax(0,1fr)]" : ""}>
+      {sections.length > 0 && <aside className="public-toc mt-5 lg:sticky lg:self-start">
+        <details data-article-toc className="rounded-card border border-rule bg-card px-3 py-2.5" open>
+          <summary className="cursor-pointer font-semibold">{en ? "Contents" : "Daftar isi"}</summary>
+          <nav data-toc-scroll aria-label={en ? "Contents" : "Daftar isi"} className="public-toc-index mt-1.5 space-y-px overflow-y-auto overscroll-contain pr-1 text-[12.5px]">
+            {sections.map((entry) => <a key={entry.id} href={"#" + encodeURIComponent(entry.id)}
+              className="block py-px text-accent no-underline hover:text-ink aria-[current=location]:font-bold" style={{ paddingLeft: (entry.level - 2) * 8 }}>{entry.text}</a>)}
+          </nav>
+        </details>
+      </aside>}
+      <ArticleView deferEmbeds share={<ArticleShareBar en={en} />} afterShare={commentSection} publication={{ value: publication.toISOString(), label: formatDate(publication, locale) }}
+        author={article.author && article.authorId ? { name: article.author, href: "/author/" + article.authorId + (en ? "?lang=en" : "") } : undefined} data={{ title: article.title, language: locale, readingMinutes: article.readingMinutes, html: article.html, cover }} />
+    </div>
+    <div className="mx-auto max-w-3xl space-y-7 px-4 sm:px-8">
+      {+updated - +publication >= 86_400_000 && <p className="text-sm text-muted">{en ? "Updated" : "Diperbarui"} <time dateTime={updated.toISOString()}>{formatDate(updated, locale)}</time></p>}
+      {(article.seriesSlug || previous || next) && <nav className="space-y-2" aria-label={en ? "Article navigation" : "Navigasi artikel"}>
+        {article.seriesSlug && <a className="font-semibold text-accent underline" href={"/series/" + article.seriesSlug}>{article.seriesTitle}</a>}
+        <div className="flex flex-wrap gap-4 text-accent">
+          {previous && <a className="underline" href={"/p/" + previous.permalink}>← {previous.title}</a>}
+          {next && <a className="underline" href={"/p/" + next.permalink}>{next.title} →</a>}
+        </div>
+      </nav>}
+    </div>
+    {related.length > 0 && <section aria-labelledby="related-title" className="my-8 space-y-4">
+      <h2 id="related-title" className="font-display text-2xl font-bold">{en ? "Related articles" : "Artikel Terkait"}</h2>
+      <ArticleCards rows={related} locale={locale} heading="h3" />
+      <div className="flex justify-center">
+        <a href="/articles" className="rounded-lg border border-rule bg-card px-4 py-2 font-semibold text-accent hover:bg-[var(--color-hover)]">
+          {en ? "All articles" : "Semua Artikel"}
+        </a>
+      </div>
+    </section>}
+    <ArticleShareDialog en={en} title={article.title} url={url} />
+    <script src="/public-share.js" defer />
+    <script src="/public-article.js" defer />
+    {article.html.includes("<pre") && <script src="/code-tools/toolbar.js" type="module" defer />}
+    {article.html.includes("<article-audio>") && <script src="/article-audio.js" defer />}
+    {pdf && <script src="/article-pdf.js" type="module" defer />}
+    {article.html.includes("<video") && <script src="/article-video.js" defer />}
+    {article.commentMode !== "disallow_hide" && <script src="/public-comments.js" defer />}
+  </> }), {
+    title: article.seoTitle || article.title,
+    language: locale, canonical: url, description: article.description || article.excerpt || "",
+    robots: article.noindex ? "noindex, follow" : undefined,
+    image: siteUrl("/og/" + article.permalink + ".png"),
+    published: publication.toISOString(), modified: updated.toISOString(), pdf, pdfOrigins,
+    alternate: { [locale]: url, ...Object.fromEntries(translations.filter((item) => item.language !== locale)
+      .map((item) => [item.language, siteUrl("/p/" + item.permalink)])) },
+  });
+}

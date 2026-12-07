@@ -1,0 +1,143 @@
+"use client";
+
+import { autoUpdate, computePosition, flip, offset, shift, size } from "@floating-ui/dom";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useConfirmDelete } from "./confirm-delete";
+import { Button } from "@/components/ui/button";
+import { Icon, type IconName } from "@/components/ui/icon";
+
+export function DataPopup({ label, icon, triggerContent, triggerClass, disabled, tooltip, children }:
+  { label: string; icon?: IconName; triggerContent?: ReactNode; triggerClass?: string; disabled?: boolean; tooltip?: string;
+    children: (close: () => void) => ReactNode }) {
+  const id = useId();
+  const trigger = useRef<HTMLSpanElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!open || !trigger.current || !panel.current) return;
+    const reference = trigger.current;
+    const popup = panel.current;
+    return autoUpdate(reference, popup, () => {
+      void computePosition(reference, popup, {
+        strategy: "fixed", placement: "bottom-end",
+        middleware: [offset(6), flip(), shift({ padding: 12 }), size({
+          padding: 12, apply({ availableHeight, elements }) {
+            elements.floating.style.maxHeight = Math.max(0, availableHeight) + "px";
+          },
+        })],
+      }).then(({ x, y }) => {
+        Object.assign(popup.style, { left: x + "px", top: y + "px", visibility: "visible" });
+      });
+    });
+  }, [open]);
+
+  return <>
+    <span ref={trigger} className="inline-flex"><Button type="button" variant={triggerContent ? "ghost" : "outline"}
+      id={id + "-trigger"} popoverTarget={id} aria-label={triggerContent ? label : undefined} title={tooltip ?? (triggerContent ? label : undefined)}
+      className={triggerClass} disabled={disabled}>
+      {triggerContent ?? <>{icon && <Icon name={icon} />}{label}</>}
+    </Button></span>
+    <div id={id} ref={panel} popover="auto" aria-label={label} role="group"
+      onToggle={(event) => {
+        const active = event.currentTarget.matches(":popover-open");
+        if (!active) {
+          event.currentTarget.style.visibility = "hidden";
+          event.currentTarget.querySelector("form")?.reset();
+        }
+        setOpen(active);
+      }}
+      className="fixed inset-auto left-0 top-0 m-0 w-72 max-w-[calc(100vw-1.5rem)] overflow-auto rounded-lg border border-rule bg-card p-3 text-sm text-ink shadow-xl"
+      style={{ visibility: "hidden" }}>
+      {children(() => {
+        document.getElementById(id)?.hidePopover();
+        document.getElementById(id + "-trigger")?.focus();
+      })}
+    </div>
+  </>;
+}
+
+export function SortMenu({ value, options, onChange, disabled }:
+  { value: string; options: readonly (readonly [string, string])[]; onChange: (value: string) => void; disabled?: boolean }) {
+  return <DataPopup label="Sort" icon="sort" disabled={disabled}>{(close) => options.map(([key, label]) =>
+    <Button key={key} variant="ghost" className="w-full justify-start" aria-pressed={value === key} onClick={() => {
+      onChange(key);
+      close();
+    }}><span aria-hidden="true" className="w-4">{value === key && <Icon name="check" small />}</span>{label}</Button>)}
+  </DataPopup>;
+}
+
+export type DataLayout = "list" | "grid";
+
+export function LayoutSwitch({ value, onChange }: { value: DataLayout; onChange: (value: DataLayout) => void }) {
+  return <div role="group" aria-label="Tampilan data" className="inline-flex rounded-full border border-rule bg-paper p-0.5">
+    {(["list", "grid"] as const).map((layout) => {
+      const label = layout === "list" ? "List layout" : "Grid layout";
+      return <Button key={layout} variant="ghost" aria-label={label} title={label} aria-pressed={value === layout}
+        className={"min-h-8 gap-1 rounded-full px-2 " + (value === layout ? "bg-card text-accent shadow-sm" : "text-muted")}
+        onClick={() => onChange(layout)}>
+        {value === layout && <Icon name="check" small />}<Icon name={layout} />
+      </Button>;
+    })}
+  </div>;
+}
+
+export function SelectAll({ checked, partial, disabled, onChange, label = "Select All" }:
+  { checked: boolean; partial?: boolean; disabled?: boolean; label?: string; onChange: () => void }) {
+  const box = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (box.current) box.current.indeterminate = !checked && !!partial; }, [checked, partial]);
+  return <input ref={box} type="checkbox" aria-label={label} title={checked ? "Batalkan semua pilihan" : "Pilih semua hasil"}
+    className="size-4 accent-accent" checked={checked} disabled={disabled} onChange={onChange} />;
+}
+
+export function RowAction({ icon, label, href, onClick, disabled, newTab }:
+  { icon: IconName; label: string; href?: string; onClick?: () => void; disabled?: boolean; newTab?: boolean }) {
+  const className = "min-h-8 min-w-8 px-1";
+  if (href && !disabled) return <Button asChild variant="ghost" className={className}>
+    <a href={href} target={newTab ? "_blank" : undefined} rel={newTab ? "noopener noreferrer" : undefined}
+      aria-label={label} title={label}><Icon name={icon} /></a>
+  </Button>;
+  return <Button variant="ghost" className={className} aria-label={label} title={label} disabled={disabled} onClick={onClick}>
+    <Icon name={icon} />
+  </Button>;
+}
+
+export function TableHeading({ icon, children, center }: { icon: IconName; children: ReactNode; center?: boolean }) {
+  return <th scope="col" className={center ? "text-center" : "text-left"}>
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+      <span className="text-muted"><Icon name={icon} small /></span>{children}
+    </span>
+  </th>;
+}
+
+export const coverActionsClass = "absolute right-2 top-2 z-10 rounded-full border border-rule bg-card p-0.5 shadow-sm transition-opacity motion-reduce:transition-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100";
+
+export function GridSelectAll({ children }: { children: ReactNode }) {
+  return <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-md border border-rule bg-card px-3 py-2 text-sm font-semibold text-ink hover:bg-[var(--color-hover)] has-[:disabled]:cursor-default has-[:disabled]:opacity-50">
+    {children} Pilih Semua
+  </label>;
+}
+
+export function ItemsCount({ count }: { count: number }) {
+  return <span className="ml-auto rounded-full border border-rule bg-card px-3 py-1 text-sm font-medium tabular-nums text-muted">{count} item</span>;
+}
+
+export function DeleteActions({ count, disabled, empty, permanent, total, itemLabel = "item", onSelected, onAll }: {
+  count: number; disabled: boolean; empty: boolean; permanent?: boolean; total?: number; itemLabel?: string; onSelected: () => void; onAll: () => void;
+}) {
+  const { confirmDelete, confirmation } = useConfirmDelete();
+  const operation = permanent ? "Hapus" : "Pindahkan ke Trash";
+  return <>
+    {confirmation}
+    <Button variant="destructive" disabled={disabled || !count} onClick={() => {
+      confirmDelete({ description: `${operation} ${count} ${itemLabel} terpilih?`, onConfirm: onSelected });
+    }}>
+      <Icon name="trash" />Hapus Terpilih{count > 0 ? ` (${count})` : ""}
+    </Button>
+    <Button variant="destructive" disabled={disabled || empty} onClick={() => {
+      confirmDelete({ description: `${operation} ${total === undefined ? "semua item" : total + " " + itemLabel} pada hasil filter, termasuk di halaman lain?`, all: true, onConfirm: onAll });
+    }}>
+      <Icon name="trash" />Hapus Semua
+    </Button>
+  </>;
+}

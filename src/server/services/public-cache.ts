@@ -1,0 +1,13 @@
+import { unstable_cache } from "next/cache";
+import { articleLinks, browsePosts, publicBlogCategories, publicCategoryPreviews, readPublicArticle, publicTaxonomy, sitemapItems } from "./public-blog";
+
+const options = { revalidate: 3600, tags: ["public-blog"] };
+export const cachedArticle = unstable_cache(async (key: string) => await readPublicArticle(key) ?? null, ["public-article"], options);
+export const cachedArticleLinks = unstable_cache(articleLinks, ["public-article-links-v2"], options);
+export const cachedBrowse = unstable_cache(browsePosts, ["public-browse"], options);
+export const cachedTaxonomy = unstable_cache(async (...args: Parameters<typeof publicTaxonomy>) => await publicTaxonomy(...args) ?? null, ["public-taxonomy"], options);
+
+export const cachedSitemap = unstable_cache(sitemapItems, ["public-sitemap"], options);
+
+export const cachedBlogCategories = unstable_cache(publicBlogCategories, ["public-blog-categories"], options);
+export const cachedCategoryPreviews = unstable_cache(publicCategoryPreviews, ["public-category-previews"], options);

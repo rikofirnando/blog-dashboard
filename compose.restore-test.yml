@@ -1,0 +1,54 @@
+services:
+  db:
+    image: postgres:16-alpine
+    read_only: true
+    tmpfs: [/tmp, /var/run/postgresql]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      POSTGRES_DB: blog
+      POSTGRES_PASSWORD: ${RESTORE_BOOTSTRAP_PASSWORD:?Run scripts/restore-test.sh}
+      DB_PASSWORD: ${RESTORE_DB_PASSWORD:?Run scripts/restore-test.sh}
+    volumes:
+      - data:/var/lib/postgresql/data
+      - ./scripts/init-db.sh:/docker-entrypoint-initdb.d/01-role.sh:ro
+    networks: [test-db]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "blog", "-d", "blog"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  restore:
+    image: riko-blog-backup:local
+    build:
+      context: .
+      dockerfile: Dockerfile.backup
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [test-db, outbound]
+    environment:
+      DATABASE_URL: postgres://blog:${RESTORE_DB_PASSWORD:?Run scripts/restore-test.sh}@db:5432/blog
+      RESTIC_PASSWORD: ${RESTIC_PASSWORD:-}
+      RESTIC_OFFSITE_REPOSITORY: ${RESTIC_OFFSITE_REPOSITORY:-}
+      BACKUP_HOST: ${BACKUP_HOST:-riko-blog}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-}
+      B2_ACCOUNT_ID: ${B2_ACCOUNT_ID:-}
+      B2_ACCOUNT_KEY: ${B2_ACCOUNT_KEY:-}
+    volumes:
+      - type: bind
+        source: ${BACKUP_DIR:-./backups}
+        target: /backup
+        bind:
+          create_host_path: false
+
+networks:
+  test-db:
+    internal: true
+  outbound:
+
+volumes:
+  data:
