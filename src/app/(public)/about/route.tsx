@@ -22,7 +22,7 @@ export function GET(request: Request) {
     const introduction = site.about || (en
       ? "Blog Dashboard is a place to document what I learn and turn practical notes into tutorials others can follow. I write about software development, self-hosting, and the tools I use to build and maintain projects. The blog brings guides, examples, and project notes together so readers can revisit them as they work through similar problems."
       : "Blog Dashboard berawal dari kebiasaan mencatat hal yang saya pelajari dan mengubahnya menjadi tutorial yang bisa diikuti pembaca lain. Topiknya meliputi pengembangan perangkat lunak, self-hosting, serta alat yang saya gunakan untuk membangun dan memelihara proyek. Panduan, contoh, dan catatan proyek dikumpulkan di sini agar mudah dirujuk saat pembaca menghadapi persoalan serupa.");
-    return publicDocument(await PublicShell({ locale, children: <div className="mx-auto max-w-3xl space-y-8 py-8 sm:py-12">
+    return publicDocument(await PublicShell({ locale, children: <div className="space-y-8 py-8 sm:py-12">
       <header className="flex flex-col items-start gap-5 rounded-card border border-rule bg-card p-5 sm:flex-row sm:gap-6 sm:p-8">
         <div className="relative grid size-24 shrink-0 place-items-center overflow-hidden rounded-full border border-rule bg-paper text-3xl font-bold text-accent" aria-hidden="true">
           {initials}

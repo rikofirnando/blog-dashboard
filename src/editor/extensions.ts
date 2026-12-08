@@ -308,11 +308,15 @@ const JumpBreak = Node.create({
   renderHTML: () => ["div", { "data-jump-break": "" }],
 });
 
+function readSketch(value: string | null) {
+  try { return value ? JSON.parse(value) : null; } catch { return null; }
+}
+
 export const ResizableImage = Node.create({
   name: "resizableImage", group: "block", atom: true, draggable: true,
   addAttributes() {
     return {
-      mediaId: { default: null }, src: { default: null }, srcset: { default: null },
+      mediaId: { default: null }, src: { default: null }, srcset: { default: null }, sketchData: { default: null },
       pixelWidth: { default: null }, pixelHeight: { default: null },
       alt: { default: "" }, caption: { default: "" }, decorative: { default: false },
       width: { default: "100" }, align: { default: "center" }, wide: { default: false },
@@ -322,13 +326,14 @@ export const ResizableImage = Node.create({
     const image = element.querySelector("img");
     return {
       mediaId: element.getAttribute("data-media-id"), src: image?.getAttribute("src"),
+      sketchData: readSketch(element.getAttribute("data-sketch-data")),
       alt: image?.getAttribute("alt") ?? "", caption: element.querySelector("figcaption")?.textContent ?? "",
       width: element.style.width.replace("%", "") || "100", align: element.getAttribute("data-align"),
       wide: element.hasAttribute("data-wide"), decorative: image?.getAttribute("role") === "presentation",
     };
   } }],
   renderHTML: ({ node }) => {
-    const { mediaId, src, srcset, alt, caption, decorative, width, align, wide, pixelWidth, pixelHeight } = node.attrs;
+    const { mediaId, src, srcset, alt, caption, decorative, width, align, wide, pixelWidth, pixelHeight, sketchData } = node.attrs;
     const img = ["img", {
       ...(src && { src }), ...(srcset && { srcset }), alt: decorative ? "" : alt,
       ...(decorative && { role: "presentation" }),
@@ -336,6 +341,7 @@ export const ResizableImage = Node.create({
     }] as const;
     const attrs = {
       "data-image": "", "data-media-id": mediaId ?? "", "data-align": align,
+      ...(sketchData && { "data-sketch-data": JSON.stringify(sketchData) }),
       ...(wide && { "data-wide": "" }), style: "width:" + width + "%",
     };
     return caption ? ["figure", attrs, img, ["figcaption", {}, caption]] : ["figure", attrs, img];

@@ -171,3 +171,14 @@ Isi `TURNSTILE_SITE_KEY` dan `TURNSTILE_SECRET_KEY` untuk memakai Turnstile. For
 
 - Pada halaman baca, gulir dan periksa header dan tombol Kembali ke atas. Cari dari ikon di samping Portofolio. Pastikan Daftar Isi bisa digulir dari dalam dan iklan kanan tanpa bingkai menampilkan kontrol saat disorot.
 - Di Media, periksa judul tiap tabel, ukuran atau jumlah halaman PDF, serta durasi audio. Uji Play/Pause, Stop, seek, dan mute dari kartu audio. Di dashboard, periksa kontrol kanan atas dan tombol Keluar di bawah sidebar.
+
+
+### Uji penyempurnaan blog dan dashboard
+
+- Buka blog pada browser yang memilih mode gelap di sistem. Tema awal tetap terang. Ganti tema, berpindah halaman, lalu buka Preview dari editor dan muat ulang untuk memeriksa pilihan tersimpan.
+- Bandingkan lebar Beranda, Artikel, Kategori, Tentang, dan Portofolio. Buka pencarian navbar, bersihkan kata kunci, lalu kirim dengan Enter atau ikon kaca pembesar. Periksa pada layar desktop, tablet, dan ponsel.
+- Buat draf, sisipkan coretan dari Compose, simpan, lalu muat ulang dan pilih **Edit Coretan**. Coba Perbesar, Undo, dan Redo. Terbitkan dengan alt text, buka artikel, dan unduh PDF untuk memeriksa PNG, tautan penulis, dan callout.
+- Buka **Stats**, pilih tahun, bulan, dan status, lalu klik grafik dan heatmap. Bandingkan hasil dengan data artikel dan jam tayang WIB.
+- Periksa 18 template **Scheduler**, termasuk tanggal 30 dan 31. Edit template dan coba rule biasa dengan target Keduanya. Buka notifikasi dari lonceng dan halaman penuh. Periksa badge baca dan fokus pada baris Scheduler atau komentar.
+- Buka dokumen PDF di **Media**. Uji indikator halaman, reset zoom, Fit Width, layar penuh, dan tombol tutup dalam kedua tema.
+- Periksa metrik dan aksi **Moderasi komentar** serta **Iklan**. Uji banner utama dan fallback, CTR, kuota, dan batas sesi. Pastikan iklan hilang di bawah 1024 px. Pada desktop, tutup iklan kanan dengan lima klik berjarak satu detik pada pengaturan bawaan dan periksa ekspansi kolom baca.

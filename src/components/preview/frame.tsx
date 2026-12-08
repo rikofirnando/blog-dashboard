@@ -174,6 +174,15 @@ export function PreviewFrame({ channel }: { channel?: string }) {
   const [state, setState] = useState<PreviewMessage>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
+    const root = document.documentElement;
+    const observer = new MutationObserver(() => {
+      const theme = root.dataset.theme === "dark" ? "dark" : "light";
+      setState((current) => current && current.theme !== theme ? { ...current, theme } : current);
+    });
+    observer.observe(root, { attributeFilter: ["data-theme"] });
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
     const show = (message: PreviewMessage) => {
       document.documentElement.dataset.theme = message.theme;
       document.documentElement.lang = message.locale;

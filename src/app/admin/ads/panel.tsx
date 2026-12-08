@@ -1,5 +1,7 @@
 "use client";
 
+import Image from "next/image";
+
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { adDevices, adSlots, adStatus, adTargets, type AdBanner, type AdSettings, type AdStats } from "@/lib/ads-input";
@@ -67,8 +69,9 @@ function BannerForm({ banner, categories, canUpload, busy, save }: {
       name: form.get("name"), url: form.get("url"), position, mediaId, enabled: form.has("enabled"),
       startAt: wibValue(form, "start"), endAt: explicitEnd ? wibValue(form, "end") : undefined,
       target, categoryIds: target === "category" ? form.getAll("categories") : [],
-      devices: Object.fromEntries(Object.keys(adDevices).map((id) => [id, form.has(id)])),
-      priority: Number(form.get("priority")), sponsor: form.has("sponsor"),
+      devices: { desktop: form.has("desktop"), tablet: banner.devices?.tablet ?? true, mobile: banner.devices?.mobile ?? true },
+      priority: Number(form.get("priority")), sponsor: form.has("sponsor"), fallback: form.has("fallback"),
+      maxViews: Number(form.get("maxViews")), maxClicks: Number(form.get("maxClicks")),
       duration: explicitEnd ? banner.duration ?? { days: 1, hours: 0, minutes: 0 } :
         { days: Number(form.get("days")), hours: Number(form.get("hours")), minutes: Number(form.get("minutes")) },
     } });
@@ -137,9 +140,15 @@ function BannerForm({ banner, categories, canUpload, busy, save }: {
     </label>}
     <fieldset className="flex flex-wrap gap-4"><legend className="mb-2 font-semibold">Target perangkat</legend>
       {(Object.keys(adDevices) as (keyof typeof adDevices)[]).map((id) => <label key={id} className="flex items-center gap-2">
-        <input className="accent-accent" type="checkbox" name={id} defaultChecked={banner.devices?.[id] ?? true} />{adDevices[id]}
+        <input className="accent-accent" type="checkbox" name={id} disabled={id !== "desktop"} defaultChecked={id === "desktop" && (banner.devices?.desktop ?? true)} />{adDevices[id]}
       </label>)}
     </fieldset>
+    <div className="grid gap-2 sm:grid-cols-2">
+      <label>Maksimal tayangan<input className={field} name="maxViews" type="number" min={0} max={1_000_000_000} defaultValue={banner.maxViews ?? 0} required /></label>
+      <label>Maksimal klik<input className={field} name="maxClicks" type="number" min={0} max={1_000_000_000} defaultValue={banner.maxClicks ?? 0} required /></label>
+      <p className="text-xs text-muted sm:col-span-2">Isi 0 untuk penayangan tanpa batas.</p>
+    </div>
+    <label className="flex items-center gap-2"><input type="checkbox" name="fallback" defaultChecked={banner.fallback} />Banner fallback saat slot kosong</label>
     <label className="flex items-center gap-2"><input className="accent-accent" type="checkbox" name="sponsor" defaultChecked={banner.sponsor} />Tampilkan badge Sponsor</label>
     <label className="flex items-center gap-2"><input type="checkbox" name="enabled" defaultChecked={banner.enabled ?? true} />Tampilkan banner</label>
     {banner.id && !explicitEnd && !banner.startAt && <label className="flex items-center gap-2"><input type="checkbox" name="restart" />Mulai ulang durasi dari sekarang</label>}
@@ -147,8 +156,8 @@ function BannerForm({ banner, categories, canUpload, busy, save }: {
   </form>;
 }
 
-export function AdsPanel({ initial, canUpload, serverNow, stats, categories }: {
-  initial: AdSettings; canUpload: boolean; serverNow: number; stats: AdStats; categories: Category[];
+export function AdsPanel({ initial, canUpload, serverNow, stats, categories, previews }: {
+  initial: AdSettings; canUpload: boolean; serverNow: number; stats: AdStats; categories: Category[]; previews: Record<string, string | undefined>;
 }) {
   const router = useRouter();
   const { confirmDelete, confirmation } = useConfirmDelete();
@@ -177,7 +186,7 @@ export function AdsPanel({ initial, canUpload, serverNow, stats, categories }: {
       setNow(Date.now());
       setSaved(true);
       if (close) setEditing(undefined);
-      if ("action" in data && data.action === "reset_stats") router.refresh();
+      if ("action" in data && ["save", "delete", "reset_stats"].includes(String(data.action))) router.refresh();
     } catch (error) {
       const messages: Record<string, string> = {
         AD_DIMENSIONS: "Proporsi gambar tidak sesuai dengan posisi. Pilih gambar mengikuti panduan ukuran.",
@@ -189,35 +198,63 @@ export function AdsPanel({ initial, canUpload, serverNow, stats, categories }: {
     } finally { setBusy(false); }
   }
 
+  const active = ads.banners.filter((banner) => adStatus(ads, banner, now, stats[banner.id]) === "active").length;
+  const totals = ads.banners.reduce(({ views, clicks }, { id }) => ({
+    views: views + (stats[id]?.views ?? 0), clicks: clicks + (stats[id]?.clicks ?? 0),
+  }), { views: 0, clicks: 0 });
+  const percentage = (ctr: number) => ctr.toLocaleString("id-ID", { style: "percent", maximumFractionDigits: 2 });
+
   return <div className="space-y-4">
     {confirmation}
-    <Card>
-      <form className="space-y-4" onSubmit={(event) => {
-        event.preventDefault();
-        const form = new FormData(event.currentTarget);
-        void save({ action: "settings", preferences: {
-          enabled: form.has("enabled"), slots: Object.fromEntries(positions.map(([id]) => [id, form.has(id)])),
-          interval: Number(form.get("interval")), closeClicks: Number(form.get("closeClicks")), rotation: form.get("rotation"),
-        } });
-      }}>
-        <label className="flex items-center gap-2 font-semibold"><input type="checkbox" name="enabled" defaultChecked={ads.enabled} />Tampilkan semua iklan</label>
-        <fieldset className="flex flex-wrap gap-4"><legend className="mb-2">Posisi yang ditampilkan</legend>
-          {positions.map(([id, label]) => <label className="flex items-center gap-2" key={id}>
-            <input type="checkbox" name={id} defaultChecked={ads.slots[id]} />{label}
-          </label>)}
-        </fieldset>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label>Interval slideshow (detik)<input className={field} name="interval" type="number" min={1} max={300} defaultValue={ads.interval} required /></label>
-          <label>Jumlah klik × untuk menutup iklan<input className={field} name="closeClicks" type="number" min={1} max={20} defaultValue={ads.closeClicks} required />
-            <span className="mt-1 block text-xs text-muted">Jeda minimal 1 detik antar-klik. Hitungan direset saat halaman dibuka ulang.</span>
-          </label>
-        </div>
-        <label className="block max-w-md">Mode rotasi slot<select className={field} name="rotation" defaultValue={ads.rotation}>
-          <option value="priority">Prioritas Urutan Slide</option><option value="random">Acak</option>
-        </select></label>
-        <Button type="submit" disabled={busy}>Simpan pengaturan</Button>
-      </form>
-    </Card>
+    <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      {([
+        ["Banner Aktif", active, "image"], ["Total Tayangan", totals.views, "preview"],
+        ["Total Klik", totals.clicks, "link"], ["Rata-rata CTR", percentage(totals.views ? totals.clicks / totals.views : 0), "chart"],
+      ] as const).map(([label, value, icon]) => <Card key={label}>
+        <dl><dt className="flex items-center gap-2 text-sm text-muted"><Icon name={icon} />{label}</dt>
+        <dd className="mt-2 text-2xl font-bold text-accent">{value.toLocaleString("id-ID")}</dd></dl>
+      </Card>)}
+    </div>
+    <form className="space-y-3" onSubmit={(event) => {
+      event.preventDefault();
+      const form = new FormData(event.currentTarget);
+      void save({ action: "settings", preferences: {
+        enabled: form.has("enabled"), slots: Object.fromEntries(positions.map(([id]) => [id, form.has(id)])),
+        interval: Number(form.get("interval")), closeClicks: Number(form.get("closeClicks")), rotation: form.get("rotation"),
+        transition: form.get("transition"), pauseOnHover: form.has("pauseOnHover"),
+        closeDelay: Number(form.get("closeDelay")), frequencyCap: Number(form.get("frequencyCap")),
+      } });
+    }}>
+      <div className="grid gap-3 lg:grid-cols-2">
+        <Card className="space-y-4">
+          <h2 className="flex items-center gap-2 border-b border-rule pb-3 font-display text-lg font-bold"><Icon name="settings" />Penayangan</h2>
+          <label className="flex items-center gap-2 font-semibold"><input type="checkbox" name="enabled" defaultChecked={ads.enabled} />Tampilkan semua iklan</label>
+          <fieldset className="flex flex-wrap gap-4"><legend className="mb-2">Posisi yang ditampilkan</legend>
+            {positions.map(([id, label]) => <label className="flex items-center gap-2" key={id}>
+              <input type="checkbox" name={id} defaultChecked={ads.slots[id]} />{label}
+            </label>)}
+          </fieldset>
+          <label className="block">Batas tampil per sesi pembaca<input className={field} name="frequencyCap" type="number" min={0} max={100}
+            defaultValue={ads.frequencyCap} required /><span className="mt-1 block text-xs text-muted">0 = tanpa batas per sesi.</span></label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label>Jumlah klik × untuk menutup iklan<input className={field} name="closeClicks" type="number" min={1} max={20} defaultValue={ads.closeClicks} required /></label>
+            <label>Jeda minimum antar-klik (detik)<input className={field} name="closeDelay" type="number" min={0} max={60} defaultValue={ads.closeDelay} required /></label>
+          </div>
+        </Card>
+        <Card className="space-y-4">
+          <h2 className="flex items-center gap-2 border-b border-rule pb-3 font-display text-lg font-bold"><Icon name="play" />Slideshow</h2>
+          <label className="block">Interval slideshow (detik)<input className={field} name="interval" type="number" min={1} max={300} defaultValue={ads.interval} required /></label>
+          <label className="block">Mode rotasi slot<select className={field} name="rotation" defaultValue={ads.rotation}>
+            <option value="priority">Prioritas Urutan</option><option value="random">Acak</option><option value="ctr">CTR Tertinggi</option>
+          </select></label>
+          <label className="block">Efek transisi slideshow<select className={field} name="transition" defaultValue={ads.transition}>
+            <option value="fade">Fade Halus</option><option value="slide">Geser Horizontal</option><option value="none">Tanpa Efek</option>
+          </select></label>
+          <label className="flex items-center gap-2"><input type="checkbox" name="pauseOnHover" defaultChecked={ads.pauseOnHover} />Jeda slideshow saat kursor hover</label>
+        </Card>
+      </div>
+      <div className="flex justify-end"><Button type="submit" disabled={busy}><Icon name="save" />Simpan pengaturan</Button></div>
+    </form>
     <div className="flex items-center justify-between gap-2">
       <h2 className="font-display text-xl font-semibold">Banner</h2>
       <div className="flex flex-wrap justify-end gap-2">
@@ -232,16 +269,21 @@ export function AdsPanel({ initial, canUpload, serverNow, stats, categories }: {
       <TableHeading icon="filter">Status</TableHeading><TableHeading icon="preview">Views</TableHeading>
       <TableHeading icon="link">Clicks</TableHeading><TableHeading icon="list">CTR %</TableHeading><TableHeading icon="options">Actions</TableHeading></tr></thead>
       <tbody>{ads.banners.map((banner) => {
-        const status = adStatus(ads, banner, now);
+        const status = adStatus(ads, banner, now, stats[banner.id]);
         const { views, clicks } = stats[banner.id] ?? { views: 0, clicks: 0 };
         return <tr key={banner.id}>
-          <td>{banner.name} {banner.sponsor && <StatusBadge tone="gray">Sponsor</StatusBadge>}</td>
+          <td><div className="flex min-w-40 items-center gap-3">
+            {previews[banner.mediaId] && <Image unoptimized src={previews[banner.mediaId]!} width={64} height={44}
+              className="h-11 w-16 shrink-0 rounded border border-rule bg-paper object-contain" alt="" decoding="async" />}
+            <div className="flex flex-wrap items-center gap-1">{banner.name} {banner.sponsor && <StatusBadge tone="gray">Sponsor</StatusBadge>}
+              {banner.fallback && <StatusBadge tone="gray">Fallback</StatusBadge>}</div>
+          </div></td>
           <td>{adSlots[banner.position]} · {banner.priority}</td>
           <td className="whitespace-nowrap">{dateLabel(banner.startsAt ?? null)}</td>
           <td className="whitespace-nowrap">{dateLabel(banner.expiresAt)}</td>
           <td><StatusBadge tone={statusTones[status]}>{statusLabels[status]}</StatusBadge></td>
           <td className="tabular-nums">{views.toLocaleString("id-ID")}</td><td className="tabular-nums">{clicks.toLocaleString("id-ID")}</td>
-          <td className="tabular-nums">{(views ? clicks / views : 0).toLocaleString("id-ID", { style: "percent", maximumFractionDigits: 2 })}</td>
+          <td className="tabular-nums">{percentage(views ? clicks / views : 0)}</td>
           <td><div className="flex gap-1"><RowAction icon="edit" label={"Edit " + banner.name} disabled={busy} onClick={() => { setFeedback(""); setEditing(banner); }} />
           <RowAction icon="refresh" label={"Reset statistik " + banner.name} disabled={busy || !(views || clicks)}
             onClick={() => void save({ action: "reset_stats", id: banner.id })} />

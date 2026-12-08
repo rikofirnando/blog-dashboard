@@ -72,8 +72,7 @@ export function ModerationSettings({ settings, disabled, save }: {
         onChange={(event) => set(key, event.target.checked)} />{label}
     </label>;
   }
-  const group = "space-y-3 rounded-lg border border-rule bg-paper/50 p-4";
-  const heading = "mb-3 font-display font-semibold";
+  const group = "space-y-3 rounded-lg border border-rule bg-card p-4";
   return <Card>
     <form className="space-y-4" onSubmit={(event) => {
       event.preventDefault();
@@ -83,7 +82,7 @@ export function ModerationSettings({ settings, disabled, save }: {
     }}>
       <fieldset disabled={disabled} className="grid min-w-0 gap-4 md:grid-cols-2">
         <section className={group} aria-labelledby="moderation-policy">
-          <h2 id="moderation-policy" className={heading}>Alur & Kebijakan Moderasi</h2>
+          <h2 id="moderation-policy" className="flex items-center gap-2 border-b border-rule pb-2 font-display font-semibold"><Icon name="settings" />Alur & Kebijakan Moderasi</h2>
           {choice("mode", "Mode komentar", modes)}
           {values.mode === "trusted" && <p className="text-xs text-muted">Komentar diterima otomatis jika email pernah disetujui dari browser ini, atau cocok dengan email akun aktif yang pernah disetujui.</p>}
           {toggle("requireEmail", "Wajibkan Email Valid")}
@@ -95,14 +94,14 @@ export function ModerationSettings({ settings, disabled, save }: {
           </div>
         </section>
         <section className={group} aria-labelledby="moderation-safety">
-          <h2 id="moderation-safety" className={heading}>Keamanan, Rate Limit, & Anti-Bot</h2>
+          <h2 id="moderation-safety" className="flex items-center gap-2 border-b border-rule pb-2 font-display font-semibold"><Icon name="lock" />Keamanan, Rate Limit, & Anti-Bot</h2>
           {number("cooldownSeconds", "Jeda Pengiriman Komentar / Cooldown (detik)", 0, 3600)}
           {number("hourlyLimit", "Maksimal Komentar per Jam per Pengguna", 1, 100)}
           {number("duplicateSeconds", "Jeda Komentar Berulang / Duplikat (detik)", 0, 3600)}
           {toggle("antiBot", "Aktifkan Proteksi Anti-Bot (Honeypot & Timer Minimum 3 Detik)")}
         </section>
         <section className={group} aria-labelledby="moderation-filters">
-          <h2 id="moderation-filters" className={heading}>Kontrol Tautan, Karakter, & Tindakan Filter</h2>
+          <h2 id="moderation-filters" className="flex items-center gap-2 border-b border-rule pb-2 font-display font-semibold"><Icon name="filter" />Kontrol Tautan, Karakter, & Tindakan Filter</h2>
           {choice("linkPolicy", "Kebijakan Tautan (URL)", links)}
           {values.linkPolicy === "limit" && number("maxLinks", "Maksimal Tautan", 0, 50)}
           <div className="grid grid-cols-2 gap-3">{number("minLength", "Minimal Karakter", 1, 2000)}{number("maxLength", "Maksimal Karakter", 1, 2000)}</div>
@@ -110,8 +109,8 @@ export function ModerationSettings({ settings, disabled, save }: {
           {choice("filterAction", "Tindakan Saat Kena Filter", actions)}
         </section>
         <section className={group} aria-labelledby="moderation-spam">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 id="moderation-spam" className="font-display font-semibold">Filter Spam</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule pb-2">
+            <h2 id="moderation-spam" className="flex items-center gap-2 font-display font-semibold"><Icon name="archive" />Filter Spam</h2>
             <span className="rounded-full border border-rule bg-card px-2 py-0.5 text-xs text-muted">{values.words.length} kata aktif</span>
           </div>
           <FilterEntries label="Kata kunci terlarang" values={values.words} disabled={disabled} max={80} normalize={(value) => value.trim()}
@@ -122,7 +121,7 @@ export function ModerationSettings({ settings, disabled, save }: {
         </section>
       </fieldset>
       {error && <p role="alert" className="text-sm text-[var(--color-danger)]">{error}</p>}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap justify-end gap-2 border-t border-rule pt-4">
         <Button disabled={disabled} type="submit"><Icon name="save" />Simpan Pengaturan</Button>
         <Button variant="outline" disabled={disabled} onClick={async () => {
           if (await save({ action: "reset_settings" })) { setValues(defaultCommentSettings); setError(""); }

@@ -2,6 +2,7 @@
 
 import * as Dialog from "@radix-ui/react-dialog";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -15,6 +16,14 @@ import { EditProfileModal, type EditableProfile } from "./profile/edit-modal";
 import { useNotifications } from "./notifications/state";
 
 const descriptions: Record<string, readonly [string, string]> = {
+  Dashboard: ["Pantau ringkasan blog dan aktivitas terbaru.", "Review the blog and recent activity."],
+  "Tulis artikel": ["Tulis dan pratinjau artikel sebelum terbit.", "Write and preview articles before publishing."],
+  "Editor artikel": ["Edit isi, pengaturan, dan publikasi artikel.", "Edit content, settings, and publication."],
+  Stats: ["Telusuri aktivitas publikasi per tahun, bulan, atau tanggal.", "Explore publication activity by year, month, or date."],
+  Iklan: ["Kelola banner, penayangan, dan performa iklan.", "Manage ad banners, delivery, and performance."],
+  Pengaturan: ["Kelola identitas dan layanan blog.", "Manage the blog identity and services."],
+  "Audit log": ["Tinjau riwayat tindakan administratif.", "Review administrative activity."],
+  Pengguna: ["Kelola akun, izin, dan sesi pengguna.", "Manage accounts, permissions, and sessions."],
   Artikel: ["Cari, tulis, dan kelola publikasi artikel.", "Find, write, and manage articles."],
   "Pustaka media": ["Unggah, cari, dan kelola gambar, video, serta berkas artikel.", "Upload, find, and manage article images, videos, and files."],
   Taksonomi: ["Atur kategori, tag, dan seri untuk mengelompokkan artikel.", "Organize articles with categories, tags, and series."],
@@ -48,6 +57,7 @@ export function DashboardHeader({ user, access, title, actions, children }: {
   title: string;
   actions?: ReactNode; children: ReactNode;
 }) {
+  const router = useRouter();
   const [drawer, setDrawer] = useState(false);
   const [editing, setEditing] = useState(false);
   const profileFocus = useRef<HTMLElement | null>(null);
@@ -82,8 +92,8 @@ export function DashboardHeader({ user, access, title, actions, children }: {
 
   const info = descriptions[title]?.[Number(english)];
   const brand = <Link href="/admin" className="w-fit font-display text-lg font-bold leading-tight tracking-tight text-accent focus-visible:outline-focus">Blog Dashboard</Link>;
-  return <div lang={english ? "en" : "id"} className="grid min-w-0 gap-4 lg:grid-cols-[13rem_minmax(0,1fr)] lg:items-start lg:gap-6 xl:grid-cols-[14rem_minmax(0,1fr)]">
-    <aside aria-label="Sidebar" className="hidden min-w-0 flex-col gap-4 rounded-card border border-rule bg-card p-3 lg:sticky lg:top-4 lg:flex lg:h-[calc(100dvh-2rem)]">
+  return <div lang={english ? "en" : "id"} className="dashboard-workspace grid min-w-0 lg:grid-cols-[13rem_minmax(0,1fr)] lg:items-start xl:grid-cols-[14rem_minmax(0,1fr)]">
+    <aside aria-label="Sidebar" className="hidden min-w-0 flex-col gap-4 border-r border-rule bg-card p-3 lg:sticky lg:top-0 lg:flex lg:h-dvh">
       <div className="px-2 pt-2">{brand}</div>
       <div className="min-h-0 flex-1 overflow-y-auto"><AdminNavigation access={access} english={english} /></div>
       <div className="border-t border-rule pt-3">
@@ -93,7 +103,7 @@ export function DashboardHeader({ user, access, title, actions, children }: {
         {logoutError && <p role="alert" className="px-2 text-sm">{logoutError}</p>}
       </div>
     </aside>
-    <div className="min-w-0 space-y-6">
+    <div className="min-w-0 space-y-6 px-4 py-4 sm:px-6 lg:px-6 lg:py-5">
       <header className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-rule pb-3 lg:gap-3">
         <div className="flex min-w-0 items-center gap-1 lg:hidden">
         <Dialog.Root open={drawer} onOpenChange={setDrawer}>
@@ -102,13 +112,13 @@ export function DashboardHeader({ user, access, title, actions, children }: {
           </Dialog.Trigger>
           <Dialog.Portal>
             <Dialog.Overlay className="fixed inset-0 z-40 bg-slate-950/60 lg:hidden" />
-            <Dialog.Content className="fixed inset-y-0 left-0 z-50 w-[min(18rem,85vw)] overflow-auto border-r border-rule bg-card p-4 shadow-xl lg:hidden">
+            <Dialog.Content className="fixed inset-y-0 left-0 z-50 flex w-[min(18rem,85vw)] flex-col border-r border-rule bg-card p-4 shadow-xl lg:hidden">
               <div className="mb-4 flex items-center justify-between gap-2">
                 <Dialog.Title className="font-display text-lg font-bold text-accent">Blog Dashboard</Dialog.Title>
                 <Dialog.Close asChild><Button variant="ghost" aria-label={english ? "Close navigation" : "Tutup navigasi"}>×</Button></Dialog.Close>
               </div>
               <Dialog.Description className="sr-only">{english ? "Administration" : "Administrasi"}</Dialog.Description>
-              <AdminNavigation access={access} english={english} onNavigate={() => setDrawer(false)} />
+              <div className="min-h-0 flex-1 overflow-auto"><AdminNavigation access={access} english={english} onNavigate={() => setDrawer(false)} /></div>
               <Button variant="ghost" className="mt-4 w-full justify-start border-t border-rule text-[var(--color-danger)]"
                 disabled={loggingOut} onClick={() => void logout()}><Icon name="logout" />{signOut}</Button>
               {logoutError && <p role="alert" className="px-2 text-sm">{logoutError}</p>}
@@ -150,7 +160,11 @@ export function DashboardHeader({ user, access, title, actions, children }: {
           {!!feed?.items.length && <ul className="max-h-[50dvh] divide-y divide-rule overflow-auto">
             {feed.items.slice(0, 5).map((item) => <li key={item.id}>
               <button className="block w-full rounded-lg p-2 text-left hover:bg-paper focus-visible:-outline-offset-2 focus-visible:outline-focus"
-                type="button" onClick={() => { if (item.unread) void mark(item.id); }}>
+                type="button" onClick={() => {
+                  close();
+                  if (item.unread) void mark(item.id, true).then(() => router.push(item.href));
+                  else router.push(item.href);
+                }}>
                 <NotificationItem item={item} english={english} />
               </button>
             </li>)}

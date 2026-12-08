@@ -11,19 +11,16 @@ export function ThemeToggle({ locale = "id", compact = false, className }: { loc
   const label = locale === "en" ? "Toggle theme" : "Ganti tema";
 
   useEffect(() => {
-    try {
-      const theme = localStorage.getItem(storageKey);
-      if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
-    } catch {}
-    const preference = matchMedia("(prefers-color-scheme: dark)");
-    const reflect = () => button.current?.setAttribute("aria-pressed", String(getComputedStyle(document.documentElement).colorScheme === "dark"));
+    const root = document.documentElement;
+    const reflect = () => button.current?.setAttribute("aria-pressed", String(root.dataset.theme === "dark"));
     reflect();
-    preference.addEventListener("change", reflect);
-    return () => preference.removeEventListener("change", reflect);
+    const observer = new MutationObserver(reflect);
+    observer.observe(root, { attributeFilter: ["data-theme"] });
+    return () => observer.disconnect();
   }, []);
 
   function toggle() {
-    const dark = getComputedStyle(document.documentElement).colorScheme !== "dark";
+    const dark = document.documentElement.dataset.theme !== "dark";
     const theme = dark ? "dark" : "light";
     document.documentElement.dataset.theme = theme;
     button.current?.setAttribute("aria-pressed", String(dark));

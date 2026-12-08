@@ -898,7 +898,7 @@ test("PDF unggahan dan tautan dirender di editor, pratinjau, dan artikel publik"
   await page.getByLabel("URL PDF", { exact: true }).fill(remote);
   await page.getByRole("button", { name: "Sisipkan URL PDF" }).click();
   await expect(editor.locator("article-pdf")).toHaveCount(3);
-  await expect(editor.locator("article-pdf").filter({ has: page.locator('a[href="' + remote + '"]') }).locator("canvas").first()).toBeVisible();
+  await expect(editor.locator('article-pdf[data-pdf-source="' + remote + '"]').locator("canvas").first()).toBeVisible();
 
   await page.getByRole("button", { name: "Preview", exact: true }).click();
   const preview = page.frameLocator('iframe[title="Live preview artikel"]').locator("article-pdf").first();
@@ -926,7 +926,7 @@ test("PDF unggahan dan tautan dirender di editor, pratinjau, dan artikel publik"
   await expect.poll(() => dialog.getByRole("region").evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
-  const embedded = page.locator("article-pdf").filter({ has: page.locator('a[href="' + remote + '"]') });
+  const embedded = page.locator('article-pdf[data-pdf-source="' + remote + '"]');
   await embedded.scrollIntoViewIfNeeded();
   await expect(embedded.locator("canvas").first()).toBeVisible();
   await page.goto("/admin/media");
@@ -935,6 +935,18 @@ test("PDF unggahan dan tautan dirender di editor, pratinjau, dan artikel publik"
   const documents = page.getByRole("table", { name: "Dokumen" });
   await expect(documents.getByRole("columnheader", { name: "Ukuran Halaman" })).toBeVisible();
   await expect(documents.getByText("2 halaman", { exact: true })).toBeVisible();
+  await documents.getByRole("button", { name: "Lihat " + filename, exact: true }).click();
+  const viewer = page.getByRole("dialog", { name: filename, exact: true });
+  await expect(viewer.getByText("Halaman 1 / 2")).toBeVisible();
+  await expect(viewer.getByRole("link", { name: "Buka PDF" })).toHaveCount(0);
+  await viewer.getByRole("button", { name: "Sesuaikan lebar" }).click();
+  await expect(viewer.getByRole("button", { name: "Sesuaikan lebar" })).toHaveAttribute("aria-pressed", "true");
+  await viewer.getByRole("button", { name: "Tampilan lebar" }).click();
+  const expanded = page.getByRole("dialog", { name: "Tampilan lebar PDF" });
+  await expect(expanded).toBeVisible();
+  await expanded.getByRole("button", { name: "Perkecil tampilan lebar" }).click();
+  await viewer.getByRole("button", { name: "Tutup penampil dokumen" }).click();
+  await expect(viewer).toBeHidden();
 });
 
 test("kecepatan video berfungsi di editor, live preview, dan artikel publik", async ({ page }) => {
@@ -1079,6 +1091,7 @@ test("Karakter khusus dapat dipilih dari dropdown toolbar", async ({ page }) => 
   const post = await create(page, "Dropdown simbol");
   await page.goto("/admin/posts/" + post.id);
   const editor = page.getByRole("textbox", { name: "Isi artikel" });
+  await expect(editor).toBeEditable();
   await editor.fill("Harga ");
   await editor.press("End");
   const tool = page.getByRole("button", { name: "Karakter khusus", exact: true });
@@ -1352,4 +1365,42 @@ test("preset substitusi baru melengkapi Preferences lama tanpa menimpa pilihan p
   await editor.pressSequentially("-- kb 1/2 1/7 <==> <-- << ^| pi '' (warn) :rocket: ");
   await expect(editor).toContainText("✗ ⇥ kabar baik 1/2 ⅐ ⇔ ← « ↑ π ” ⚠️ lepas landas");
   await expect(editor.locator("li")).toHaveCount(0);
+});
+
+test("Coret-coretan tetap bisa diedit setelah disimpan dan terbaca di Stats", async ({ page }) => {
+  const title = "Coretan " + randomUUID().slice(0, 8);
+  const post = await create(page, title);
+  await page.goto("/admin/posts/" + post.id);
+  await page.getByRole("button", { name: "Coret-coretan / Paint" }).click();
+  const paint = page.getByRole("dialog", { name: "Coret-coretan" });
+  const canvas = paint.locator("canvas");
+  await canvas.focus();
+  await canvas.press("Space");
+  await canvas.press("Shift+ArrowRight");
+  await canvas.press("Shift+ArrowDown");
+  await canvas.press("Space");
+  await paint.getByRole("button", { name: "Perbesar" }).click();
+  await expect(paint.getByRole("button", { name: "Perkecil" })).toBeVisible();
+  await paint.getByLabel("Teks alternatif").fill("Garis diagonal hasil coretan");
+  await paint.getByRole("button", { name: "Sisipkan ke Artikel" }).click();
+  const image = page.getByRole("img", { name: "Garis diagonal hasil coretan" });
+  await expect(image).toHaveAttribute("src", /^data:image\/png;base64,/);
+  await expect.poll(async () => {
+    const saved = await (await page.request.get(prefix + "/" + post.id)).json();
+    return JSON.stringify(saved.contentJson);
+  }, { timeout: 12_000 }).toContain("sketchData");
+  await page.reload();
+  await image.hover();
+  await page.getByRole("button", { name: "Edit Coretan" }).click();
+  await expect(paint.getByLabel("Teks alternatif")).toHaveValue("Garis diagonal hasil coretan");
+  await expect(paint.getByRole("button", { name: "Bersihkan Kanvas" })).toBeEnabled();
+  await paint.getByRole("button", { name: "Tutup", exact: true }).click();
+  await page.getByRole("link", { name: "Stats", exact: true }).click();
+  await page.getByLabel("Status Artikel").selectOption("draft");
+  await expect(page.getByRole("row").filter({ hasText: title })).toContainText("Draf");
+  const heatmap = page.locator("section").filter({ has: page.getByRole("heading", { name: /^Kalender aktivitas/ }) });
+  const day = new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeZone: "Asia/Jakarta" }).format(new Date());
+  await heatmap.getByRole("button", { name: new RegExp("^" + day + ",") }).click();
+  await expect(page.getByRole("heading", { name: "Detail artikel · " + day })).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: title })).toBeVisible();
 });

@@ -7,17 +7,33 @@
   const page = document.currentScript?.dataset.adPage ?? (article ? "article" : "other");
   const category = layout.dataset.adCategory;
   const desktop = matchMedia("(min-width: 1024px)");
-  const tablet = matchMedia("(min-width: 768px)");
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const seen = new Set();
   const closed = new Map();
-  const context = () => ({ page, ...(category ? { category } : {}), device: desktop.matches ? "desktop" : tablet.matches ? "tablet" : "mobile" });
+  const unavailable = new Set();
+  const context = () => ({ page, ...(category ? { category } : {}), device: "desktop" });
 
-  function track(banner, event, audience) {
+  function track(banner, event, audience, update) {
     void fetch("/api/public/ads", {
       method: "POST", headers: { "Content-Type": "application/json" }, keepalive: true,
       body: JSON.stringify({ ...audience, id: banner.id, event }),
+    }).then((response) => {
+      if (response.headers.get("X-Ad-Unavailable") === "1") {
+        unavailable.add(banner.id);
+        update();
+      }
     }).catch(() => {});
   }
+
+  function sessionViews(id, increment = false) {
+    try {
+      const key = "blog-ad-views:" + id;
+      const count = Number(sessionStorage.getItem(key)) || 0;
+      if (increment) sessionStorage.setItem(key, String(count + 1));
+      return count;
+    } catch { return 0; }
+  }
+
   const text = en ? { ad: "Advertisement", previous: "Previous ad", next: "Next ad", close: "Close ad" }
     : { ad: "Iklan", previous: "Iklan sebelumnya", next: "Iklan berikutnya", close: "Tutup iklan" };
 
@@ -46,40 +62,47 @@
     let suppressClick = false;
     const clicks = (id) => closed.get(id) ?? 0;
 
-    const frame = node(right ? "aside" : "section", right ? "article-ad" : "article-ad my-4 min-w-0 rounded-card border border-rule bg-card p-2");
+    const frame = node(right ? "aside" : "section", "article-ad min-w-0");
     frame.dataset.adPosition = position;
     frame.setAttribute("aria-label", text.ad);
-    const header = node("div", right ? "ad-close-controls z-10 flex items-center gap-1" : "mb-2 flex items-center justify-between gap-2");
-    const progress = node("span", "rounded-md bg-card px-1.5 py-1 text-xs tabular-nums text-muted");
-    progress.setAttribute("aria-hidden", "true");
+    const header = node("div", "ad-close-controls");
     const close = button(text.close, "×", () => {
       const banner = active[current];
       const now = performance.now();
-      if (!banner || now - lastClose < 1000) return;
+      if (!banner || now - lastClose < settings.closeDelay * 1000) return;
       lastClose = now;
       closed.set(banner.id, clicks(banner.id) + 1);
-      update();
+      update(true);
     });
-    const viewport = node("div", right ? "article-ad-image overflow-hidden" : "article-ad-image overflow-hidden rounded-lg bg-paper");
-    const footer = node("div", right ? "ad-slide-controls" : "mt-2 flex items-center justify-center gap-2");
-    const indicator = node("span", right ? "ad-slide-index rounded-md bg-card px-2 py-1 text-xs tabular-nums text-muted" : "min-w-12 text-center text-xs tabular-nums text-muted");
-    footer.append(button(text.previous, "‹", () => move(-1)), indicator, button(text.next, "›", () => move(1)));
-    header.append(right ? progress : node("span", "px-1 text-xs font-medium text-muted", text.ad), close);
+    close.className = "ad-close-button";
+    close.removeAttribute("title");
+    const viewport = node("div", "article-ad-image overflow-hidden");
+    const footer = node("div", "ad-slide-controls");
+    footer.append(button(text.previous, "‹", () => move(-1)), button(text.next, "›", () => move(1)));
+    header.append(close);
     const sponsor = node("span", "mb-1 w-fit rounded-full border border-rule bg-card px-2 py-0.5 text-xs font-semibold text-muted", "Sponsor");
     sponsor.hidden = true;
     frame.append(sponsor, viewport, footer, header);
-    if (!right) frame.prepend(header);
+
     let active = [];
     let displayed;
     let interval;
     let visibility;
-    function destroy() {
+    let destroyed = false;
+    function destroy(collapse = false) {
+      destroyed = true;
       clearInterval(interval);
       visibility?.disconnect();
       window.removeEventListener("pointerup", release);
       window.removeEventListener("pointercancel", release);
       frame.remove();
-      if (right) layout.removeAttribute("data-ads-right");
+      if (right) {
+        if (collapse) {
+          layout.setAttribute("data-ads-collapsing", "");
+          setTimeout(() => layout.removeAttribute("data-ads-collapsing"), 300);
+        }
+        layout.removeAttribute("data-ads-right");
+      }
     }
 
     function move(delta) {
@@ -89,47 +112,58 @@
       update();
     }
 
-    function update() {
+    function update(collapse = false) {
+      if (destroyed) return;
       const existing = active[current];
-      active = banners.filter((item) => clicks(item.id) < settings.closeClicks && Date.parse(item.expiresAt) > elapsed());
+      const eligible = banners.filter((item) => !unavailable.has(item.id) && clicks(item.id) < settings.closeClicks &&
+        Date.parse(item.expiresAt) > elapsed() && (!settings.frequencyCap || displayed === item.id || sessionViews(item.id) < settings.frequencyCap));
+      active = eligible.some((banner) => !banner.fallback) ? eligible.filter((banner) => !banner.fallback) : eligible;
       if (!active.length) {
-        destroy();
+        destroy(collapse);
         return;
       }
       current = Math.max(0, active.indexOf(existing));
       const banner = active[current];
-      const step = clicks(banner.id) + "/" + settings.closeClicks;
-      progress.textContent = step;
-      const closeLabel = text.close + " (" + step + ")";
-      close.setAttribute("aria-label", closeLabel);
-      close.title = closeLabel;
       footer.hidden = active.length < 2;
-      indicator.textContent = (current + 1) + " / " + active.length;
       if (displayed === banner.id) return;
       displayed = banner.id;
       sponsor.hidden = !banner.sponsor;
       visibility?.disconnect();
-      if (position === "right") viewport.style.aspectRatio = banner.width + " / " + banner.height;
+
+      if (right) viewport.style.aspectRatio = banner.width + " / " + banner.height;
       const img = node("img", "mx-auto block h-full w-full object-contain");
-      Object.assign(img, { src: banner.image, alt: banner.name, width: banner.width, height: banner.height, draggable: false });
+      Object.assign(img, { src: banner.image, alt: banner.name, width: banner.width, height: banner.height, draggable: false, loading: "lazy", decoding: "async" });
       if (banner.url) {
         const anchor = node("a", "block h-full");
         Object.assign(anchor, { href: banner.url, target: "_blank", rel: "sponsored noopener noreferrer", draggable: false });
         const countClick = (event) => {
-          if (!event.defaultPrevented && (event.type === "click" || event.button === 1)) track(banner, "click", audience);
+          if (!event.defaultPrevented && (event.type === "click" || event.button === 1)) track(banner, "click", audience, update);
         };
         anchor.addEventListener("click", countClick);
         anchor.addEventListener("auxclick", countClick);
         anchor.append(img);
         viewport.replaceChildren(anchor);
       } else viewport.replaceChildren(img);
-      if (!seen.has(banner.id)) {
+      if (!reduced.matches && settings.transition !== "none") {
+        const starts = settings.transition === "slide" ? { opacity: 0, transform: "translateX(12%)" } : { opacity: 0 };
+        img.animate([starts, { opacity: 1, transform: "translateX(0)" }], { duration: 240, easing: "ease-out" });
+      }
+      img.addEventListener("error", () => {
+        unavailable.add(banner.id);
+        update();
+      }, { once: true });
+      if (!seen.has(banner.id) || settings.frequencyCap) {
         let inView = false;
+        let counted = false;
         function markView() {
-          if (!inView || document.hidden || !img.complete || !img.naturalWidth || !img.isConnected || seen.has(banner.id)) return;
-          seen.add(banner.id);
+          if (!inView || document.hidden || !img.complete || !img.naturalWidth || !img.isConnected || counted) return;
+          counted = true;
           visibility.disconnect();
-          track(banner, "view", audience);
+          if (settings.frequencyCap) sessionViews(banner.id, true);
+          if (!seen.has(banner.id)) {
+            seen.add(banner.id);
+            track(banner, "view", audience, update);
+          }
         }
         visibility = new IntersectionObserver(([entry]) => { inView = entry.intersectionRatio >= 0.5; markView(); }, { threshold: 0.5 });
         img.addEventListener("load", markView, { once: true });
@@ -159,6 +193,7 @@
     update();
     if (!active.length) return destroy;
     if (position === "right") {
+      layout.removeAttribute("data-ads-collapsing");
       layout.setAttribute("data-ads-right", "");
       layout.append(frame);
     } else if (position === "top") {
@@ -175,11 +210,10 @@
       else body.append(frame);
     }
 
-    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     interval = setInterval(() => {
       update();
       if (!frame.isConnected) return;
-      if (!document.hidden && !reduced.matches && !pointer && !frame.matches(":hover, :focus-within") &&
+      if (!document.hidden && !reduced.matches && !pointer && !frame.matches(":focus-within") && (!settings.pauseOnHover || !frame.matches(":hover")) &&
         performance.now() - lastTurn >= settings.interval * 1000) move(1);
     }, 250);
     return destroy;
@@ -188,11 +222,19 @@
   let mounted = [];
   let generation = 0;
   let nextStart;
+  let request;
   function loadAds() {
     const current = ++generation;
     const audience = context();
     clearTimeout(nextStart);
-    fetch("/api/public/ads?" + new URLSearchParams(audience), { cache: "no-store" }).then((response) => {
+    request?.abort();
+    if (!desktop.matches) {
+      mounted.forEach((destroy) => destroy());
+      mounted = [];
+      return;
+    }
+    request = new AbortController();
+    fetch("/api/public/ads?" + new URLSearchParams(audience), { cache: "no-store", signal: request.signal }).then((response) => {
       if (!response.ok) throw new Error();
       return response.json();
     }).then((settings) => {
@@ -201,7 +243,8 @@
       mounted.forEach((destroy) => destroy());
       mounted = [];
       const elapsed = () => settings.now + performance.now() - loaded;
-      if (settings.nextStart) nextStart = setTimeout(loadAds, Math.min(2_147_483_647, Math.max(1, settings.nextStart - elapsed())));
+      const refreshAt = Math.min(settings.nextStart ?? Infinity, settings.banners.some((banner) => banner.capped) ? elapsed() + 30_000 : Infinity);
+      if (Number.isFinite(refreshAt)) nextStart = setTimeout(loadAds, Math.min(2_147_483_647, Math.max(1, refreshAt - elapsed())));
       for (const position of ["top", "middle", "bottom", "right"]) {
         const banners = settings.banners.filter((banner) => banner.position === position);
         if (banners.length) mounted.push(mount(position, banners, settings, elapsed, audience));
@@ -210,7 +253,6 @@
   }
   loadAds();
   desktop.addEventListener("change", loadAds);
-  tablet.addEventListener("change", loadAds);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) loadAds(); });
   addEventListener("pageshow", (event) => {
     if (!event.persisted) return;

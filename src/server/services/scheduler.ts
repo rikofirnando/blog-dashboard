@@ -53,24 +53,26 @@ export async function manageScheduler(token: string | undefined, data: z.infer<t
     const actor = await requirePermission("settings:manage", token, tx);
     const [rule] = data.id ? await tx.select().from(schedulerRules).where(eq(schedulerRules.id, data.id)) : [];
     if (data.id && !rule) throw new AuthError(404, { error: "SCHEDULER_RULE_NOT_FOUND" });
+    if (data.action === "delete" && rule?.templateNumber) throw conflict("SCHEDULER_TEMPLATE");
     if (data.action === "assign" && rule) {
+      const target = rule.target === "social" ? "social" : "publish";
       if (!hasPermission(actor, "post:publish")) throw forbidden("post:publish");
       if (!rule.active) throw conflict("SCHEDULER_RULE_INACTIVE");
-      if (rule.target === "social" && !webhook()) throw conflict("SOCIAL_WEBHOOK_UNAVAILABLE");
+      if (rule.target !== "publish" && !webhook()) throw conflict("SOCIAL_WEBHOOK_UNAVAILABLE");
       const reservations = await tx.select({ dueAt: schedulerTasks.dueAt }).from(schedulerTasks)
         .where(and(eq(schedulerTasks.ruleId, rule.id), pending));
       const reserved = new Set(reservations.map(({ dueAt }) => +dueAt));
       let dueAt = nextRuleSlot(rule, new Date());
       while (dueAt && reserved.has(+dueAt)) dueAt = nextRuleSlot(rule, dueAt);
       if (!dueAt) throw conflict("SCHEDULER_NO_SLOT");
-      const post = await postForTask(tx, actor, data.postId, rule.target, dueAt);
+      const post = await postForTask(tx, actor, data.postId, target, dueAt);
       const [duplicate] = await tx.select({ id: schedulerTasks.id }).from(schedulerTasks).where(and(
-        eq(schedulerTasks.postId, data.postId), eq(schedulerTasks.target, rule.target), pending,
+        eq(schedulerTasks.postId, data.postId), eq(schedulerTasks.target, target), pending,
         rule.target === "social" ? eq(schedulerTasks.ruleId, rule.id) : undefined,
       )).limit(1);
       if (duplicate) throw conflict("SCHEDULER_ALREADY_QUEUED");
       const task = await addTask(tx, {
-        actorId: actor.id, ruleId: rule.id, postId: data.postId, target: rule.target,
+        actorId: actor.id, ruleId: rule.id, postId: data.postId, target,
         platforms: rule.platforms, format: rule.format, dueAt,
       }, details);
       await tx.insert(dashboardNotifications).values({
@@ -141,19 +143,19 @@ export async function scheduleSocial(token: string | undefined, data: SocialSche
   });
 }
 
-export async function schedulerWorkspace(actor: Actor) {
+export async function schedulerWorkspace(actor: Actor, focus?: string) {
   const db = getDb();
   const canPublish = hasPermission(actor, "post:publish");
   const [rules, articles, tasks] = await Promise.all([
-    db.select().from(schedulerRules).orderBy(asc(schedulerRules.name)),
+    db.select().from(schedulerRules).orderBy(asc(schedulerRules.templateNumber), asc(schedulerRules.name)),
     canPublish ? db.select({ id: posts.id, title: posts.title, status: posts.status }).from(posts)
       .where(and(authorScope(actor), isNull(posts.deletedAt), inArray(posts.status, ["draft", "published", "scheduled"])))
       .orderBy(desc(posts.updatedAt)).limit(100) : [],
     canPublish ? db.select({ id: schedulerTasks.id, target: schedulerTasks.target, status: schedulerTasks.status,
-      dueAt: schedulerTasks.dueAt, message: schedulerTasks.message, title: posts.title, ruleName: schedulerRules.name })
+      dueAt: schedulerTasks.dueAt, message: schedulerTasks.message, postId: posts.id, title: posts.title, ruleName: schedulerRules.name })
       .from(schedulerTasks).innerJoin(posts, eq(posts.id, schedulerTasks.postId))
       .leftJoin(schedulerRules, eq(schedulerRules.id, schedulerTasks.ruleId)).where(and(authorScope(actor), or(
-        pending, inArray(schedulerTasks.id, db.select({ id: schedulerTasks.id }).from(schedulerTasks)
+        focus ? eq(posts.id, focus) : undefined, pending, inArray(schedulerTasks.id, db.select({ id: schedulerTasks.id }).from(schedulerTasks)
           .innerJoin(posts, eq(posts.id, schedulerTasks.postId)).where(and(authorScope(actor), sql`not (${pending})`))
           .orderBy(desc(schedulerTasks.dueAt)).limit(50)),
       ))).orderBy(sql`case when ${pending} then 0 else 1 end`,
@@ -238,11 +240,15 @@ export async function runSchedulerTask(id: string) {
         ));
         if (!current) return;
         const post = await publishSchedulerDraft(tx, task.postId);
-        const [rule] = task.ruleId ? await tx.select({ name: schedulerRules.name }).from(schedulerRules)
+        const [rule] = task.ruleId ? await tx.select({ name: schedulerRules.name, target: schedulerRules.target }).from(schedulerRules)
           .where(eq(schedulerRules.id, task.ruleId)) : [];
         await tx.insert(dashboardNotifications).values({
           kind: "published", postId: post.id, title: post.title, rule: rule?.name, airingAt: post.publishedAt,
         });
+        if (rule?.target === "both") await addTask(tx, {
+          actorId: task.actorId, ruleId: task.ruleId, postId: task.postId, target: "social",
+          platforms: task.platforms, format: task.format, dueAt: new Date(),
+        }, workerDetails);
         await finish(tx, task, "published", `Terbit otomatis pada ${post.publishedAt!.toISOString()}`);
       });
     } else {

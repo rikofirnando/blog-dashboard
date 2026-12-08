@@ -19,7 +19,7 @@ type State = {
   feed?: NotificationFeed;
   error: string;
   refresh: () => Promise<void>;
-  mark: (id?: string) => Promise<boolean>;
+  mark: (id?: string, unread?: boolean) => Promise<boolean>;
 };
 const Notifications = createContext<State | null>(null);
 
@@ -58,14 +58,25 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     };
   }, [refresh]);
 
-  async function mark(id?: string) {
+  async function mark(id?: string, unread = false) {
+    refreshRequest.current?.abort();
+    setFeed((previous) => {
+      if (!previous) return previous;
+      const item = previous.items.find((item) => item.id === id);
+      return {
+        ...previous,
+        unread: id ? Math.max(0, previous.unread - Number(item?.unread ?? unread)) : 0,
+        items: previous.items.map((item) => !id || item.id === id ? { ...item, unread: false } : item),
+      };
+    });
     try {
       await request(endpoint, "PATCH", id ? { id } : { all: true });
     } catch {
+      await refresh();
       setError("Status notifikasi gagal diperbarui.");
       return false;
     }
-    await refresh();
+    void refresh();
     return true;
   }
 

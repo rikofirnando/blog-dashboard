@@ -209,6 +209,10 @@ export async function submitComment(data: Comment, details: RequestDetails, visi
   return result;
 }
 
+export async function moderationTotals() {
+  return getDb().select({ status: comments.status, total: sql<number>`count(*)::int` }).from(comments).groupBy(comments.status);
+}
+
 export async function moderationList({ status, page, focus }: z.infer<typeof moderationQuery>) {
   const pageSize = 100;
   const rows = await getDb().select({ id: comments.id, title: posts.title, permalink: posts.permalink, body: comments.body,

@@ -25,9 +25,16 @@ const banner = z.object({
   devices: z.record(device, z.boolean()).default({ desktop: true, tablet: true, mobile: true }),
   priority: z.number().int().min(1).max(9999).default(1),
   sponsor: z.boolean().default(false),
+  fallback: z.boolean().default(false),
+  maxViews: z.number().int().min(0).max(1_000_000_000).default(0),
+  maxClicks: z.number().int().min(0).max(1_000_000_000).default(0),
 });
 export const adPreferences = z.object({
-  rotation: z.enum(["priority", "random"]).default("priority"),
+  rotation: z.enum(["priority", "random", "ctr"]).default("priority"),
+  transition: z.enum(["fade", "slide", "none"]).default("fade"),
+  pauseOnHover: z.boolean().default(true),
+  closeDelay: z.number().int().min(0).max(60).default(1),
+  frequencyCap: z.number().int().min(0).max(100).default(0),
   enabled: z.boolean(), slots: z.record(position, z.boolean()),
   interval: z.number().int().min(1).max(300), closeClicks: z.number().int().min(1).max(20),
 });
@@ -44,8 +51,12 @@ export type AdSettings = z.infer<typeof adSettings>;
 export type AdBanner = AdSettings["banners"][number];
 export type AdStats = Record<string, { views: number; clicks: number }>;
 
-export function adStatus(ads: AdSettings, banner: AdBanner, now: number) {
-  if (!ads.enabled || !ads.slots[banner.position] || !banner.enabled) return "disabled";
+export function adQuotaReached(banner: AdBanner, total?: AdStats[string]) {
+  return !!total && ((banner.maxViews > 0 && total.views >= banner.maxViews) || (banner.maxClicks > 0 && total.clicks >= banner.maxClicks));
+}
+
+export function adStatus(ads: AdSettings, banner: AdBanner, now: number, total?: AdStats[string]) {
+  if (!ads.enabled || !ads.slots[banner.position] || !banner.enabled || !banner.devices.desktop || adQuotaReached(banner, total)) return "disabled";
   if (Date.parse(banner.expiresAt) <= now) return "expired";
   return banner.startsAt && Date.parse(banner.startsAt) > now ? "scheduled" : "active";
 }

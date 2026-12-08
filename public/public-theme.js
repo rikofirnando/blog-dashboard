@@ -1,18 +1,22 @@
 (() => {
-  const key = "theme";
   const root = document.documentElement;
-  const button = document.querySelector("[data-blog-theme]");
-  try {
-    const stored = localStorage.getItem(key);
-    if (stored === "dark" || stored === "light") root.dataset.theme = stored;
-  } catch {}
-  const reflect = () => button?.setAttribute("aria-pressed", String(getComputedStyle(root).colorScheme === "dark"));
-  reflect();
-  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", reflect);
-  button?.addEventListener("click", () => {
-    const theme = getComputedStyle(root).colorScheme === "dark" ? "light" : "dark";
-    root.dataset.theme = theme;
+  const key = "theme";
+  const applyStored = () => {
+    try { root.dataset.theme = localStorage.getItem(key) === "dark" ? "dark" : "light"; } catch {}
+  };
+  applyStored();
+  addEventListener("storage", (event) => { if (event.key === key || event.key === null) applyStored(); });
+  addEventListener("pageshow", applyStored);
+  document.addEventListener("DOMContentLoaded", () => {
+    const button = document.querySelector("[data-blog-theme]");
+    if (!button) return;
+    const reflect = () => button.setAttribute("aria-pressed", String(root.dataset.theme === "dark"));
     reflect();
-    try { localStorage.setItem(key, theme); } catch {}
-  });
+    new MutationObserver(reflect).observe(root, { attributeFilter: ["data-theme"] });
+    button.addEventListener("click", () => {
+      const theme = root.dataset.theme === "dark" ? "light" : "dark";
+      root.dataset.theme = theme;
+      try { localStorage.setItem(key, theme); } catch {}
+    });
+  }, { once: true });
 })();

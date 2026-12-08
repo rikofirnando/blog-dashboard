@@ -441,7 +441,9 @@ export function Library({ upload, remove, superAdmin, actorId }:
             : detail.kind === "audio" ? <audio className="w-full" src={detail.url} controls preload="metadata" />
             : detail.mimeType === "application/pdf" ? <>
               <Script src="/article-pdf.js" type="module" />
-              {createElement("article-pdf", { key: detail.url, "data-pdf-size": "large" },
+              {createElement("article-pdf", { key: detail.url, "data-pdf-size": "large", "data-media-viewer": "",
+                "onpdf-close": () => setDetail(undefined),
+              },
                 <a href={detail.url} target="_blank" rel="noopener noreferrer">PDF</a>)}
             </> : <a className="text-accent underline" href={detail.url}>Buka dokumen</a>)}
           {detail.altText && <p className="text-sm text-muted">{detail.altText}</p>}

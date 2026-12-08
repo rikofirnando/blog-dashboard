@@ -1,7 +1,9 @@
 "use client";
+import dynamic from "next/dynamic";
+import { sketchFitsDocument, sketchHeight, sketchWidth } from "@/lib/sketch-input";
 import Image from "next/image";
 import { NodeViewWrapper, type NodeViewProps } from "@tiptap/react";
-import { createElement, useEffect, useRef, useState, type FormEvent, type PointerEvent } from "react";
+import { createContext, createElement, useContext, useEffect, useRef, useState, type FormEvent, type PointerEvent } from "react";
 import { Modal } from "@/components/ui/dialog";
 import { normalizeEmbed } from "@/lib/embeds";
 import { pdfLayout, pdfSource } from "@/lib/pdf-input";
@@ -11,6 +13,10 @@ import { ToolbarIcon } from "./toolbar-icons";
 import { field, request } from "../../client";
 import { MediaPicker } from "../../media/media-picker";
 import type { MediaAsset } from "../../media/upload";
+
+export const ImageEditing = createContext(false);
+
+const PaintDialog = dynamic(() => import("./paint").then((module) => module.PaintDialog));
 
 function useAsset(id?: string) {
   const [entry, setEntry] = useState<MediaAsset>();
@@ -26,12 +32,13 @@ function useAsset(id?: string) {
 }
 
 export function ImageView({ node, updateAttributes, editor, selected }: NodeViewProps) {
-  const { mediaId, alt, decorative, caption, width, align } = node.attrs;
+  const { mediaId, alt, decorative, caption, width, align, src, sketchData } = node.attrs;
   const asset = useAsset(mediaId);
+  const [painting, setPainting] = useState(false);
   const [drag, setDrag] = useState<number>();
   const container = useRef<HTMLDivElement>(null);
   const start = useRef<{ origin: number; width: number; canvas: number; scale: number }>(null);
-  const editable = editor.isEditable;
+  const editable = useContext(ImageEditing);
   const currentWidth = drag ?? (Number(width) || 100);
   const clampWidth = (value: number) => Math.min(100, Math.max(10, Math.round(value)));
 
@@ -69,11 +76,14 @@ export function ImageView({ node, updateAttributes, editor, selected }: NodeView
 
   return <NodeViewWrapper contentEditable={false} className="my-4">
     <div ref={container}>
-      <div data-image-node style={{ width: currentWidth + "%", marginInline: align === "center" ? "auto" : undefined, marginLeft: align === "right" ? "auto" : undefined }}>
-        <div data-selected={selected || drag !== undefined || undefined} className="article-image-node relative rounded">
-          {asset?.url ? <Image src={asset.url} alt={decorative ? "" : alt ?? ""} width={asset.width || 640} height={asset.height || 360}
+      <div data-image-node data-sketch-data={sketchData ? JSON.stringify(sketchData) : undefined} style={{ width: currentWidth + "%", marginInline: align === "center" ? "auto" : undefined, marginLeft: align === "right" ? "auto" : undefined }}>
+        <div data-selected={selected || drag !== undefined || undefined} className="article-image-node relative rounded"
+          onDoubleClick={editable && sketchData ? () => setPainting(true) : undefined}>
+          {(asset?.url || (sketchData && src)) ? <Image src={asset?.url || src} alt={decorative ? "" : alt ?? ""} width={asset?.width || (sketchData ? sketchWidth : 640)} height={asset?.height || (sketchData ? sketchHeight : 360)}
             unoptimized className="h-auto w-full rounded" /> : <p className="rounded bg-paper p-3 text-sm text-muted">Gambar sedang dimuat.</p>}
-          {editable && asset?.url && (["left", "right"] as const).map((side) => <button key={side} type="button" data-side={side}
+          {editable && sketchData && <button type="button" className="sketch-edit absolute right-2 top-2 rounded border border-rule bg-card px-2 py-1 text-sm font-semibold text-accent focus-visible:outline-focus"
+            onClick={() => setPainting(true)}>Edit Coretan</button>}
+          {editable && (asset?.url || sketchData) && (["left", "right"] as const).map((side) => <button key={side} type="button" data-side={side}
             aria-label={"Ubah ukuran gambar dari " + (side === "left" ? "kiri" : "kanan")}
             className={`article-image-resize absolute bottom-0 size-6 touch-none rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus ${side === "left" ? "left-0 cursor-nesw-resize" : "right-0 cursor-nwse-resize"}`}
             onPointerDown={resizeStart} onPointerMove={resizeMove} onPointerUp={resizeEnd}
@@ -90,6 +100,13 @@ export function ImageView({ node, updateAttributes, editor, selected }: NodeView
         {caption && <p className="mt-1 text-sm text-muted">{caption}</p>}
       </div>
     </div>
+    {painting && <PaintDialog initial={sketchData} initialAlt={alt} close={() => setPainting(false)}
+      save={(data, png, nextAlt) => {
+        const attrs = { ...node.attrs, sketchData: data, src: png, alt: nextAlt };
+        if (!sketchFitsDocument(editor.getJSON(), attrs, node.attrs)) return false;
+        updateAttributes(attrs);
+        return true;
+      }} />}
   </NodeViewWrapper>;
 }
 

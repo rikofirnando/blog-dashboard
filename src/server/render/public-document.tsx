@@ -15,7 +15,7 @@ export function publicDocument(body: ReactNode, head: PublicHead, status = 200, 
   const avatarOrigin = head.avatarUrl?.startsWith("https://") ? " " + new URL(head.avatarUrl).origin : "";
   const pdfOrigins = head.pdfOrigins?.filter((origin) => /^https:\/\/(?:[a-z\d.-]+|\[[a-f\d:]+\])(?::\d{1,5})?$/i.test(origin)) ?? [];
   const pdfPolicy = head.pdf ? [...new Set(pdfOrigins)].map((origin) => " " + origin).join("") + "; worker-src 'self'" : "";
-  const html = renderToStaticMarkup(<html lang={locale}>
+  const html = renderToStaticMarkup(<html lang={locale} data-theme="light">
     <head>
       <meta charSet="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
       <title>{head.title}</title>
@@ -35,11 +35,14 @@ export function publicDocument(body: ReactNode, head: PublicHead, status = 200, 
         <meta name="twitter:card" content="summary_large_image" /><meta name="twitter:title" content={head.title} />
         <meta name="twitter:description" content={head.description ?? ""} /><meta name="twitter:image" content={head.image} />
       </>}
+      {/* eslint-disable-next-line @next/next/no-sync-scripts -- Apply the saved theme before painting. */}
+      <script src="/public-theme.js" />
       <link rel="stylesheet" href="/public-blog.css" />
     </head>
     <body className="bg-paper font-sans text-ink antialiased">
       {body}
-      <script src="/public-theme.js" defer />
+      <script src="/public-translate.js" defer />
+      <script src="/public-shell.js" defer />
     </body>
   </html>);
   return new Response("<!doctype html>" + html, { status, headers: {

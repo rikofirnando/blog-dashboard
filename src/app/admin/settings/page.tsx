@@ -11,7 +11,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
   const state = await searchParams;
   const info = await getSiteProfile();
   return <Workspace actor={actor} title="Pengaturan">
-    <Card className="max-w-3xl"><form action={saveSettings} className="space-y-4">
+    <Card><form action={saveSettings} className="space-y-4">
       <h2 className="font-display text-xl font-bold">Identitas blog</h2>
       <label className="block">Judul situs<input className={field} name="title" defaultValue={info.title} required maxLength={100} /></label>
       <label className="block">Deskripsi<textarea className={field} name="description" defaultValue={info.description} maxLength={320} /></label>
@@ -28,7 +28,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
       {state.error && <p role="alert">Periksa isian judul dan tautan.</p>}
       <Button type="submit">Simpan pengaturan</Button>
     </form></Card>
-    <Card className="max-w-3xl"><h2 className="font-display text-xl font-bold">Layanan</h2>
+    <Card><h2 className="font-display text-xl font-bold">Layanan</h2>
       <p className="mt-2 text-sm text-muted">SMTP {process.env.SMTP_URL && process.env.SMTP_FROM ? "dikonfigurasi" : "belum dikonfigurasi"}. Embed didukung untuk YouTube dan Vimeo.</p>
     </Card>
   </Workspace>;

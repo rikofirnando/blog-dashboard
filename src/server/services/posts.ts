@@ -75,8 +75,8 @@ async function exportPostBatch(actor: Actor, selection: z.infer<typeof exportInp
   const filters = postListInput.parse(selection.scope === "matching" ? selection.filters : {});
   return db.select({
     id: posts.id, title: posts.title, permalink: posts.permalink, status: posts.status, language: posts.language,
-    updatedAt: posts.updatedAt, publishedAt: posts.publishedAt, category: categories.name, html: posts.contentHtml,
-  }).from(posts).leftJoin(categories, eq(categories.id, posts.categoryId)).where(and(
+    updatedAt: posts.updatedAt, publishedAt: posts.publishedAt, category: categories.name, html: posts.contentHtml, author: users.name,
+  }).from(posts).leftJoin(categories, eq(categories.id, posts.categoryId)).leftJoin(users, eq(users.id, posts.authorId)).where(and(
     postFilters(db, actor, filters), after ? gt(posts.id, after) : undefined,
     selection.scope === "selected" ? inArray(posts.id, [...new Set(selection.ids)]) : undefined,
   )).orderBy(asc(posts.id)).limit(limit);

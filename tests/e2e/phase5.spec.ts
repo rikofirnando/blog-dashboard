@@ -54,6 +54,7 @@ test("AC-P1 lima mode dan snapshot isi preview yang sama setelah publish", async
   const { id } = await created.json();
   await page.goto("/admin/posts/" + id);
   const editor = page.getByRole("textbox", { name: "Isi artikel" });
+  await expect(editor).toBeEditable();
   await editor.fill("Isi preview yang dihitung ulang.");
   await editor.press("Control+Alt+p");
   const dialog = page.getByRole("dialog", { name: "Preview", exact: true });
@@ -490,6 +491,8 @@ test("iklan dari Pustaka Media tampil per posisi dan menghitung penutupan per ha
     await page.route("**/uploads/" + rightPath, (route) => route.fulfill({ contentType: "image/svg+xml",
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="600"><rect width="300" height="600" fill="#0284c7"/></svg>' }));
     await page.goto("/p/" + article.permalink);
+    const shell = page.locator(".public-shell");
+    const reading = page.locator("[data-article-presentation]");
     const middle = page.locator('[data-ad-position="middle"]');
     await expect(middle).toBeVisible();
     expect(await middle.evaluate((element) => element.previousElementSibling?.textContent)).toBe("Bagian kedua.");
@@ -497,7 +500,9 @@ test("iklan dari Pustaka Media tampil per posisi dan menghitung penutupan per ha
     await expect(slot).toHaveCSS("position", "sticky");
     await expect(slot).toHaveCSS("top", "84px");
     await expect(slot).toHaveCSS("border-top-width", "0px");
-    expect((await slot.boundingBox())!.width).toBeGreaterThanOrEqual(300);
+    await expect.poll(async () => (await slot.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(300);
+    const shellWidth = (await shell.boundingBox())!.width;
+    const articleWidth = (await reading.boundingBox())!.width;
     await expect(slot.locator(".ad-close-controls")).toHaveCSS("opacity", "0");
     const imageLink = slot.getByRole("link", { name: "Pengiklan A", exact: true });
     await expect(imageLink).toHaveAttribute("target", "_blank");
@@ -510,18 +515,31 @@ test("iklan dari Pustaka Media tampil per posisi dan menghitung penutupan per ha
     await page.mouse.up();
     await expect(slot.getByRole("img", { name: "Pengiklan B" })).toBeVisible();
     expect(page.context().pages()).toHaveLength(1);
-    const close = slot.getByRole("button", { name: /Tutup iklan/ });
+    const close = slot.getByRole("button", { name: "Tutup iklan", exact: true });
+    await expect(close).not.toHaveAttribute("title", /.+/);
     await close.click();
-    await expect(close).toHaveAccessibleName("Tutup iklan (1/2)");
+    await expect(close).toHaveAccessibleName("Tutup iklan");
     await close.click();
-    await expect(close).toHaveAccessibleName("Tutup iklan (1/2)");
+    await expect(close).toHaveAccessibleName("Tutup iklan");
     await page.waitForTimeout(1050);
     await close.click();
     await expect(slot.getByRole("img", { name: "Pengiklan A" })).toBeVisible();
     await expect(slot.getByRole("button", { name: "Iklan berikutnya" })).toBeHidden();
+    await page.waitForTimeout(1050);
+    await close.click();
+    await page.waitForTimeout(1050);
+    await close.click();
+    await expect(slot).toBeHidden();
+    await expect.poll(async () => (await reading.boundingBox())!.width).toBeGreaterThan(articleWidth);
+    expect((await shell.boundingBox())!.width).toBe(shellWidth);
     await page.reload();
     await slot.hover();
     await expect(slot.getByRole("button", { name: "Iklan berikutnya" })).toBeVisible();
+    await page.setViewportSize({ width: 820, height: 1000 });
+    await expect(page.locator("[data-ad-position]")).toHaveCount(0);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator("[data-ad-position]")).toHaveCount(0);
+    await page.setViewportSize({ width: 1280, height: 720 });
 
     const sponsor = { name: "Sponsor kategori", url: "https://example.test/sponsor", position: "top",
       enabled: true, mediaId: asset.id, duration: { days: 1, hours: 0, minutes: 0 },

@@ -11,6 +11,7 @@ import TurndownService from "turndown";
 import { unified } from "unified";
 import { stringify } from "yaml";
 import type { ExportFormat } from "../../lib/export-input";
+import { sketchPng } from "../../lib/sketch-input";
 import { mediaAssetPattern } from "../../lib/media-path";
 import { finalPath, sharpInput } from "../../worker/storage";
 import { sanitizeArticle } from "../render/sanitize";
@@ -84,6 +85,7 @@ function pdfText(node: ElementContent): string {
   if (node.type === "text") return node.value;
   if (node.type !== "element") return "";
   if (node.tagName === "br") return "\n";
+  if (["p", "blockquote", "li", "h2", "h3", "h4", "h5", "h6"].includes(node.tagName)) return node.children.map(pdfText).join("") + "\n";
   if (node.tagName === "tr") return node.children.map(pdfText).join(" | ") + "\n";
   return node.children.map(pdfText).join("");
 }
@@ -120,9 +122,10 @@ function pdfDocument(post: ExportPost, body: Root) {
     const src = String(node.properties.src ?? "");
     const url = URL.parse(src);
     const path = url?.origin === new URL(siteUrl("/")).origin && url.pathname.startsWith("/uploads/") ? url.pathname.slice(9) : "";
-    if (path && mediaAssetPattern.test(path)) {
+    const sketch = sketchPng.safeParse(src).data;
+    if (sketch || (path && mediaAssetPattern.test(path))) {
       try {
-        const raster = await sharp(finalPath(path), sharpInput).rotate().resize({ width: 1200, withoutEnlargement: true }).jpeg().toBuffer();
+        const raster = await sharp(sketch ? Buffer.from(sketch.split(",")[1], "base64") : finalPath(path), sharpInput).rotate().resize({ width: 1200, withoutEnlargement: true }).flatten({ background: "#ffffff" }).jpeg().toBuffer();
         // Keep the figure together on the page.
         const { width = 1, height = 1 } = await sharp(raster).metadata();
         const scale = Math.min(1, (pdf.page.width - 100) / width, 340 / height);
@@ -131,9 +134,44 @@ function pdfDocument(post: ExportPost, body: Root) {
         return;
       } catch { /* Fall back to the asset link. */ }
     }
-    if (src) {
+    if (src && !sketch) {
       const label = String(node.properties.alt || src);
       font(label).fontSize(10).fillColor("#185480").text(label, { link: src }).moveDown(0.5);
+    }
+  }
+
+  function callout(tone: string, value: string) {
+    const labels: Record<string, [string, string, string]> = {
+      info: ["Info", "#eaf5fc", "#185480"], warning: ["Peringatan", "#fff4da", "#855009"],
+      tip: ["Tip", "#e8f5ed", "#246344"], danger: ["Bahaya", "#fcebea", "#9d2929"],
+    };
+    const [title, background, accent] = labels[tone.toLowerCase()] ?? labels.info;
+    const width = pdf.page.width - 100;
+    let chunk = "";
+    function box(text: string) {
+      font(text).fontSize(11);
+      const height = pdf.heightOfString(text, { width: width - 28, lineGap: 3 }) + 42;
+      if (pdf.y + height > pdf.page.height - 50) pdf.addPage();
+      const y = pdf.y;
+      pdf.roundedRect(50, y, width, height, 5).fill(background);
+      pdf.rect(50, y + 5, 3, height - 10).fill(accent);
+      font(title, "bold").fontSize(11).fillColor(accent).text(title, 64, y + 10, { width: width - 28 });
+      font(text).fontSize(11).fillColor("#202934").text(text, 64, y + 27, { width: width - 28, lineGap: 3 });
+      pdf.x = 50;
+      pdf.y = y + height + 10;
+    }
+    for (const word of value.split(/(\s+|(?<=\S{100})(?=\S))/u)) {
+      if (chunk && chunk.length + word.length > 1100) { box(chunk.trim()); chunk = ""; }
+      chunk += word;
+    }
+    box(chunk.trim());
+  }
+
+  async function calloutMedia(node: Element) {
+    for (const child of node.children) {
+      if (child.type !== "element") continue;
+      if (["img", "video", "audio", "iframe", "article-pdf", "article-audio"].includes(child.tagName)) await block(child);
+      else await calloutMedia(child);
     }
   }
 
@@ -141,6 +179,13 @@ function pdfDocument(post: ExportPost, body: Root) {
     if (node.type !== "element") return;
     const plain = pdfText(node).trim();
     const tag = node.tagName;
+    const marker = /^(?:\[!(info|warning|tip|danger)\])(?:\s|$)/i.exec(plain);
+    if ((tag === "aside" && "dataCallout" in node.properties) || ((tag === "blockquote" || tag === "p") && marker)) {
+      callout(String(node.properties.dataTone ?? marker?.[1] ?? "info"), marker ? plain.slice(marker[0].length) : plain);
+      links(node);
+      await calloutMedia(node);
+      return;
+    }
     if (tag === "img") return image(node);
     if (["video", "audio", "iframe"].includes(tag) && node.properties.src) {
       const url = String(node.properties.src);
@@ -172,7 +217,9 @@ function pdfDocument(post: ExportPost, body: Root) {
   async function render() {
     font(post.title, "bold").fontSize(24).fillColor("#152d43").text(post.title).moveDown(0.5);
     const metadata = [localeDate(post), post.category].filter(Boolean).join(" · ");
-    font(metadata).fontSize(11).fillColor("#465867").text(metadata).moveDown(1);
+    font(metadata).fontSize(11).fillColor("#465867").text(metadata).moveDown(0.3);
+    const byline = (post.language === "en" ? "By: " : "Oleh: ") + (post.author || "Riko Firnando");
+    font(byline).fontSize(11).fillColor("#185480").text(byline, { link: siteUrl("/portofolio"), underline: true }).moveDown(1);
     for (const child of body.children) {
       if (pdf.destroyed) return;
       await block(child);

@@ -86,7 +86,7 @@ function TaskListTools({ editor }: { editor: Editor }) {
   </div>;
 }
 
-export function Toolbar({ editor, open }: { editor: Editor; open: (panel: ToolPanel) => void }) {
+export function Toolbar({ editor, open, paint }: { editor: Editor; open: (panel: ToolPanel) => void; paint: () => void }) {
   const heading = headingLevels.find((level) => editor.isActive("heading", { level }));
   const blockType = heading ? "heading" : "paragraph";
   const block = editor.getAttributes(blockType);
@@ -183,6 +183,7 @@ export function Toolbar({ editor, open }: { editor: Editor; open: (panel: ToolPa
         </ToolbarControl>
       </ToolGroup>
       {(["lists", "blocks", "assets"] as const).map((group) => <ToolGroup key={group} label={insertLabels[group]} divider={group !== "assets"}>
+        {group === "assets" && <ToolbarControl label="Coret-coretan / Paint" aria-haspopup="dialog" onClick={paint}><ToolbarIcon name="brush" /></ToolbarControl>}
         {insertTools.filter((tool) => tool.group === group && tool.icon !== "link").map((tool) => {
           if (tool.icon === "taskList") return <TaskListTools key={tool.icon} editor={editor} />;
           if (tool.icon === "symbols") return <Symbols key={tool.icon} editor={editor} />;

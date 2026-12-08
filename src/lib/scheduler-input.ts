@@ -10,7 +10,7 @@ export const platformSelection = z.array(platformIds).min(1).max(9).transform((v
 export const socialFormat = z.enum(["post", "story"]);
 export const ruleFormat = z.enum(["post", "story", "both"]);
 export const maxRuleSlots = 60;
-const taskTarget = z.enum(["publish", "social"]);
+const taskTarget = z.enum(["publish", "social", "both"]);
 const hour = z.number().int().min(0).max(23);
 const minute = z.number().int().min(0).max(59);
 const weekday = z.number().int().min(0).max(6);
@@ -25,12 +25,13 @@ const ruleScheduleInput = z.discriminatedUnion("frequency", [
   z.object({ frequency: z.literal("monthly"), slots: z.array(monthlySlot).min(1).max(maxRuleSlots) }),
   z.object({ frequency: z.literal("yearly"), slots: z.array(yearlySlot.refine(({ month, date }) =>
     date <= new Date(Date.UTC(2000, month, 0)).getUTCDate())).min(1).max(maxRuleSlots) }),
-  z.object({ frequency: z.literal("once"), date: z.iso.date() }).extend(slot.shape),
-]).refine((value) => value.frequency === "once" || new Set(value.slots.map((slot) => JSON.stringify(slot))).size === value.slots.length);
+  z.object({ frequency: z.literal("once"), date: z.iso.date(), slots: z.array(slot).min(1).max(maxRuleSlots).optional() }).extend(slot.shape),
+]).refine(({ slots }) => !slots || new Set(slots.map((slot) => JSON.stringify(slot))).size === slots.length);
 export type RuleSchedule = z.infer<typeof ruleScheduleInput>;
 
 export const ruleInput = z.object({
   name: z.string().trim().min(1).max(80),
+  dayMode: z.enum(["daily", "weekday", "weekend", "days"]).nullable().optional(),
   days: z.array(z.number().int().min(0).max(6)).max(7).transform((days) => [...new Set(days)].sort()),
   hour: z.number().int().min(0).max(23), minute: z.number().int().min(0).max(59),
   target: taskTarget, active: z.boolean(),
@@ -39,6 +40,8 @@ export const ruleInput = z.object({
   format: ruleFormat,
 }).refine((value) => value.target === "publish" || value.platforms.length > 0, { path: ["platforms"] })
   .refine(({ schedule, days }) => schedule?.frequency !== "weekly" || !days.length || schedule.slots.every(({ day }) => days.includes(day)), { path: ["days"] });
+
+export const schedulerFocus = z.object({ focus: z.uuid().optional(), task: z.uuid().optional() });
 
 export const schedulerInput = z.discriminatedUnion("action", [
   z.object({ action: z.literal("save"), id: z.uuid().optional(), rule: ruleInput }),
@@ -71,9 +74,10 @@ export function nextRuleSlot(rule: RuleTime, after: Date): Date | undefined;
 export function nextRuleSlot(rule: RuleTime, after: Date) {
   const schedule = rule.schedule;
   if (schedule?.frequency === "once") {
-    const time = [schedule.hour, schedule.minute].map((value) => String(value).padStart(2, "0")).join(":");
-    const due = new Date(schedule.date + "T" + time + ":00+07:00");
-    return +due > +after ? due : undefined;
+    const start = Date.parse(schedule.date + "T00:00:00+07:00");
+    const next = Math.min(...(schedule.slots ?? [schedule]).map(({ hour, minute }) => start + (hour * 60 + minute) * 60_000)
+      .filter((candidate) => candidate > +after));
+    return Number.isFinite(next) ? new Date(next) : undefined;
   }
   const firstDay = new Date(+after + jakartaOffset);
   let next = Infinity;

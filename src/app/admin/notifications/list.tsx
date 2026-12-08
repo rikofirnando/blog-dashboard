@@ -17,13 +17,13 @@ export function NotificationList() {
 
   async function markRead(id?: string) {
     setMarking(true);
-    const succeeded = await mark(id);
+    const succeeded = await mark(id, Boolean(id));
     if (succeeded && !id) setReset((value) => value + 1);
     setMarking(false);
     return succeeded;
   }
 
-  return <section aria-label="Daftar notifikasi" className="mx-auto max-w-4xl space-y-4">
+  return <section aria-label="Daftar notifikasi" className="space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div role="group" aria-label="Filter notifikasi" className="inline-flex gap-0.5 rounded-full border border-rule bg-paper p-0.5">
         {[false, true].map((value) => <Button key={String(value)} variant="ghost" aria-pressed={unread === value}
@@ -46,6 +46,7 @@ function Entries({ unread, feed, marking, markRead }: {
   const router = useRouter();
   const [filtered, setFiltered] = useState<NotificationFeed>();
   const [older, setOlder] = useState<NotificationFeed>();
+  const [marked, setMarked] = useState<Set<string>>(() => new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const latest = unread ? filtered : feed;
@@ -76,17 +77,19 @@ function Entries({ unread, feed, marking, markRead }: {
   }
 
   async function markItem(id: string) {
-    if (!await markRead(id)) return false;
-    setOlder((page) => page && {
-      ...page,
-      items: unread ? page.items.filter((item) => item.id !== id) :
-        page.items.map((item) => item.id === id ? { ...item, unread: false } : item),
+    setMarked((current) => new Set([...current, id]));
+    if (await markRead(id)) return true;
+    setMarked((current) => {
+      const next = new Set(current);
+      next.delete(id);
+      return next;
     });
-    setFiltered((page) => page && { ...page, items: page.items.filter((item) => item.id !== id) });
-    return true;
+    return false;
   }
 
   const items = [...new Map([...(older?.items ?? []), ...(latest?.items ?? [])].map((item) => [item.id, item])).values()]
+    .filter((item) => !unread || !marked.has(item.id))
+    .map((item) => marked.has(item.id) ? { ...item, unread: false } : item)
     .sort((a, b) => BigInt(a.id) < BigInt(b.id) ? 1 : -1);
   return <>
     {error && <p role="alert" className="text-muted">{error}</p>}
@@ -95,7 +98,7 @@ function Entries({ unread, feed, marking, markRead }: {
         <Link href={item.href} prefetch={false} onClick={(event) => {
           if (!item.unread || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
           event.preventDefault();
-          if (!marking) void markItem(item.id).then((marked) => { if (marked) router.push(item.href); });
+          if (!marking) void markItem(item.id).then(() => router.push(item.href));
         }} className="min-w-0 w-full flex-1 rounded-lg p-2 text-left hover:bg-[var(--color-hover)] focus-visible:outline-focus">
           <NotificationItem item={item} />
         </Link>

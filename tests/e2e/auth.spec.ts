@@ -37,7 +37,10 @@ test("Super Admin menerima undangan, menyiapkan TOTP, dan membuka manajemen peng
     const topbar = page.locator("header").filter({ has: page.getByRole("heading", { name: "Profil saya" }) });
     const side = page.getByRole("complementary", { name: "Sidebar" });
     await expect(side.getByRole("button", { name: "Keluar", exact: true })).toBeVisible();
-    await expect(side.getByRole("button", { name: "Informasi Export", exact: true })).toBeVisible();
+    await expect(side.getByRole("button", { name: /Informasi/ })).toHaveCount(0);
+    await side.getByRole("link", { name: "Export", exact: true }).click();
+    await expect(page.locator("header").getByRole("button", { name: "Informasi halaman" })).toBeVisible();
+    await page.goto("/admin/profile");
     await topbar.getByRole("button", { name: "Bahasa", exact: true }).click();
     await page.getByRole("button", { name: "English", exact: true }).click();
     await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();

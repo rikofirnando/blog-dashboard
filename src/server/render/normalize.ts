@@ -9,6 +9,7 @@ import { annotationLimit, commentThread } from "../../lib/editor-comments";
 import { mediaIdFromPath } from "../../lib/media-path";
 import { pdfLayout, pdfLinkInput } from "../../lib/pdf-input";
 import { audioSource, videoAlignments, videoRatios, videoSource, videoWidth } from "../../lib/media-url";
+import { sketchHeight, sketchInput, sketchPng, sketchWidth } from "../../lib/sketch-input";
 import { AuthError } from "../auth/errors";
 
 export const articleSchema = getSchema(articleExtensions);
@@ -105,8 +106,12 @@ function attributes(node: JSONContent): Record<string, unknown> {
       };
     case "resizableImage": {
       const width = typeof a.width === "string" && /^\d{1,3}$/.test(a.width) ? Number(a.width) : a.width;
+      const mediaId = uuid.safeParse(a.mediaId).data;
+      const sketchData = mediaId ? undefined : sketchInput.safeParse(a.sketchData).data;
+      const src = sketchData ? sketchPng.safeParse(a.src).data : undefined;
+      if (a.sketchData && !mediaId && !src) throw new AuthError(422, { error: "INVALID_DOCUMENT" });
       return {
-        mediaId: uuid.safeParse(a.mediaId).data, alt: string(a.alt, 500), caption: string(a.caption, 1000),
+        mediaId, ...(src && { src, sketchData, pixelWidth: sketchWidth, pixelHeight: sketchHeight }), alt: string(a.alt, 500), caption: string(a.caption, 1000),
         width: positive(width, 100) ?? 100, align: oneOf(["left", "center", "right"], a.align) ?? "center",
         wide: a.wide === true, decorative: a.decorative === true,
       };
@@ -152,11 +157,11 @@ export function normalizeArticle(source: JSONContent) {
     if (!type || !Object.hasOwn(articleSchema.nodes, type)) return;
     const attrs = attributes(node);
     if (type === "onlineEmbed" && !attrs.src) return;
-    if (Object.hasOwn(mediaKinds, type) && !((type === "audioPlayer" || type === "pdfDocument") && attrs.src)) {
+    if (Object.hasOwn(mediaKinds, type) && !(attrs.src && type !== "localVideo")) {
       asset(attrs.mediaId, mediaKinds[type as keyof typeof mediaKinds]);
       if (type === "localVideo") asset(attrs.posterId, "image", true);
-      if (type === "resizableImage" && !attrs.decorative && !String(attrs.alt).trim()) missingAlt = true;
     }
+    if (type === "resizableImage" && !attrs.decorative && !String(attrs.alt).trim()) missingAlt = true;
     if (type === "jumpBreak") breaks++;
     const marks = cleanMarks(node.marks);
     for (const mark of marks) {

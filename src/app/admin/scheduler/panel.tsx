@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import Link from "next/link";
+import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
@@ -17,9 +18,9 @@ import { useConfirmDelete } from "../confirm-delete";
 import { ApiError, dateLabel, field, request } from "../client";
 
 type SchedulerData = Awaited<ReturnType<typeof schedulerWorkspace>>;
-type Rule = SchedulerRule & { id?: string };
+type Rule = SchedulerRule & { id?: string; templateNumber?: number | null };
 const endpoint = "/api/admin/scheduler";
-const days = [[1, "Senin"], [2, "Selasa"], [3, "Rabu"], [4, "Kamis"], [5, "Jumat"], [6, "Sabtu"], [0, "Minggu"]] as const;
+const days = [[1, "Senin"], [2, "Selasa"], [3, "Rabu"], [4, "Kamis"], [5, "Jum'at"], [6, "Sabtu"], [0, "Minggu"]] as const;
 const statusLabels = { queued: "Menunggu", running: "Terjadwal", published: "Terbit", dispatched: "Diterima webhook", failed: "Gagal", cancelled: "Dibatalkan" };
 
 function taskNote(task: SchedulerData["tasks"][number]) {
@@ -36,6 +37,7 @@ function taskNote(task: SchedulerData["tasks"][number]) {
 const errors: Record<string, string> = {
   SCHEDULER_NO_SLOT: "Pilih jadwal mendatang dengan slot yang masih tersedia.",
   SCHEDULER_RULE_RUNNING: "Tunggu hingga pekerjaan yang sedang berjalan selesai.",
+  SCHEDULER_TEMPLATE: "Template bawaan tetap tersedia dan dapat diedit.",
   SCHEDULER_RULE_INACTIVE: "Aktifkan rule sebelum memasukkan artikel.",
   SCHEDULER_ALREADY_QUEUED: "Artikel ini sudah ada dalam antrean terkait.",
   SCHEDULER_DRAFT_REQUIRED: "Pilih artikel berstatus draf.",
@@ -57,14 +59,26 @@ function RuleForm({ rule, busy, setBusy, onSaved, onCancel }:
   { rule: Rule; busy: boolean; setBusy: (busy: boolean) => void; onSaved: () => void; onCancel: () => void }) {
   const router = useRouter();
   const [target, setTarget] = useState(rule.target);
-  const [preset, setPreset] = useState(dayPreset(rule.days));
+  const [preset, setPreset] = useState<string>(rule.dayMode ?? dayPreset(rule.days));
   const [period, setPeriod] = useState(rule.schedule?.frequency ?? "daily");
-  const [count, setCount] = useState(String(rule.schedule && rule.schedule.frequency !== "once" ? rule.schedule.slots.length : 1));
+  const schedule = rule.schedule;
+  const monthGroups = new Map<string, { hour: number; minute: number; dates: number[] }>();
+  if (schedule?.frequency === "monthly") for (const { hour, minute, date } of schedule.slots) {
+    const key = hour + ":" + minute;
+    const group = monthGroups.get(key);
+    if (group) group.dates.push(date);
+    else monthGroups.set(key, { hour, minute, dates: [date] });
+  }
+  const monthlyTimes = [...monthGroups.values()];
+  const initialSlots = schedule?.frequency === "monthly" ? monthlyTimes :
+    schedule?.frequency === "once" ? schedule.slots ?? [schedule] : schedule?.slots ?? [];
+  const [count, setCount] = useState(String(initialSlots.length || 1));
+  const [monthDates, setMonthDates] = useState<number[][]>(() => monthlyTimes.map(({ dates }) => dates));
   const [platforms, setPlatforms] = useState(rule.platforms);
   const weekly = period === "weekly";
   const once = period === "once";
   const calendar = period === "monthly" || period === "yearly";
-  const slotCount = once ? 1 : Math.min(maxRuleSlots, Math.max(1, Math.trunc(Number(count)) || 1));
+  const slotCount = Math.min(maxRuleSlots, Math.max(1, Math.trunc(Number(count)) || 1));
   const eligibleDays = preset === "weekday" ? days.filter(([day]) => weekdays.includes(day))
     : preset === "weekend" ? days.filter(([day]) => weekend.includes(day)) : days;
   const [message, setMessage] = useState("");
@@ -99,12 +113,19 @@ function RuleForm({ rule, busy, setBusy, onSaved, onCancel }:
       return;
     }
     const { hour, minute } = slots[0];
-    const schedule = once ? { frequency: "once", date: form.get("date"), hour, minute }
-      : weekly ? { frequency: "weekly", slots }
+    const monthlySlots = period === "monthly" ? slots.flatMap(({ hour, minute }, index) =>
+      (monthDates[index] ?? [1]).map((date) => ({ hour, minute, date }))) : [];
+    if (period === "monthly" && (slots.some((_, index) => monthDates[index]?.length === 0) || monthlySlots.length > maxRuleSlots)) {
+      setMessage("Pilih tanggal dengan total maksimal 60 slot per bulan.");
+      return;
+    }
+    const schedule = once ? { frequency: "once", date: form.get("date"), hour, minute,
+      ...(slots.length > 1 && { slots: slots.map(({ hour, minute }) => ({ hour, minute })) }) }
+      : period === "monthly" ? { frequency: "monthly", slots: monthlySlots }
       : { frequency: period, slots };
     void send({ action: "save", id: rule.id, rule: {
       name: form.get("name"), hour, minute, schedule,
-      days: selectedDays, active: form.has("active"), target, platforms: target === "social" ? platforms : [], format: form.get("format") ?? "post",
+      dayMode: once || calendar ? null : preset, days: selectedDays, active: form.has("active"), target, platforms: target !== "publish" ? platforms : [], format: form.get("format") ?? "post",
     } });
   }
 
@@ -115,8 +136,8 @@ function RuleForm({ rule, busy, setBusy, onSaved, onCancel }:
         <label>Frekuensi posting<select className={field} value={period} onChange={(event) => setPeriod(event.target.value as keyof typeof periods)}>
           {Object.entries(periods).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select></label>
-        <label>Jumlah kali<input className={field} type="number" min={1} max={once ? 1 : maxRuleSlots}
-          value={once ? "1" : count} disabled={once} onChange={(event) => setCount(event.target.value)} required /></label>
+        <label>Jumlah kali<input className={field} type="number" min={1} max={maxRuleSlots}
+          value={count} onChange={(event) => setCount(event.target.value)} required /></label>
       </div>
       {!once && !calendar && <>
         <label className="block">Frekuensi hari<select className={field} value={preset} onChange={(event) => setPreset(event.target.value)}>
@@ -133,25 +154,40 @@ function RuleForm({ rule, busy, setBusy, onSaved, onCancel }:
       {once && <label className="block">Tanggal (WIB)<input className={field} name="date" type="date"
         defaultValue={rule.schedule?.frequency === "once" ? rule.schedule.date : undefined} required /></label>}
       {Array.from({ length: slotCount }, (_, index) => {
-        const time = rule.schedule && rule.schedule.frequency !== "once" ? rule.schedule.slots[index] : rule.schedule;
+        const time = initialSlots[index];
         const day = time && "day" in time && typeof time.day === "number" ? time.day : eligibleDays[index % eligibleDays.length][0];
         return <fieldset key={index} className="grid grid-cols-2 gap-3">
           {slotCount > 1 && <legend className="text-sm text-muted">Slot {index + 1}</legend>}
           {weekly && <label className="col-span-2">Hari slot {index + 1}<select key={preset} name={"day" + index} className={field} defaultValue={day}>
             {eligibleDays.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select></label>}
+          {period === "monthly" && <fieldset className="col-span-2 rounded-md border border-rule p-2">
+            <legend className="px-1 text-sm font-semibold">Tanggal</legend>
+            <div className="grid grid-cols-7 gap-1 sm:grid-cols-11">
+              {Array.from({ length: 31 }, (_, index) => index + 1).map((date) => {
+                const selected = (monthDates[index] ?? [1]).includes(date);
+                return <Button key={date} variant={selected ? "default" : "outline"} className="min-w-0 px-1"
+                  aria-pressed={selected} onClick={() => setMonthDates((current) => {
+                    const next = [...current];
+                    const dates = current[index] ?? [1];
+                    next[index] = dates.includes(date) ? dates.filter((item) => item !== date) : [...dates, date].sort((a, b) => a - b);
+                    return next;
+                  })}>{date}</Button>;
+              })}
+            </div>
+          </fieldset>}
           {period === "yearly" && <label>Bulan<input type="number" min={1} max={12} name={"month" + index} className={field}
             required defaultValue={time && "month" in time && typeof time.month === "number" ? time.month : (index % 12) + 1} /></label>}
-          {calendar && <label>Tanggal<input type="number" min={1} max={31} name={"date" + index} className={field}
+          {period === "yearly" && <label>Tanggal<input type="number" min={1} max={31} name={"date" + index} className={field}
             required defaultValue={time && "date" in time && typeof time.date === "number" ? time.date : (index % 28) + 1} /></label>}
           <label>Jam (WIB)<input className={field} name={"hour" + index} type="number" min={0} max={23} defaultValue={time?.hour ?? (index ? (rule.hour + index) % 24 : rule.hour)} required /></label>
           <label>Menit<input className={field} name={"minute" + index} type="number" min={0} max={59} defaultValue={time?.minute ?? rule.minute} required /></label>
         </fieldset>;
       })}
-      <label className="block">Target<select className={field} value={target} onChange={(e) => setTarget(e.target.value === "social" ? "social" : "publish")}>
-        <option value="publish">Publikasi artikel terjadwal</option><option value="social">Auto-share media sosial</option>
+      <label className="block">Target<select className={field} value={target} onChange={(e) => setTarget(e.target.value as Rule["target"])}>
+        <option value="publish">Publikasi Artikel Terjadwal</option><option value="social">Posting Sosial Media</option><option value="both">Keduanya</option>
       </select></label>
-      {target === "social" && <>
+      {target !== "publish" && <>
         <fieldset><legend className="mb-2 text-sm">Platform</legend>
           <div className="grid grid-cols-[repeat(auto-fit,minmax(2.75rem,1fr))] gap-2">
           {(Object.entries(socialPlatforms) as [SocialPlatform, string][]).map(([id, label]) => {
@@ -168,7 +204,9 @@ function RuleForm({ rule, busy, setBusy, onSaved, onCancel }:
           <option value="post">Postingan</option><option value="story">Story</option><option value="both">Postingan &amp; Story</option>
         </select></label>
       </>}
-      <label className="flex items-center gap-2"><input name="active" type="checkbox" defaultChecked={rule.active} /> Aktif</label>
+      <fieldset><legend className="mb-1 text-sm font-medium">Status</legend>
+        <label className="flex items-center gap-2"><input name="active" type="checkbox" defaultChecked={rule.active} /> Aktif</label>
+      </fieldset>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={busy}>Simpan rule</Button>
         <Button variant="outline" onClick={onCancel} disabled={busy}>Batal</Button>
@@ -184,23 +222,30 @@ function ruleSummary(rule: SchedulerData["rules"][number]) {
   const time = ({ hour, minute }: { hour: number; minute: number }) =>
     [hour, minute].map((value) => String(value).padStart(2, "0")).join(":");
   if (schedule?.frequency === "once") return {
-    frequency: "Sekali",
+    frequency: periods.once + " · " + (schedule.slots?.length ?? 1) + "×",
     day: new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeZone: "Asia/Jakarta" }).format(new Date(schedule.date + "T00:00:00+07:00")),
-    times: [time(schedule)],
+    times: (schedule.slots ?? [schedule]).map(time),
   };
   const slots = schedule?.slots ?? [rule];
   const weekly = schedule?.frequency === "weekly";
+  const dayLabel = rule.dayMode === "weekday" ? "Weekday" : rule.dayMode === "weekend" ? "Weekend" : rule.dayMode === "daily" ? "Setiap Hari" : "";
+  const timesPerPeriod = schedule?.frequency === "monthly" ? new Set(schedule.slots.map(time)).size : slots.length;
   return {
-    frequency: periods[schedule?.frequency ?? "daily"] + " · " + slots.length + "×",
-    day: weekly ? [...new Set(schedule.slots.map((slot) => name(slot.day)))].join(", ") :
-      schedule?.frequency === "monthly" || schedule?.frequency === "yearly" ? "Sesuai tanggal slot" :
+    frequency: periods[schedule?.frequency ?? "daily"] + " · " + timesPerPeriod + "×",
+    day: weekly ? [dayLabel, [...new Set(schedule.slots.map((slot) => name(slot.day)))].join(", ")].filter(Boolean).join(" · ") :
+      schedule?.frequency === "monthly" ? [...new Set(schedule.slots.map(({ date }) => date))].join(" & ") :
+      schedule?.frequency === "yearly" ? "Sesuai tanggal slot" :
       rule.days.length ? rule.days.map((day) => name(day)).join(", ") : "Setiap hari",
     times: slots.map((slot) => "day" in slot && typeof slot.day === "number" ? name(slot.day) + " " + time(slot) :
       "date" in slot ? ("month" in slot ? slot.date + "/" + slot.month : String(slot.date)) + " · " + time(slot) : time(slot)),
   };
 }
 
-export function SchedulerPanel({ rules, articles, tasks, socialAvailable }: SchedulerData) {
+export function SchedulerPanel({ rules, articles, tasks, socialAvailable, focus, taskId }: SchedulerData & { focus?: string; taskId?: string }) {
+  useEffect(() => {
+    if (!focus) return;
+    document.querySelector<HTMLElement>("[data-scheduler-focused]")?.scrollIntoView({ block: "center" });
+  }, [focus, taskId]);
   const removal = useUndoDelete();
   const { confirmDelete, confirmation } = useConfirmDelete();
   const router = useRouter();
@@ -212,7 +257,7 @@ export function SchedulerPanel({ rules, articles, tasks, socialAvailable }: Sche
   const [status, setStatus] = useState<{ text: string; error?: boolean }>();
   const [assignmentError, setAssignmentError] = useState("");
   const locked = busy || removal.waiting;
-  const articlesFor = (target: SchedulerRule["target"]) => articles.filter(({ status }) => target === "publish" ? status === "draft" : status !== "draft");
+  const articlesFor = (target: SchedulerRule["target"]) => articles.filter(({ status }) => target === "social" ? status !== "draft" : status === "draft");
   const candidates = assigning ? articlesFor(assigning.target) : [];
 
   function queue(rule: SchedulerData["rules"][number]) {
@@ -267,19 +312,19 @@ export function SchedulerPanel({ rules, articles, tasks, socialAvailable }: Sche
       <tbody>{visibleRules.map((rule) => {
         const summary = ruleSummary(rule);
         return <tr key={rule.id}>
-          <th scope="row" className="text-center">{rule.name}</th>
+          <th scope="row" className="text-center">{rule.name} {rule.templateNumber && <StatusBadge tone="gray">Template</StatusBadge>}</th>
           <td className="whitespace-nowrap text-center">{summary.frequency}</td><td className="text-center">{summary.day}</td>
           <td className="whitespace-nowrap text-center">{summary.times.map((time) => <span className="block" key={time}>{time}</span>)}</td>
-          <td className="text-center">{rule.target === "publish" ? "Publikasi" : "Posting sosial"}</td>
+          <td className="text-center">{rule.target === "both" ? "Keduanya" : rule.target === "publish" ? "Publikasi" : "Posting sosial"}</td>
           <td className="text-center"><StatusBadge tone={rule.active ? "green" : "gray"}>{rule.active ? "Aktif" : "Nonaktif"}</StatusBadge></td>
           <td><div className="flex justify-start gap-1">
             <RowAction icon="calendar" label={"Jadwalkan artikel · " + rule.name}
-              disabled={locked || !rule.active || !articlesFor(rule.target).length || (rule.target === "social" && !socialAvailable)}
+              disabled={locked || !rule.active || !articlesFor(rule.target).length || (rule.target !== "publish" && !socialAvailable)}
               onClick={() => { setAssignmentError(""); setAssigning(rule); }} />
             <RowAction icon="edit" label={"Edit rule · " + rule.name} disabled={locked} onClick={() => setEditing(rule)} />
-            <RowAction icon="trash" label={"Hapus rule · " + rule.name} disabled={locked} onClick={() => confirmDelete({
+            {!rule.templateNumber && <RowAction icon="trash" label={"Hapus rule · " + rule.name} disabled={locked} onClick={() => confirmDelete({
               description: `Hapus rule “${rule.name}” dan batalkan antreannya?`, onConfirm: () => queue(rule),
-            })} />
+            })} />}
           </div></td>
         </tr>;
       })}</tbody>
@@ -301,13 +346,13 @@ export function SchedulerPanel({ rules, articles, tasks, socialAvailable }: Sche
         <Button type="submit" disabled={busy}>Jadwalkan artikel</Button>
       </form> : <p className="text-sm text-muted">Belum ada artikel yang dapat dijadwalkan pada rule ini.</p>)}
     </Modal>
-    <div className="flex items-center justify-between gap-2">
+    <div id="scheduler-queue" className="flex items-center justify-between gap-2">
       <h2 className="font-display text-lg font-semibold">Antrean scheduler</h2>
       <Button variant="outline" onClick={() => router.refresh()}><Icon name="refresh" />Segarkan</Button>
     </div>
     {tasks.length ? <Table><thead><tr><TableHeading icon="articles">Artikel</TableHeading><TableHeading icon="list">Rule</TableHeading><TableHeading icon="history">Waktu (WIB)</TableHeading><TableHeading icon="filter">Status</TableHeading><TableHeading icon="compose">Catatan</TableHeading></tr></thead>
-      <tbody>{tasks.map((task) => <tr key={task.id}>
-        <td>{task.title}</td><td>{task.ruleName ?? (task.target === "social" ? "Posting sosial" : task.status === "cancelled" ? "Publikasi" : "Jadwal langsung")}</td>
+      <tbody>{tasks.map((task) => <tr key={task.id} data-scheduler-focused={(taskId ? taskId === task.id : focus === task.postId) || undefined} className="data-[scheduler-focused=true]:bg-[var(--color-hover)]">
+        <td><Link href={`/admin/posts/${task.postId}`} className="text-accent hover:underline">{task.title}</Link></td><td>{task.ruleName ?? (task.target === "social" ? "Posting sosial" : task.status === "cancelled" ? "Publikasi" : "Jadwal langsung")}</td>
         <td>{dateLabel(task.dueAt.toISOString())}</td>
         <td><StatusBadge tone={task.status === "failed" ? "red" : task.status === "cancelled" ? "gray" :
           task.status === "queued" || task.status === "running" ? "amber" : "green"}>{statusLabels[task.status]}</StatusBadge></td>

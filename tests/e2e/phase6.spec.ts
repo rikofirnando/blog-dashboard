@@ -285,7 +285,7 @@ test("beranda, kategori, dan arsip memakai kartu yang sama serta pagination 12 a
     await page.goto("/");
     await expect(latest).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
-    await page.locator('summary[aria-label="Buka pencarian artikel"]').click();
+    await navigation.getByRole("button", { name: "Buka pencarian artikel" }).click();
     const search = page.getByRole("searchbox", { name: "Kata kunci artikel" });
     await expect(search).toBeFocused();
     await search.fill("Arsip");

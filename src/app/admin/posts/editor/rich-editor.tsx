@@ -12,8 +12,10 @@ import { uploadAsset, type MediaAsset } from "../../media/upload";
 import { insertPdf, slashCommands, SlashMenu, type SlashState, type ToolPanel } from "./commands";
 import { EditorContextMenu, type MenuPoint } from "./context-menu";
 import { documentStats } from "./model";
-import { AudioView, ImageView, PdfView, VideoView } from "./nodes";
+import { AudioView, ImageEditing, ImageView, PdfView, VideoView } from "./nodes";
 import { ToolDialog } from "./tool-dialog";
+import dynamic from "next/dynamic";
+import { sketchFitsDocument, sketchHeight, sketchWidth } from "@/lib/sketch-input";
 import { InlineTools, Toolbar } from "./toolbar";
 import { ToolbarControl } from "./toolbar-controls";
 import { ToolbarIcon } from "./toolbar-icons";
@@ -38,6 +40,8 @@ const clientExtensions = articleExtensions.map((extension) => {
 });
 const modes = { compose: "Compose View", markdown: "Markdown View", html: "HTML View" } as const;
 type ViewMode = keyof typeof modes;
+const PaintDialog = dynamic(() => import("./paint").then((module) => module.PaintDialog));
+
 const imageFile = (file: File) => /^image\//.test(file.type) || /\.(png|jpe?g|gif|webp|avif|hei[cf])$/i.test(file.name);
 
 export function RichEditor({ value, fileName, editable, canUpload, onChange, onUploadState, commentAuthor, language }:
@@ -64,6 +68,7 @@ export function RichEditor({ value, fileName, editable, canUpload, onChange, onU
   const slashExtension = useMemo(() => slashCommands(setPanel, setSlash), []);
   const [store] = useState(() => preferenceStore("riko-editor-preferences:" + commentAuthor.id));
   const [preferences, setPreferences] = useState(store.read);
+  const [painting, setPainting] = useState(false);
   const [preferencesOpen, setPreferencesOpen] = useState(false);
   const extensions = useMemo(() => [...clientExtensions.map((extension) => withTypingPreferences(extension, store.read)),
     ArticleFormattingShortcuts, slashExtension, typingPreferences(store.read)], [slashExtension, store]);
@@ -321,7 +326,12 @@ export function RichEditor({ value, fileName, editable, canUpload, onChange, onU
           aria-pressed={mode === view} active={mode === view} disabled={!editor || switching}
           onClick={() => void changeMode(view)}><ToolbarIcon name={view} /></ToolbarControl>)}
       </div>
-      {editor && editable && compose && <Toolbar editor={editor} open={setPanel} />}
+      {editor && editable && compose && <Toolbar editor={editor} open={setPanel} paint={() => setPainting(true)} />}
+      {editor && editable && painting && <PaintDialog close={() => setPainting(false)} save={(sketchData, src, alt) => {
+        const attrs = { sketchData, src, alt, pixelWidth: sketchWidth, pixelHeight: sketchHeight };
+        if (!sketchFitsDocument(editor.getJSON(), attrs)) return false;
+        return editor.chain().focus().insertContent({ type: "resizableImage", attrs }).run();
+      }} />}
     </div>
     {editor && editable && compose && !panel && !contextMenu && <BubbleMenu data-bubble-menu="true" editor={editor} options={bubbleOptions}
       className="rounded-lg border border-rule bg-card p-1 shadow-lg"><InlineTools compact editor={editor} open={setPanel} /></BubbleMenu>}
@@ -335,8 +345,10 @@ export function RichEditor({ value, fileName, editable, canUpload, onChange, onU
         onContextMenuCapture={openImageMenu} onKeyDownCapture={(event) => {
           if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) openImageMenu(event);
         }}>
-        <EditorContent editor={editor}
-          className={"article-body editor-text flex min-h-full min-w-0 flex-col [&>.tiptap]:flex-1 [&>.tiptap>:first-child]:mt-0 " + padding} />
+        <ImageEditing value={editable}>
+          <EditorContent editor={editor}
+            className={"article-body editor-text flex min-h-full min-w-0 flex-col [&>.tiptap]:flex-1 [&>.tiptap>:first-child]:mt-0 " + padding} />
+        </ImageEditing>
       </div>
       {!compose && <textarea key={mode} ref={sourceInput} aria-label={modes[mode]} spellCheck={false} readOnly={!editable}
         className={"editor-text absolute inset-0 block size-full resize-none border-0 bg-[var(--color-canvas)] text-ink focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-focus " + padding}

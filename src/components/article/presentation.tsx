@@ -15,7 +15,7 @@ export function ArticleView({ data, locale = data.language, deferEmbeds = false,
       {share && <><hr className="my-4 border-rule" />{share}</>}
     </header>
     {data.cover && <picture><img src={data.cover.url} alt={data.cover.alt} width={data.cover.width ?? 1200} height={data.cover.height ?? 630}
-      loading="lazy" className="mb-6 h-auto max-w-full rounded-card" /></picture>}
+      loading="lazy" decoding="async" className="mb-6 h-auto max-w-full rounded-card" /></picture>}
     <div className="article-body overflow-x-auto" data-article-body dangerouslySetInnerHTML={{ __html: deferEmbeds ? deferredPlayers(data.html) : data.html }} />
     {share && <div className="mt-8">{share}</div>}
     {afterShare}

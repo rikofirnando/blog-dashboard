@@ -340,6 +340,33 @@ describe("Media Fase 3", () => {
 describe("Scheduler publikasi dan sosial", () => {
   const route = "/api/admin/scheduler";
 
+  it("memigrasikan 18 template bawaan, mengizinkan edit, dan menolak hapus", async () => {
+    const db = getDb();
+    const templates = (await db.select().from(schedulerRules)).filter((rule) => rule.templateNumber !== null)
+      .sort((left, right) => left.templateNumber! - right.templateNumber!);
+    expect(templates.map(({ name }) => name)).toEqual(Array.from({ length: 18 }, (_, index) => "Scheduler " + (index + 1)));
+    expect(templates.every(({ hour, minute, active, target }) => hour === 9 && minute === 0 && !active && target === "publish")).toBe(true);
+    expect(templates.slice(0, 2).map(({ schedule }) => schedule)).toEqual(Array.from({ length: 2 }, () => ({
+      frequency: "daily", slots: [{ hour: 9, minute: 0 }],
+    })));
+    expect(templates.slice(2, 14).map(({ dayMode, schedule }) => [dayMode, schedule])).toEqual(
+      [1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 5].map((day, index) => [index < 5 ? "weekday" : index < 7 ? "weekend" : "daily",
+        { frequency: "weekly", slots: [{ day, hour: 9, minute: 0 }] }]),
+    );
+    expect(templates.slice(14).map(({ schedule }) => schedule)).toEqual([1, 10, 20, 30].map((date) => ({
+      frequency: "monthly", slots: (date === 30 ? [30, 31] : [date]).map((day) => ({ date: day, hour: 9, minute: 0 })),
+    })));
+    const manager = await account([...capabilities, "settings:manage"]);
+    const template = templates[17];
+    const remove = await scheduler(request(route, "POST", { action: "delete", id: template.id }, manager), undefined);
+    expect(remove.status).toBe(409);
+    const update = await scheduler(request(route, "POST", {
+      action: "save", id: template.id, rule: { ...template, name: "Template bulanan uji" },
+    }, manager), undefined);
+    expect(update.status).toBe(200);
+    expect(await update.json()).toMatchObject({ id: template.id, templateNumber: 18, name: "Template bulanan uji" });
+  });
+
   it("mengalokasikan slot WIB dan menghormati rule yang dijeda", async () => {
     expect(nextRuleSlot({ days: [1], hour: 8, minute: 15 }, new Date("2026-12-04T10:00:00Z")).toISOString())
       .toBe("2026-12-07T01:15:00.000Z");

@@ -1,3 +1,4 @@
+import { sketchPng } from "../../lib/sketch-input";
 import sanitizeHtml from "sanitize-html";
 import { colorTokens, highlightColor, highlightTokens } from "../../editor/extensions";
 import { blockStyles, bulletCssPattern, fontStack, headingSizes, indentMargin, maxIndent, recommendedFonts, referenceStyles } from "../../editor/appearance";
@@ -69,7 +70,7 @@ export function sanitizeArticle(html: string) {
     allowedClasses: { pre: ["shiki", "github-light", "github-dark", "shiki-themes"], span: ["line", "highlighted"], code: ["language-*"] },
     allowedStyles,
     allowedSchemes: ["http", "https", "mailto"],
-    allowedSchemesByTag: { iframe: ["https"], audio: ["https"] },
+    allowedSchemesByTag: { iframe: ["https"], audio: ["https"], img: ["data", "https", "http"] },
     allowedIframeHostnames: embedHosts,
     allowIframeRelativeUrls: false,
     allowProtocolRelative: false,
@@ -81,7 +82,7 @@ export function sanitizeArticle(html: string) {
       },
       input: (tagName, attribs) => ({ tagName, attribs: { type: "checkbox", disabled: "", ...("checked" in attribs && { checked: "" }) } }),
       img: (tagName, attribs) => {
-        if (!local(attribs.src)) delete attribs.src;
+        if (!local(attribs.src) && !sketchPng.safeParse(attribs.src).success) delete attribs.src;
         if (attribs.srcset?.split(",").some((candidate) => {
           const [url, descriptor] = candidate.trim().split(/\s+/);
           return !local(url) || !/^\d{1,4}w$/.test(descriptor);

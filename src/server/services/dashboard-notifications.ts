@@ -1,7 +1,7 @@
 import { and, count, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { getDb } from "../../db/client";
-import { comments, dashboardNotificationReads as reads, dashboardNotifications as notices, posts } from "../../db/schema";
+import { comments, dashboardNotificationReads as reads, dashboardNotifications as notices, posts, schedulerTasks } from "../../db/schema";
 import type { notificationQuery, notificationReadInput } from "../../lib/dashboard-notifications";
 import { hasPermission, type Actor } from "../auth/session";
 
@@ -23,7 +23,13 @@ export async function readNotifications(actor: Actor, query: z.infer<typeof noti
   const [rows, [total]] = await Promise.all([
     db.select({
       id: sql<string>`${notices.id}::text`, kind: notices.kind, title: notices.title,
-      commentId: notices.commentId, postId: notices.postId, rule: notices.rule, actorName: notices.actorName, snippet: sql<string | null>`left(${comments.body}, 160)`,
+      commentId: notices.commentId, postId: notices.postId, permalink: posts.permalink, postStatus: posts.status, deletedAt: posts.deletedAt, rule: notices.rule, actorName: notices.actorName, snippet: sql<string | null>`left(${comments.body}, 160)`,
+      taskId: sql<string | null>`(select ${schedulerTasks.id} from ${schedulerTasks}
+        where ${schedulerTasks.postId} = ${notices.postId}
+          and ${notices.kind} in ('scheduled', 'published')
+          and (${notices.kind} = 'scheduled' or (${schedulerTasks.target} = 'publish' and ${schedulerTasks.status} = 'published'))
+        order by (${schedulerTasks.dueAt} = ${notices.airingAt}) desc nulls last, ${schedulerTasks.dueAt} desc
+        limit 1)`,
       airingAt: notices.airingAt, createdAt: notices.createdAt, unread: sql<boolean>`${unread}`,
     }).from(notices).innerJoin(posts, eq(posts.id, notices.postId)).leftJoin(reads, joinRead)
       .leftJoin(comments, eq(comments.id, notices.commentId))
@@ -32,10 +38,13 @@ export async function readNotifications(actor: Actor, query: z.infer<typeof noti
     db.select({ value: count() }).from(notices).innerJoin(posts, eq(posts.id, notices.postId)).leftJoin(reads, joinRead)
       .where(and(visible, unread)),
   ]);
-  const items = rows.slice(0, pageSize).map(({ commentId, postId, ...row }) => ({
+  const schedulerAccess = hasPermission(actor, "settings:manage") && hasPermission(actor, "post:publish");
+  const items = rows.slice(0, pageSize).map(({ commentId, postId, permalink, postStatus, deletedAt, taskId, ...row }) => ({
     ...row,
     href: commentId ? `/admin/comments?status=all&focus=${commentId}#comment-${commentId}` :
-      `/admin/posts/${postId}`,
+      row.kind === "comment" || row.kind === "pending" ? "/admin/comments?status=all" :
+        schedulerAccess && taskId && !deletedAt ? `/admin/scheduler?focus=${postId}&task=${taskId}#scheduler-queue` :
+          postStatus === "published" && !deletedAt ? `/p/${permalink}` : `/admin/posts/${postId}`,
   }));
   return { items, unread: total.value, next: rows.length > pageSize ? items.at(-1)!.id : null };
 }

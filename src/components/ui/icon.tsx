@@ -66,6 +66,8 @@ const icons = {
   taskList: "M3 4h5v5H3zm0 11 2 2 4-4m3-6h8m-8 9h8",
   quote: "M3 7h7v7H5l-1 4m10-11h7v7h-5l-1 4",
   comment: "M20 4H4a1 1 0 0 0-1 1v13l5-4h12a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1ZM7 9h10",
+  chart: "M3 20h18M6 16v-5m6 5V5m6 11V8",
+  brush: "m10 14 8-10a2 2 0 0 1 3 3l-10 8m0 0c0 4-3 6-8 6 2-1 1-4 3-6 1-1 3-2 5 0Z",
   grid: "M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z",
   list: "M4 5h16M4 12h16M4 19h16",
   filter: "M3 4h18l-7 8v6l-4 2v-8z",

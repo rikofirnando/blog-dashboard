@@ -18,6 +18,20 @@ export function PreviewStudio({ draft, id, share, close, canPublish }:
   const [locale, language] = useState(draft.language);
   const [theme, changeTheme] = useState<"light" | "dark">(() =>
     typeof document !== "undefined" && getComputedStyle(document.documentElement).colorScheme === "dark" ? "dark" : "light");
+  useEffect(() => {
+    const root = document.documentElement;
+    const sync = () => changeTheme(root.dataset.theme === "dark" ? "dark" : "light");
+    const observer = new MutationObserver(sync);
+    observer.observe(root, { attributeFilter: ["data-theme"] });
+    return () => observer.disconnect();
+  }, []);
+
+  function toggleTheme() {
+    const next = theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    changeTheme(next);
+    try { localStorage.setItem("theme", next); } catch {}
+  }
   const [rotated, rotate] = useState(false);
   const [zoom, setZoom] = useState(100);
   const [size, measure] = useState(0);
@@ -135,7 +149,7 @@ export function PreviewStudio({ draft, id, share, close, canPublish }:
       <div className="flex flex-wrap items-center gap-2">
         {Object.entries(modes).map(([value, label]) => <Button key={value} aria-pressed={mode === value}
           variant={mode === value ? "default" : "outline"} onClick={() => setMode(value as PreviewMode)}>{label}</Button>)}
-        <Button variant="outline" onClick={() => changeTheme(theme === "light" ? "dark" : "light")}>{theme === "light" ? "Dark" : "Light"}</Button>
+        <Button variant="outline" onClick={toggleTheme}>{theme === "light" ? "Dark" : "Light"}</Button>
         <label className="flex items-center gap-2 text-sm">
           Zoom <select className="rounded border border-rule bg-card p-1" value={zoom} onChange={(event) => setZoom(Number(event.target.value))}>
             <option value={100}>100%</option><option value={85}>85%</option><option value={70}>70%</option><option value={55}>55%</option>
