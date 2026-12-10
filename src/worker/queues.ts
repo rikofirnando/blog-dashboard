@@ -8,6 +8,7 @@ export const jobNames = {
   remove: "media.remove",
   publish: "post.publish",
   invalidate: "public.invalidate",
+  submissionNotify: "submission.notify",
   commentMail: "comment.notify",
   notion: "notion.import",
   scheduler: "scheduler.execute",

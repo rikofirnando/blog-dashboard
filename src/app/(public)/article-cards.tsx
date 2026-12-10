@@ -16,10 +16,10 @@ type Card = Pick<Awaited<ReturnType<typeof browsePosts>>["rows"][number],
 
 export function ArticleCards({ rows, locale = "id", heading: Heading = "h2", search = "" }:
   { rows: Card[]; locale?: Locale; heading?: "h2" | "h3"; search?: string }) {
-  return <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+  return <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
     {rows.map((row) => {
       const image = articleCover(row);
-      return <article key={row.id} lang={row.language} className="flex min-w-0 flex-col gap-3 rounded-card border border-rule bg-card p-3">
+      return <article key={row.id} lang={row.language} className="flex min-w-0 flex-col gap-3 rounded-card border border-rule bg-card p-3 transition-colors hover:border-accent motion-reduce:transition-none">
         <a className={coverLinkClass + " rounded-lg"} href={"/p/" + row.permalink} aria-label={(locale === "en" ? "Open article: " : "Buka artikel: ") + row.title}>
           {image
             ? <picture className="block overflow-hidden rounded-lg"><img className="aspect-video w-full object-cover"

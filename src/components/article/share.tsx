@@ -11,7 +11,7 @@ export function ArticleShareBar({ en }: { en: boolean }) {
   return <nav className="flex flex-wrap items-center gap-2" aria-label={en ? "Share article" : "Bagikan artikel"}>
     <span className="mr-1 text-sm font-semibold">Share</span>
     {(Object.keys(platforms) as Platform[]).map((key) => <button key={key} type="button"
-      className={socialControl} title={platforms[key]} aria-label={platforms[key]} aria-haspopup="dialog" data-share-platform={key}>
+      className={socialControl + " rounded-full"} title={platforms[key]} aria-label={platforms[key]} aria-haspopup="dialog" data-share-platform={key}>
       <SocialIcon name={key} />
     </button>)}
   </nav>;

@@ -38,7 +38,7 @@ export function Home(request: Request) {
       {featured.rows.length > 0 && <HomeSection id="featured-posts" title="Unggulan" href="/articles?featured=true" panel>
         <ArticleCards rows={featured.rows} heading="h3" />
       </HomeSection>}
-      {[...byCategory].map(([slug, rows]) => <CategorySection key={slug} slug={slug} rows={rows} />)}
+      <div id="categories" className="space-y-8">{[...byCategory].map(([slug, rows]) => <CategorySection key={slug} slug={slug} rows={rows} />)}</div>
     </div></Shell>, { title: "Blog Dashboard", canonical: siteUrl("/") });
   });
 }

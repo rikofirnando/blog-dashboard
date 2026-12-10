@@ -18,7 +18,7 @@ import { ToolbarIcon } from "./editor/toolbar-icons";
 
 export type PostListRow = {
   id: string; title: string; permalink: string; authorId: string | null; categoryId: string | null;
-  status: string; version: number; language: string; updatedAt: string; coverUrl?: string; coverAlt?: string | null;
+  status: string; version: number; language: string; updatedAt: string; coverUrl?: string; coverAlt?: string | null; views?: number; readers?: number;
 };
 const titles: Record<string, string> = { draft: "Draf", scheduled: "Terjadwal", published: "Terbit", archived: "Arsip" };
 
@@ -192,13 +192,14 @@ export function PostsTable({ rows, authors = {}, categories = {}, trash = false,
         <div className="space-y-2 p-4">
           <h2 className="break-words">{titleLink(row)}</h2>
           <p className="text-sm text-muted">{titles[row.status]} · {dateLabel(row.updatedAt)}</p>
+          <p className="text-sm text-muted">{row.views ?? 0} views · {row.readers ?? 0} pembaca</p>
         </div>
       </article>)}
     </div> : <Table><thead><tr>{canSelect && <th scope="col" aria-label="Seleksi">{select}</th>}
       {onOpen && <TableHeading icon="orderedList">No.</TableHeading>}
       <TableHeading icon="articles">Artikel</TableHeading><TableHeading icon="taskList">Status</TableHeading>
       {!onOpen && <><TableHeading icon="folder">Kategori</TableHeading><TableHeading icon="person">Penulis</TableHeading>
-        <TableHeading icon="globe">Bahasa</TableHeading></>}
+        <TableHeading icon="globe">Bahasa</TableHeading><TableHeading icon="preview">Views</TableHeading><TableHeading icon="person">Pembaca</TableHeading></>}
       <TableHeading icon="calendar">Diubah</TableHeading><TableHeading icon="options">Actions</TableHeading>
     </tr></thead>
       <tbody>{items.map((row, index) => <tr key={row.id}>
@@ -206,7 +207,7 @@ export function PostsTable({ rows, authors = {}, categories = {}, trash = false,
         {onOpen && <td className="tabular-nums">{rowOffset + index + 1}</td>}
         <td>{titleLink(row)}<span className="block break-all text-xs text-muted">/{row.permalink}</span></td>
         <td>{titles[row.status]}</td>{!onOpen && <><td>{categories[row.categoryId ?? ""] ?? "—"}</td>
-          <td>{authors[row.authorId ?? ""] ?? "—"}</td><td>{row.language.toUpperCase()}</td></>}
+          <td>{authors[row.authorId ?? ""] ?? "—"}</td><td>{row.language.toUpperCase()}</td><td>{row.views ?? 0}</td><td>{row.readers ?? 0}</td></>}
         <td className="whitespace-nowrap">{dateLabel(row.updatedAt)}</td>
         <td>{actions(row)}</td>
       </tr>)}</tbody>

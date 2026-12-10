@@ -328,7 +328,7 @@ export function RichEditor({ value, fileName, editable, canUpload, onChange, onU
       </div>
       {editor && editable && compose && <Toolbar editor={editor} open={setPanel} paint={() => setPainting(true)} />}
       {editor && editable && painting && <PaintDialog close={() => setPainting(false)} save={(sketchData, src, alt) => {
-        const attrs = { sketchData, src, alt, pixelWidth: sketchWidth, pixelHeight: sketchHeight };
+        const attrs = { sketchData, src, alt, pixelWidth: sketchData.canvasWidth ?? sketchWidth, pixelHeight: sketchData.canvasHeight ?? sketchHeight };
         if (!sketchFitsDocument(editor.getJSON(), attrs)) return false;
         return editor.chain().focus().insertContent({ type: "resizableImage", attrs }).run();
       }} />}

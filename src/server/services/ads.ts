@@ -6,7 +6,7 @@ import { adBannerStats, categories, media, siteSettings } from "../../db/schema"
 import { adQuotaReached, adSettings, adStatus, type AdBanner, type adInput, type adPublicInput, type adTrackingInput } from "../../lib/ads-input";
 import { mediaUrl } from "../../lib/media-path";
 import { AuthError, conflict } from "../auth/errors";
-import { requirePermission } from "../auth/session";
+import { requireManagementPermission } from "../auth/session";
 import { audit, securityTransaction, type Database, type RequestDetails, type Transaction } from "./security";
 
 import { limitKey, reserveAttempt } from "./rate-limit";
@@ -33,7 +33,7 @@ export async function adsWorkspace() {
 
 export async function manageAds(token: string | undefined, data: z.infer<typeof adInput>, details: RequestDetails) {
   return securityTransaction(async (tx) => {
-    const actor = await requirePermission("settings:manage", token, tx);
+    const actor = await requireManagementPermission("ads:manage", token, tx);
     const ads = await readAds(tx);
     let id: string | null = null;
     if (data.action === "settings") Object.assign(ads, data.preferences);

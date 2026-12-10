@@ -1,3 +1,4 @@
+import { reactionOptions } from "@/lib/public-engagement";
 import { publicDocument, publicPage } from "@/server/render/public-document";
 import { ArticleShareBar, ArticleShareDialog } from "@/components/article/share";
 import { Icon } from "@/components/ui/icon";
@@ -23,7 +24,7 @@ async function renderArticle(params: Props["params"]) {
   const article = key.success ? await cachedArticle(key.data) : null;
   if (!article) return publicDocument(<Shell><h1 className="py-12 text-3xl font-bold">Halaman tidak ditemukan</h1></Shell>,
     { title: "Halaman tidak ditemukan · Blog Dashboard", robots: "noindex" }, 404, "no-store");
-  const { translations, previous, next, related } = await cachedArticleLinks(article);
+  const { translations, related } = await cachedArticleLinks(article);
   const locale = article.language === "en" ? "en" : "id";
   const en = locale === "en";
   const publication = new Date(article.publishedAt!);
@@ -44,6 +45,16 @@ async function renderArticle(params: Props["params"]) {
       { "@type": "ListItem", position: article.categorySlug ? 3 : 2, name: article.title, item: url },
     ] },
   ] };
+  const reactions = <section data-article-reactions={article.id} aria-labelledby="article-reactions-title" className="grid gap-2">
+    <h2 id="article-reactions-title" className="text-sm font-semibold">{en ? "Finished reading? Leave a reaction" : "Selesai membaca? Berikan apresiasi Anda"}</h2>
+    <div className="flex flex-wrap gap-2">
+      {Object.entries(reactionOptions).map(([key, [emoji, id, label]]) => <button key={key} type="button" disabled data-reaction={key}
+        title={en ? label : id} aria-pressed={false} className="inline-flex min-h-10 min-w-12 items-center justify-center gap-1.5 rounded-full border border-rule px-2 text-sm hover:bg-[var(--color-hover)] aria-pressed:border-accent aria-pressed:bg-[var(--color-hover)]">
+        <span aria-hidden="true">{emoji}</span><span className="sr-only">{en ? label : id}</span><span data-count className="tabular-nums">0</span>
+      </button>)}
+    </div>
+    <p role="status" className="empty:hidden text-sm text-muted" />
+  </section>;
   const commentSection = article.commentMode !== "disallow_hide" ? <section id="komentar" aria-labelledby="comments-title" data-comments={article.permalink}
     data-sitekey={process.env.TURNSTILE_SECRET_KEY ? process.env.TURNSTILE_SITE_KEY : undefined} className="mt-6 scroll-mt-24 space-y-4 border-t border-rule pt-6">
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -57,13 +68,15 @@ async function renderArticle(params: Props["params"]) {
     {article.commentMode === "allow" && <div data-comment-form-home>
       <form id="comment-form" method="post" action="/api/public/comments" data-comment-form hidden className="rounded-card border border-rule bg-card p-4">
         <div className="grid gap-3">
-          <p data-reply-label hidden />
+          <div className="flex items-center gap-2 font-semibold text-accent"><Icon name="comment" />{en ? "Write a comment" : "Tulis Komentar"}</div>
+          <p data-reply-label hidden className="text-sm text-muted" />
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="min-w-0 text-sm">{en ? "Name" : "Nama"} <input className="mt-1 block w-full rounded border border-rule bg-paper p-2" name="name" autoComplete="name" placeholder={en ? "Optional" : "Opsional"} maxLength={80} /></label>
             <label className="min-w-0 text-sm">Email <input className="mt-1 block w-full rounded border border-rule bg-paper p-2" name="email" type="email" autoComplete="email" required maxLength={254} /></label>
           </div>
           <label className="sr-only" aria-hidden="true">Company <input name="company" tabIndex={-1} autoComplete="off" /></label>
-          <label className="text-sm">{en ? "Comment" : "Komentar"} <textarea className="mt-1 block w-full rounded border border-rule bg-paper p-2" name="body" rows={3} required maxLength={2000} /></label>
+          <label className="text-sm">{en ? "Comment" : "Komentar"} <textarea className="mt-1 block w-full rounded border border-rule bg-paper p-2" name="body" rows={3} required maxLength={2000} aria-describedby="comment-counter" /></label>
+          <span id="comment-counter" data-comment-counter className="-mt-2 text-right text-sm tabular-nums text-muted">0 / 2000</span>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="anonymous" />{en ? "Send anonymously" : "Kirim sebagai Anonim"}</label>
           <div data-turnstile />
           <div className="flex flex-wrap gap-2">
@@ -89,25 +102,22 @@ async function renderArticle(params: Props["params"]) {
     <div data-article-ad-layout data-ad-category={article.categoryId ?? undefined} data-with-toc={sections.length ? "" : undefined} className={sections.length > 0 ? "grid gap-3 lg:grid-cols-[215px_minmax(0,1fr)]" : ""}>
       {sections.length > 0 && <aside className="public-toc mt-5 lg:sticky lg:self-start">
         <details data-article-toc className="rounded-card border border-rule bg-card px-3 py-2.5" open>
-          <summary className="cursor-pointer font-semibold">{en ? "Contents" : "Daftar isi"}</summary>
+          <summary className="public-toc-summary flex cursor-pointer list-none items-center gap-2 py-1 text-sm font-semibold">
+            <Icon name="articles" />{en ? "Contents" : "Daftar isi"}<span data-toc-percent className="ml-auto text-xs tabular-nums text-muted">0%</span><span aria-hidden="true" className="public-toc-chevron">⌄</span>
+          </summary>
+          <progress data-toc-progress className="public-toc-progress block w-full" value={0} max={100} aria-label={en ? "Reading progress" : "Progres baca"} />
           <nav data-toc-scroll aria-label={en ? "Contents" : "Daftar isi"} className="public-toc-index mt-1.5 space-y-px overflow-y-auto overscroll-contain pr-1 text-[12.5px]">
             {sections.map((entry) => <a key={entry.id} href={"#" + encodeURIComponent(entry.id)}
-              className="block py-px text-accent no-underline hover:text-ink aria-[current=location]:font-bold" style={{ paddingLeft: (entry.level - 2) * 8 }}>{entry.text}</a>)}
+              className="public-toc-link block py-1 text-muted hover:text-accent" style={{ paddingLeft: 7 + (entry.level - 2) * 8 }}>{entry.text}</a>)}
           </nav>
         </details>
       </aside>}
-      <ArticleView deferEmbeds share={<ArticleShareBar en={en} />} afterShare={commentSection} publication={{ value: publication.toISOString(), label: formatDate(publication, locale) }}
+      <ArticleView deferEmbeds share={<ArticleShareBar en={en} />} reactions={reactions} afterShare={commentSection} publication={{ value: publication.toISOString(), label: formatDate(publication, locale) }}
         author={article.author && article.authorId ? { name: article.author, href: "/author/" + article.authorId + (en ? "?lang=en" : "") } : undefined} data={{ title: article.title, language: locale, readingMinutes: article.readingMinutes, html: article.html, cover }} />
     </div>
     <div className="mx-auto max-w-3xl space-y-7 px-4 sm:px-8">
       {+updated - +publication >= 86_400_000 && <p className="text-sm text-muted">{en ? "Updated" : "Diperbarui"} <time dateTime={updated.toISOString()}>{formatDate(updated, locale)}</time></p>}
-      {(article.seriesSlug || previous || next) && <nav className="space-y-2" aria-label={en ? "Article navigation" : "Navigasi artikel"}>
-        {article.seriesSlug && <a className="font-semibold text-accent underline" href={"/series/" + article.seriesSlug}>{article.seriesTitle}</a>}
-        <div className="flex flex-wrap gap-4 text-accent">
-          {previous && <a className="underline" href={"/p/" + previous.permalink}>← {previous.title}</a>}
-          {next && <a className="underline" href={"/p/" + next.permalink}>{next.title} →</a>}
-        </div>
-      </nav>}
+      {article.seriesSlug && <a className="font-semibold text-accent underline" href={"/series/" + article.seriesSlug}>{article.seriesTitle}</a>}
     </div>
     {related.length > 0 && <section aria-labelledby="related-title" className="my-8 space-y-4">
       <h2 id="related-title" className="font-display text-2xl font-bold">{en ? "Related articles" : "Artikel Terkait"}</h2>
@@ -120,6 +130,7 @@ async function renderArticle(params: Props["params"]) {
     </section>}
     <ArticleShareDialog en={en} title={article.title} url={url} />
     <script src="/public-share.js" defer />
+    <script src="/public-engagement.js" type="module" defer />
     <script src="/public-article.js" defer />
     {article.html.includes("<pre") && <script src="/code-tools/toolbar.js" type="module" defer />}
     {article.html.includes("<article-audio>") && <script src="/article-audio.js" defer />}

@@ -1,7 +1,8 @@
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
-import { getSession, hasPermission, readSessionCookie, type Actor } from "@/server/auth/session";
+import { getSession, hasManagementPermission, hasPermission, readSessionCookie, type Actor } from "@/server/auth/session";
 import type { Permission } from "@/lib/permissions";
+import { canManageFeedback, unreadSubmissions } from "@/server/services/public-submissions";
 import { profileDetails } from "@/server/services/profile";
 import { DashboardHeader } from "./header";
 import { NotificationProvider } from "./notifications/state";
@@ -19,10 +20,14 @@ export async function adminActor(permission?: Permission | "super") {
 
 export async function Workspace({ actor, title, actions, children }:
   { actor: Actor; title: string; actions?: React.ReactNode; children: React.ReactNode }) {
-  const profile = await profileDetails(actor.id);
+  const feedback = canManageFeedback(actor);
+  const [profile, feedbackCount] = await Promise.all([profileDetails(actor.id), feedback ? unreadSubmissions("feedback") : 0]);
   if (!profile) notFound();
   const access = {
+    feedback, feedbackCount,
     manage: hasPermission(actor, "user:manage"),
+    scheduler: hasManagementPermission(actor, "scheduler:manage"),
+    ads: hasManagementPermission(actor, "ads:manage"),
     settings: hasPermission(actor, "settings:manage"),
     comments: hasPermission(actor, "comment:moderate"),
     audit: actor.isSuperAdmin,

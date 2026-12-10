@@ -33,7 +33,7 @@ Rujukan [aplikasi self-hosted](https://developers.cloudflare.com/cloudflare-one/
 Buka **Caching → Cache Rules → Create rule** pada zona. Gunakan pembatasan hostname blog pada kedua rule. Tempatkan rule bypass setelah rule eligible agar bypass menang bila terjadi konflik.
 
 1. **Blog public** memilih **Eligible for cache** untuk GET/HEAD di indeks, artikel, taksonomi, `/lang/en`, sitemap, robots, feed, OG image, media, aset statis dan dua endpoint API publik. Gunakan **Edge TTL** yang mengikuti header origin dan melewati cache bila header tidak tersedia, jika opsi itu tersedia pada paket. Atur **Browser TTL** ke **Respect origin**. Simpan query string dan `Origin` dalam cache key. Pemanggil portofolio memakai urutan `limit` lalu `lang` agar cocok dengan URL yang di-purge worker.
-2. **Blog private** memilih **Bypass cache** untuk `/admin*`, `/api/admin*`, `/api/auth*`, `/api/internal/*`, `/preview*`, `/search*`, dan request dengan cookie sesi. Hanya GET/HEAD boleh eligible. Biarkan rule ini berlaku juga pada request publik yang membawa cookie sesi.
+2. **Blog private** memilih **Bypass cache** untuk `/admin*`, `/api/admin*`, `/api/auth*`, `/api/internal/*`, `/api/public/submissions`, `/api/public/engagement`, `/preview*`, `/search*`, dan request dengan cookie sesi. Hanya GET/HEAD boleh eligible. Biarkan rule ini berlaku juga pada request publik yang membawa cookie sesi.
 3. Periksa artikel anonim yang terbit dengan dua request GET berturut-turut, lalu cek `CF-Cache-Status` dan `Age`. Verifikasi admin dan preview tetap punya `Cache-Control: private, no-store` serta tidak menunjukkan `HIT`. Uji juga respons 404 dan draft. 
 4. Terapkan kebijakan ketersediaan zona yang sesuai, misalnya Always Online jika tersedia. Aplikasi memberi `s-maxage=3600` pada artikel, `300` detik pada API portofolio, dan `60` detik pada komentar.
 
@@ -45,6 +45,7 @@ Contoh expression bypass:
   starts_with(http.request.uri.path, "/api/admin") or
   starts_with(http.request.uri.path, "/api/auth") or
   starts_with(http.request.uri.path, "/api/internal/") or
+  http.request.uri.path in {"/api/public/submissions" "/api/public/engagement"} or
   starts_with(http.request.uri.path, "/preview") or
   starts_with(http.request.uri.path, "/search") or
   http.cookie contains "__Host-riko-session=" or
@@ -69,3 +70,6 @@ Rujukan [konfigurasi Turnstile](https://developers.cloudflare.com/turnstile/get-
 3. Untuk pemantauan dari luar jaringan, arahkan HTTP monitor misalnya di Uptime Kuma ke `https://blog.learnwithriko.my.id/api/health` dan periksa isi status DB serta worker. Siapkan kanal notifikasi terpisah dari server blog.
 
 Rujukan [API purge Cloudflare](https://developers.cloudflare.com/api/resources/cache/methods/purge/) dan [purge per URL](https://developers.cloudflare.com/cache/how-to/purge-cache/purge-by-single-file/).
+
+
+Feedback dan Mau Iklan berbagi cooldown 30 detik dan kuota tiga kiriman per hari WIB. Formulir memakai tantangan sekali pakai yang terikat pada cookie pengunjung dan hash IP. Aktifkan IP asli dari proxy tepercaya sesuai langkah di atas agar setiap pengunjung mendapat kuota IP sendiri. Tanpa IP tepercaya, aplikasi memakai satu kuota IP bersama.

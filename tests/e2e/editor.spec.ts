@@ -334,6 +334,7 @@ test("sumber Markdown dan HTML tersinkron sambil mempertahankan format khusus", 
   const created = await create(page, "Draf mode sumber");
   await page.goto("/admin/posts/" + created.id);
   const visual = page.getByRole("textbox", { name: "Isi artikel" });
+  await expect(visual).toBeEditable();
   await visual.fill("Teks berbingkai");
   await visual.press("End");
   await visual.press("Shift+Home");
@@ -1358,6 +1359,7 @@ test("preset substitusi baru melengkapi Preferences lama tanpa menimpa pilihan p
   }, "riko-editor-preferences:" + user);
   await page.goto("/admin/posts/" + post.id);
   const editor = page.getByRole("textbox", { name: "Isi artikel" });
+  await expect(editor).toBeEditable();
   await editor.pressSequentially("--- ");
   await expect(editor).toContainText("—");
   await editor.press("Enter");
@@ -1379,8 +1381,11 @@ test("Coret-coretan tetap bisa diedit setelah disimpan dan terbaca di Stats", as
   await canvas.press("Shift+ArrowRight");
   await canvas.press("Shift+ArrowDown");
   await canvas.press("Space");
-  await paint.getByRole("button", { name: "Perbesar" }).click();
-  await expect(paint.getByRole("button", { name: "Perkecil" })).toBeVisible();
+  await paint.getByLabel("Template ukuran kanvas").selectOption("480x800");
+  await expect(canvas).toHaveAttribute("width", "480");
+  await expect(canvas).toHaveAttribute("height", "800");
+  await paint.getByRole("button", { name: "Layar penuh", exact: true }).click();
+  await expect(paint.getByRole("button", { name: "Keluar layar penuh" })).toBeVisible();
   await paint.getByLabel("Teks alternatif").fill("Garis diagonal hasil coretan");
   await paint.getByRole("button", { name: "Sisipkan ke Artikel" }).click();
   const image = page.getByRole("img", { name: "Garis diagonal hasil coretan" });
@@ -1394,8 +1399,14 @@ test("Coret-coretan tetap bisa diedit setelah disimpan dan terbaca di Stats", as
   await page.getByRole("button", { name: "Edit Coretan" }).click();
   await expect(paint.getByLabel("Teks alternatif")).toHaveValue("Garis diagonal hasil coretan");
   await expect(paint.getByRole("button", { name: "Bersihkan Kanvas" })).toBeEnabled();
+  await expect(canvas).toHaveAttribute("height", "800");
   await paint.getByRole("button", { name: "Tutup", exact: true }).click();
   await page.getByRole("link", { name: "Stats", exact: true }).click();
+  const chart = page.getByLabel("Tipe grafik");
+  for (const type of ["Line", "Area", "Pie/Donut", "Heatmap", "Bar"]) {
+    await chart.selectOption(type);
+    await expect(chart).toHaveValue(type);
+  }
   await page.getByLabel("Status Artikel").selectOption("draft");
   await expect(page.getByRole("row").filter({ hasText: title })).toContainText("Draf");
   const heatmap = page.locator("section").filter({ has: page.getByRole("heading", { name: /^Kalender aktivitas/ }) });

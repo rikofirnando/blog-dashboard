@@ -2,9 +2,9 @@ import { randomUUID } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, like } from "drizzle-orm";
 import { closePool, getDb } from "../../src/db/client";
-import { categories, permissions, posts, sessions, siteSettings, userPermissions, users } from "../../src/db/schema";
+import { authRateLimits, categories, permissions, posts, publicSubmissions, sessions, siteSettings, userPermissions, users } from "../../src/db/schema";
 import { permissionCatalog } from "../../src/lib/permissions";
 import { digest, newToken } from "../../src/server/auth/crypto";
 
@@ -125,9 +125,13 @@ test("publikasi, pencarian, SEO, aksesibilitas, komentar, dan invalidasi", async
       await ready;
     }
     await openComment();
+    await page.getByRole("button", { name: "Tulis Komentar" }).click();
+    await expect(page.locator("[data-comment-form]")).toBeHidden();
+    await openComment();
     await expect(page.getByLabel("Website")).toHaveCount(0);
     await page.getByLabel("Email", { exact: true }).fill("pembaca-" + id + "@example.com");
     await page.getByRole("textbox", { name: "Komentar", exact: true }).fill("Komentar anonim dari browser.");
+    await expect(page.locator("[data-comment-counter]")).toHaveText(/^29 \/ /);
     await page.waitForTimeout(3100);
     await page.getByRole("button", { name: "Kirim Komentar" }).click();
     await expect(page.getByText("Komentar Anda menunggu persetujuan.")).toBeVisible();
@@ -285,9 +289,8 @@ test("beranda, kategori, dan arsip memakai kartu yang sama serta pagination 12 a
     await page.goto("/");
     await expect(latest).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
-    await navigation.getByRole("button", { name: "Buka pencarian artikel" }).click();
     const search = page.getByRole("searchbox", { name: "Kata kunci artikel" });
-    await expect(search).toBeFocused();
+    await expect(search).toBeVisible();
     await search.fill("Arsip");
     await search.press("Enter");
     await expect(page).toHaveURL("/search?q=Arsip");
@@ -427,8 +430,72 @@ test("Komentar berada di bawah bagikan dan sebelum tiga kartu Artikel Terkait", 
   await expect(related.getByRole("heading", { name: "Topik rekomendasi 0" })).toHaveCount(0);
   await expect(related.locator("article").first()).toContainText("8 menit baca");
   await expect(related.getByRole("link", { name: "Semua Artikel" })).toHaveAttribute("href", "/articles");
+  const reactions = page.getByRole("region", { name: "Selesai membaca? Berikan apresiasi Anda" });
+  const like = reactions.getByRole("button", { name: "Suka 0", exact: true });
+  await expect(like).toBeEnabled();
+  await like.click();
+  await expect(reactions.getByRole("button", { name: "Suka 1", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await reactions.getByRole("button", { name: "Cinta 0", exact: true }).click();
+  await expect(reactions.getByRole("button", { name: "Cinta 1", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await reactions.getByRole("button", { name: "Cinta 1", exact: true }).click();
+  await expect(reactions.getByRole("button", { name: "Cinta 0", exact: true })).toHaveAttribute("aria-pressed", "false");
   const bottomShare = page.getByRole("navigation", { name: "Bagikan artikel" }).last();
   const comments = (await page.getByRole("region", { name: "Komentar" }).boundingBox())!;
   expect((await bottomShare.boundingBox())!.y).toBeLessThan(comments.y);
   expect(comments.y).toBeLessThan((await related.boundingBox())!.y);
+});
+
+
+test("feedback dan pengajuan iklan membuat tautan notifikasi ke inbox", async ({ page, browser }) => {
+  const admin = await browser.newContext();
+  const db = getDb();
+  const token = newToken();
+  const email = `pemasang-${id}@example.test`;
+  try {
+    await db.insert(userPermissions).values([{ userId: user, permission: "feedback:manage" }, { userId: user, permission: "ads:manage" }]);
+    await db.insert(sessions).values({ id: digest(token), userId: user, expiresAt: new Date(Date.now() + 3600_000) });
+    await admin.addCookies([{ name: "__Host-riko-session", value: token, domain: "127.0.0.1", path: "/", secure: true, httpOnly: true }]);
+    const dashboard = await admin.newPage();
+    await page.goto("/");
+    const nav = page.getByRole("navigation", { name: "Navigasi utama" });
+    await nav.getByRole("link", { name: "Feedback", exact: true }).click();
+    await page.getByLabel("Nama", { exact: true }).fill("Pembaca Uji");
+    await page.getByLabel("Email", { exact: true }).fill(email);
+    await page.getByLabel("Kategori Masukan").selectOption("Fitur Blog");
+    await page.getByLabel("Deskripsi Saran & Masukan").fill("Masukan bagi Blog Dashboard.");
+    await page.getByRole("button", { name: "Kirim Feedback" }).click();
+    await expect(page.getByText("Terima kasih. Kiriman Anda sudah diterima.")).toBeVisible();
+    await expect(page.getByText(/Harap tunggu \d+ detik/)).toBeVisible();
+    await dashboard.goto("/admin/notifications");
+    await dashboard.getByRole("link", { name: /Feedback baru.*Fitur Blog/ }).click();
+    await expect(dashboard).toHaveURL(/\/admin\/feedback\?focus=/);
+    await expect(dashboard.getByText("Masukan bagi Blog Dashboard.")).toBeVisible();
+    await dashboard.getByRole("button", { name: "Balas via Email" }).click();
+    await expect(dashboard.getByRole("dialog")).toBeVisible();
+    await dashboard.getByLabel("Pesan").fill("Terima kasih sudah menyampaikan masukan.");
+    await dashboard.getByRole("button", { name: "Kirim balasan" }).click();
+    await expect(dashboard.getByRole("link", { name: "Buka Email" })).toHaveAttribute("href", /^mailto:/);
+
+    await db.update(authRateLimits).set({ lockedUntil: new Date(0) }).where(like(authRateLimits.key, "submission:%"));
+    await page.evaluate(() => localStorage.removeItem("riko-submission-retry"));
+    await nav.getByRole("link", { name: "Mau Iklan" }).click();
+    await page.getByLabel("Nama", { exact: true }).fill("Pengiklan Uji");
+    await page.getByLabel("Email", { exact: true }).fill(email);
+    await page.getByLabel("No. HP / WhatsApp").fill("081234567890");
+    await page.getByLabel("Posisi Penayangan Iklan").selectOption("right");
+    await expect(page.locator("[data-slot-size]")).toHaveText("300 × 250 px / 300 × 600 px");
+    await page.getByLabel("Deskripsi", { exact: true }).fill("Panduan jaringan. Tayang satu minggu.");
+    await page.getByRole("button", { name: "Kirim Pengajuan" }).click();
+    await expect(page.getByText("Terima kasih. Kiriman Anda sudah diterima.")).toBeVisible();
+    await dashboard.goto("/admin/notifications");
+    await dashboard.getByRole("link", { name: /Pengajuan iklan baru/ }).click();
+    await expect(dashboard).toHaveURL(/\/admin\/ads\?focus=/);
+    await expect(dashboard.getByRole("heading", { name: "Pengiklan Uji", exact: true })).toBeVisible();
+    await dashboard.getByRole("button", { name: "Jadikan Banner" }).click();
+    await expect(dashboard.getByRole("dialog").getByLabel("Nama pengiklan")).toHaveValue("Pengiklan Uji");
+  } finally {
+    await admin.close();
+    await db.delete(publicSubmissions).where(eq(publicSubmissions.email, email));
+    await db.delete(authRateLimits).where(like(authRateLimits.key, "submission:%"));
+  }
 });

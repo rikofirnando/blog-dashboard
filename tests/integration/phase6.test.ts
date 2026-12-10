@@ -1,10 +1,15 @@
+import nodemailer from "nodemailer";
+import { POST as postEngagement } from "../../src/app/api/public/engagement/route";
+import { GET as getSubmission, POST as postSubmission } from "../../src/app/api/public/submissions/route";
+import { PATCH as patchSubmission } from "../../src/app/api/admin/submissions/route";
+import { publicationStats } from "../../src/server/services/publication-stats";
 import { createHash, randomUUID } from "node:crypto";
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
-import { eq } from "drizzle-orm";
+import { eq, like } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { getDb, getPool } from "../../src/db/client";
-import { categories, comments, permissions, posts, sessions, userPermissions, users } from "../../src/db/schema";
+import { authRateLimits, categories, comments, permissions, posts, publicSubmissions, sessions, userPermissions, users } from "../../src/db/schema";
 import { permissionCatalog } from "../../src/lib/permissions";
 import { moderationInput } from "../../src/lib/public-input";
 import { requireSession } from "../../src/server/auth/session";
@@ -13,6 +18,7 @@ import { digest, newToken } from "../../src/server/auth/crypto";
 import { commentSettings, likeComment, moderate, readComments, submitComment, verifyTurnstile } from "../../src/server/services/comments";
 import { issueCommentChallenge } from "../../src/server/services/comment-challenge";
 import { browsePosts, readPublicArticle } from "../../src/server/services/public-blog";
+import { notifySubmission, saveSubmissionDelivery } from "../../src/server/services/submission-delivery";
 import { stopJobClient } from "../../src/worker/queues";
 
 let container: StartedPostgreSqlContainer | undefined;
@@ -39,7 +45,7 @@ beforeAll(async () => {
   vi.stubEnv("TURNSTILE_SECRET_KEY", "fixture-secret");
   await migrate(getDb(), { migrationsFolder: "./drizzle" });
   const db = getDb();
-  await db.insert(permissions).values(permissionCatalog.map(([code, description]) => ({ code, description })));
+  await db.insert(permissions).values(permissionCatalog.map(([code, description]) => ({ code, description }))).onConflictDoNothing();
   const [author] = await db.insert(users).values({ name: "Redaksi", email: "writer@example.com" }).returning();
   token = newToken();
   await db.insert(sessions).values({ id: digest(token), userId: author.id, expiresAt: new Date(Date.now() + 3600_000) });
@@ -210,4 +216,122 @@ it("memvalidasi hostname, action, dan hasil Siteverify", async () => {
     await expect(verifyTurnstile("fixture")).resolves.toBeUndefined();
     await expect(verifyTurnstile("fixture")).rejects.toMatchObject({ status: 422 });
   } finally { vi.unstubAllGlobals(); }
+});
+
+const origin = "https://blog.test";
+function publicRequest(path: string, cookie = "", body?: object) {
+  return new Request(origin + path, { method: body ? "POST" : "GET",
+    headers: { Origin: origin, Cookie: cookie, "Content-Type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+}
+
+it("mencatat view berulang, pembaca unik, dan satu reaksi yang dapat diganti", async () => {
+  const endpoint = "/api/public/engagement";
+  const fingerprint = "8".repeat(64);
+  const view = { action: "view", post: articleId, fingerprint };
+  const first = await postEngagement(publicRequest(endpoint, "", view), undefined);
+  expect(first.status).toBe(200);
+  const cookie = first.headers.get("Set-Cookie")!.split(";")[0];
+  await postEngagement(publicRequest(endpoint, cookie, view), undefined);
+  for (const reaction of ["like", "like", "love"]) {
+    const response = await postEngagement(publicRequest(endpoint, cookie, { ...view, action: "react", reaction,
+      fingerprint: reaction === "love" ? "9".repeat(64) : fingerprint }), undefined);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ selected: reaction, counts: { [reaction]: 1 } });
+  }
+  const removed = await postEngagement(publicRequest(endpoint, cookie, { ...view, action: "react", reaction: null }), undefined);
+  expect(await removed.json()).toEqual({ selected: null, counts: {} });
+  const actor = { ...await requireSession(token), isSuperAdmin: true };
+  const stats = await publicationStats(actor, { status: "published" });
+  expect(stats.rows.find(({ id }) => id === articleId)).toMatchObject({ views: 2, readers: 1 });
+});
+
+it("berbagi cooldown dan kuota WIB, menampilkan notifikasi, dan mengonfirmasi fallback balasan", async () => {
+  vi.stubEnv("SMTP_URL", "");
+  vi.stubEnv("SMTP_FROM", "");
+  const fingerprint = "4".repeat(64);
+  const path = "/api/public/submissions";
+  let cookie = "";
+  async function prepare(kind: "feedback" | "ad_request") {
+    const time = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(time - 4000);
+    const initialized = await getSubmission(publicRequest(path + "?" + new URLSearchParams({ kind, fingerprint }), cookie), undefined);
+    clock.mockRestore();
+    expect(initialized.status).toBe(200);
+    cookie = initialized.headers.get("Set-Cookie")?.split(";")[0] ?? cookie;
+    const { challenge } = await initialized.json();
+    let nonce = 0;
+    while (!createHash("sha256").update(challenge + ":" + nonce).digest("hex").startsWith("000")) nonce++;
+    return {
+      challenge, proof: String(nonce), fingerprint, kind, company: "", name: "Pembaca", email: "pengirim@example.test",
+      body: "Masukan ini untuk Blog Dashboard.", category: kind === "feedback" ? "Fitur Blog" : "right",
+      ...(kind === "ad_request" && { phone: "081234567890" }),
+    };
+  }
+  const data = await prepare("feedback");
+  const send = (body: object) => postSubmission(publicRequest(path, cookie, body), undefined);
+  const first = await send(data);
+  expect(first.status).toBe(201);
+  const { id } = await first.json();
+  const repeated = await send(data);
+  expect(repeated.status).toBe(429);
+  expect(repeated.headers.get("Retry-After")).toBeTruthy();
+  const ad = await prepare("ad_request");
+  expect((await send(ad)).status).toBe(429);
+
+  const actor = await requireSession(token);
+  expect((await readNotifications(actor, { unread: "false" })).items.some(({ kind }) => kind === "feedback")).toBe(false);
+  await getDb().insert(userPermissions).values({ userId: actor.id, permission: "feedback:manage" });
+  const editor = await requireSession(token);
+  expect((await readNotifications(editor, { unread: "false" })).items).toEqual(expect.arrayContaining([
+    expect.objectContaining({ kind: "feedback", href: `/admin/feedback?focus=${id}#submission-${id}` }),
+  ]));
+  const replyId = randomUUID();
+  const reply = (action: object) => patchSubmission(new Request(origin + "/api/admin/submissions", { method: "PATCH",
+    headers: { Origin: origin, Cookie: "__Host-riko-session=" + token, "Content-Type": "application/json" },
+    body: JSON.stringify({ id, replyId, ...action }),
+  }), undefined);
+  const manual = await reply({ action: "reply", channel: "email", body: "Terima kasih atas masukan." });
+  expect(await manual.json()).toMatchObject({ delivery: "manual", href: expect.stringMatching(/^mailto:/) });
+  const currentStatus = async () => (await getDb().select({ status: publicSubmissions.status }).from(publicSubmissions).where(eq(publicSubmissions.id, id)))[0].status;
+  expect(await currentStatus()).toBe("new");
+  expect((await reply({ action: "confirm-reply" })).status).toBe(200);
+  expect(await currentStatus()).toBe("replied");
+
+  for (const next of [ad, await prepare("feedback")]) {
+    await getDb().update(authRateLimits).set({ lockedUntil: new Date(0) }).where(like(authRateLimits.key, "submission:%"));
+    expect((await send(next)).status).toBe(201);
+  }
+  const limit = await send(await prepare("feedback"));
+  expect(limit.status).toBe(429);
+  expect(await limit.json()).toMatchObject({ error: "DAILY_LIMIT", retryAfter: expect.any(Number) });
+});
+
+
+it("mengirim notifikasi dari worker ke kanal yang dikonfigurasi", async () => {
+  vi.stubEnv("ENCRYPTION_KEY", "23".repeat(32));
+  vi.stubEnv("SMTP_URL", "smtps://mail.example.test");
+  vi.stubEnv("SMTP_FROM", "blog@example.test");
+  const provider = vi.fn(async (...args: Parameters<typeof fetch>) => { void args; return new Response(null, { status: 200 }); });
+  vi.stubGlobal("fetch", provider);
+  const sendMail = vi.fn();
+  const smtp = vi.spyOn(nodemailer, "createTransport")
+    .mockImplementation(() => ({ sendMail }) as unknown as ReturnType<typeof nodemailer.createTransport>);
+  try {
+    const actor = await requireSession(token);
+    await getDb().insert(userPermissions).values({ userId: actor.id, permission: "settings:manage" });
+    await saveSubmissionDelivery(token, {
+      email: "admin@example.test", telegramChat: "123456789", telegramToken: "123456789:" + "x".repeat(30),
+      whatsappPhone: "6281234567890", whatsappSender: "123456789", whatsappToken: "test-token", whatsappTemplate: "blog_notification",
+    }, identity);
+    const [entry] = await getDb().select().from(publicSubmissions).where(eq(publicSubmissions.kind, "ad_request"));
+    expect(entry).toBeDefined();
+    await Promise.all([notifySubmission(entry.id, "email"), notifySubmission(entry.id, "telegram"), notifySubmission(entry.id, "whatsapp")]);
+    expect(sendMail).toHaveBeenCalledWith(expect.objectContaining({ to: "admin@example.test", text: expect.stringContaining("/admin/ads?focus=") }));
+    expect(provider.mock.calls.map(([url]) => new URL(String(url)).hostname).sort()).toEqual(["api.telegram.org", "graph.facebook.com"]);
+  } finally {
+    smtp.mockRestore();
+    vi.unstubAllGlobals();
+  }
 });

@@ -1,15 +1,16 @@
 import { creatorSocials } from "@/lib/admin-input";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/surface";
+import { submissionDeliverySettings } from "@/server/services/submission-delivery";
 import { getSiteProfile } from "@/server/services/admin-workspace";
 import { field } from "../client";
 import { adminActor, Workspace } from "../workspace";
-import { saveSettings } from "./actions";
+import { saveDeliverySettings, saveSettings } from "./actions";
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string }> }) {
+export default async function Page({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string; delivery?: string }> }) {
   const actor = await adminActor("settings:manage");
   const state = await searchParams;
-  const info = await getSiteProfile();
+  const [info, delivery] = await Promise.all([getSiteProfile(), submissionDeliverySettings()]);
   return <Workspace actor={actor} title="Pengaturan">
     <Card><form action={saveSettings} className="space-y-4">
       <h2 className="font-display text-xl font-bold">Identitas blog</h2>
@@ -27,6 +28,28 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
       {state.saved && <p role="status">Pengaturan disimpan.</p>}
       {state.error && <p role="alert">Periksa isian judul dan tautan.</p>}
       <Button type="submit">Simpan pengaturan</Button>
+    </form></Card>
+    <Card id="submission-delivery"><form action={saveDeliverySettings} className="space-y-4">
+      <h2 className="font-display text-xl font-bold">Notifikasi feedback dan iklan</h2>
+      <label className="block">Email admin<input className={field} name="email" type="email" defaultValue={delivery.email} placeholder="Alamat admin bawaan jika kosong" /></label>
+      <fieldset className="grid gap-3 sm:grid-cols-2">
+        <legend className="mb-2 font-semibold">Telegram</legend>
+        <label>ID chat<input className={field} name="telegramChat" defaultValue={delivery.telegramChat} /></label>
+        <label>Token bot<input className={field} name="telegramToken" type="password" autoComplete="new-password" placeholder={delivery.telegramConfigured ? "Tersimpan" : undefined} /></label>
+        {delivery.telegramConfigured && <label className="flex items-center gap-2"><input type="checkbox" name="clearTelegram" />Hapus token Telegram</label>}
+      </fieldset>
+      <fieldset className="grid gap-3 sm:grid-cols-2">
+        <legend className="mb-2 font-semibold">WhatsApp Cloud API</legend>
+        <label>Nomor admin (kode negara)<input className={field} name="whatsappPhone" defaultValue={delivery.whatsappPhone} /></label>
+        <label>Phone Number ID<input className={field} name="whatsappSender" defaultValue={delivery.whatsappSender} /></label>
+        <label>Nama template notifikasi<input className={field} name="whatsappTemplate" defaultValue={delivery.whatsappTemplate} /></label>
+        <label>Access token<input className={field} name="whatsappToken" type="password" autoComplete="new-password" placeholder={delivery.whatsappConfigured ? "Tersimpan" : undefined} /></label>
+        <p className="text-sm text-muted sm:col-span-2">Gunakan template berbahasa Indonesia yang disetujui Meta dengan satu parameter isi untuk tautan dashboard.</p>
+        {delivery.whatsappConfigured && <label className="flex items-center gap-2"><input type="checkbox" name="clearWhatsApp" />Hapus token WhatsApp</label>}
+      </fieldset>
+      {state.delivery === "saved" && <p role="status">Pengaturan notifikasi disimpan.</p>}
+      {state.delivery === "error" && <p role="alert">Periksa format isian notifikasi.</p>}
+      <Button type="submit">Simpan notifikasi</Button>
     </form></Card>
     <Card><h2 className="font-display text-xl font-bold">Layanan</h2>
       <p className="mt-2 text-sm text-muted">SMTP {process.env.SMTP_URL && process.env.SMTP_FROM ? "dikonfigurasi" : "belum dikonfigurasi"}. Embed didukung untuk YouTube dan Vimeo.</p>

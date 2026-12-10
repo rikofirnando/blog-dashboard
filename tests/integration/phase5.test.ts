@@ -61,7 +61,7 @@ beforeAll(async () => {
   vi.stubEnv("AUTH_SECRET", "phase-5-preview-test-signature-secret");
   vi.stubEnv("APP_URL", origin);
   await migrate(getDb(), { migrationsFolder: "./drizzle" });
-  await getDb().insert(permissions).values(permissionCatalog.map(([code, description]) => ({ code, description })));
+  await getDb().insert(permissions).values(permissionCatalog.map(([code, description]) => ({ code, description }))).onConflictDoNothing();
   ({ id: importer, secret: token } = await account());
   [{ id: category }] = await getDb().insert(categories).values({ name: "Tutorial", slug: "tutorial" }).returning();
   worker = new PgBoss(container.getConnectionUri());

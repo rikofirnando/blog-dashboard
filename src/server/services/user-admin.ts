@@ -1,10 +1,11 @@
+import { randomUUID } from "node:crypto";
 import { and, count, desc, eq, gt, ne, sql } from "drizzle-orm";
 import nodemailer from "nodemailer";
 import type { z } from "zod";
 import { getDb } from "../../db/client";
 import { auditLogs, authTokens, sessions, userPermissions, users } from "../../db/schema";
 import type { createUserInput, mutateUserInput } from "../../lib/auth-input";
-import type { Permission } from "../../lib/permissions";
+import { permissionCodes, type Permission } from "../../lib/permissions";
 import { digest, newToken } from "../auth/crypto";
 import { AuthError, conflict, forbidden } from "../auth/errors";
 import { requirePermission, type Actor } from "../auth/session";
@@ -12,6 +13,8 @@ import { audit, invalidateLinks, revokeAccess, securityTransaction, type Request
 
 const publicUser = {
   id: users.id, email: users.email, name: users.name, isActive: users.isActive,
+  isDummy: users.isDummy, requireTotp: users.requireTotp, sessionLimit: users.sessionLimit,
+  verified: sql<boolean>`${users.passwordHash} is not null`,
   isSuperAdmin: users.isSuperAdmin, totpEnabled: users.totpEnabled, lastLoginAt: users.lastLoginAt,
 };
 
@@ -19,8 +22,9 @@ export async function listUsers(actor: Actor) {
   const db = getDb();
   const list = await db.select(publicUser).from(users).orderBy(users.name, users.id);
   const grants = await db.select({ userId: userPermissions.userId, code: userPermissions.permission }).from(userPermissions);
+  const byUser = Map.groupBy(grants, ({ userId }) => userId);
   return list.map((user) => {
-    const permissions = grants.filter((grant) => grant.userId === user.id).map(({ code }) => code);
+    const permissions = (byUser.get(user.id) ?? []).map(({ code }) => code);
     return {
       ...user, permissions,
       canEdit: actor.isSuperAdmin || (!user.isSuperAdmin && grantsAllowed(actor, permissions)),
@@ -72,12 +76,12 @@ async function issueLink(tx: Transaction, userId: string, email: string, purpose
   return { email, token, purpose };
 }
 
-async function deliver(link: Awaited<ReturnType<typeof issueLink>>) {
+async function deliver(link: Awaited<ReturnType<typeof issueLink>>, manual = false) {
   const url = new URL(link.purpose === "invite" ? "/admin/invite" : "/admin/reset-password", process.env.APP_URL);
   url.searchParams.set("token", link.token);
   const smtp = process.env.SMTP_URL;
   const from = process.env.SMTP_FROM;
-  if (smtp && from) {
+  if (!manual && smtp && from) {
     try {
       const server = new URL(smtp);
       const secure = server.protocol === "smtps:";
@@ -104,16 +108,22 @@ async function deliver(link: Awaited<ReturnType<typeof issueLink>>) {
 }
 
 export async function inviteUser(token: string | undefined, data: z.infer<typeof createUserInput>, details: RequestDetails) {
+  const dummy = "dummy" in data;
+  const email = dummy ? `tester-${randomUUID()}@blog.test` : data.email;
+  const superAdmin = !dummy && !!data.superAdmin;
   const invitation = await securityTransaction(async (tx) => {
     const actor = await requirePermission("user:manage", token, tx);
-    const [user] = await tx.insert(users).values({ name: data.name, email: data.email })
-      .onConflictDoNothing({ target: users.email }).returning({ id: users.id });
+    if (superAdmin && !actor.isSuperAdmin) throw forbidden("user:manage");
+    const [user] = await tx.insert(users).values({
+      name: data.name, email, isDummy: dummy, isSuperAdmin: superAdmin, requireTotp: data.requireTotp,
+      sessionLimit: data.sessionLimit,
+    }).onConflictDoNothing({ target: users.email }).returning({ id: users.id });
     if (!user) throw conflict("EMAIL_EXISTS");
     await replacePermissions(tx, actor, user.id, data.permissions, details);
-    await audit(tx, "user.invited", details, actor.id, user.id);
-    return issueLink(tx, user.id, data.email, "invite");
+    await audit(tx, dummy ? "user.dummy_created" : "user.invited", details, actor.id, user.id, { superAdmin });
+    return issueLink(tx, user.id, email, "invite");
   });
-  return deliver(invitation);
+  return deliver(invitation, dummy);
 }
 
 export async function mutateUser(
@@ -130,10 +140,28 @@ export async function mutateUser(
       if (target.isSuperAdmin || !grantsAllowed(actor, grants.map(({ code }) => code))) throw forbidden("user:manage");
     }
 
+    if (data.action === "simulate-dummy") {
+      if (!target.isDummy) throw conflict("USER_NOT_DUMMY");
+      const rows = await tx.select({ code: userPermissions.permission }).from(userPermissions).where(eq(userPermissions.userId, userId));
+      const codes = new Set(rows.map(({ code }) => code));
+      await audit(tx, "user.dummy_simulated", details, actor.id, userId);
+      return { simulation: Object.fromEntries(permissionCodes.map((code) => [code, codes.has(code) ||
+        (["feedback:manage", "ads:manage", "scheduler:manage"].includes(code) && codes.has("settings:manage"))])),
+        active: target.isActive, verified: target.passwordHash !== null };
+    }
+    if (data.action === "delete-dummy") {
+      if (!target.isDummy || actor.id === userId) throw conflict("USER_NOT_DUMMY");
+      await audit(tx, "user.dummy_deleted", details, actor.id, userId, { email: target.email });
+      await tx.delete(users).where(eq(users.id, userId));
+      return;
+    }
     if (data.action === "update") {
       if (data.superAdmin !== undefined && !actor.isSuperAdmin) throw forbidden("user:manage");
       const active = data.active ?? target.isActive;
       const superAdmin = data.superAdmin ?? target.isSuperAdmin;
+      const requireTotp = data.requireTotp ?? target.requireTotp;
+      const sessionLimit = data.sessionLimit === undefined ? target.sessionLimit : data.sessionLimit;
+      if (target.isDummy && superAdmin) throw conflict("DUMMY_SUPER_ADMIN");
       if (target.isSuperAdmin && (!active || !superAdmin)) {
         if (actor.id === userId) throw conflict("SUPER_ADMIN_SELF");
         if (target.isActive) {
@@ -142,12 +170,14 @@ export async function mutateUser(
           if (!others.count) throw conflict("LAST_SUPER_ADMIN");
         }
       }
-      await tx.update(users).set({ name: data.name ?? target.name, isActive: active, isSuperAdmin: superAdmin })
+      if (actor.id === userId && ((!active && !target.isSuperAdmin) || (requireTotp && !target.totpEnabled))) throw conflict("USE_PROFILE");
+      await tx.update(users).set({ name: data.name ?? target.name, isActive: active, isSuperAdmin: superAdmin, requireTotp, sessionLimit })
         .where(eq(users.id, userId));
-      if (!active || superAdmin !== target.isSuperAdmin) await revokeAccess(tx, userId);
+      if (!active || superAdmin !== target.isSuperAdmin || requireTotp !== target.requireTotp ||
+        sessionLimit !== target.sessionLimit) await revokeAccess(tx, userId);
       if (!active) await invalidateLinks(tx, userId);
       if (data.permissions) await replacePermissions(tx, actor, userId, data.permissions, details);
-      await audit(tx, "user.updated", details, actor.id, userId, { active, superAdmin });
+      await audit(tx, "user.updated", details, actor.id, userId, { active, superAdmin, requireTotp, sessionLimit });
       return;
     }
 
@@ -162,7 +192,8 @@ export async function mutateUser(
     if (!target.isActive) throw conflict("USER_INACTIVE");
     await revokeAccess(tx, userId);
     await audit(tx, "user.password_reset_requested", details, actor.id, userId);
-    return issueLink(tx, userId, target.email, target.passwordHash ? "reset_password" : "invite");
+    return { ...await issueLink(tx, userId, target.email, target.passwordHash ? "reset_password" : "invite"), manual: target.isDummy };
   });
-  return link ? deliver(link) : { ok: true };
+  if (link && "simulation" in link) return link;
+  return link ? deliver(link, link.manual) : { ok: true };
 }

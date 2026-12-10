@@ -2,6 +2,8 @@
 
 import Image from "next/image";
 
+import { SubmissionInbox, type InboxRow } from "../submission-inbox";
+import { bannerSlots, slotInput } from "@/lib/public-submissions";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { adDevices, adSlots, adStatus, adTargets, type AdBanner, type AdSettings, type AdStats } from "@/lib/ads-input";
@@ -81,8 +83,7 @@ function BannerForm({ banner, categories, canUpload, busy, save }: {
     <label className="block">Posisi<select className={field} value={position} onChange={(event) => setPosition(event.target.value as Banner["position"])}>
       {positions.map(([id, label]) => <option value={id} key={id}>{label}</option>)}
     </select></label>
-    <p className="text-sm text-muted">{position === "right" ? "Banner kanan · 300 × 600 px atau 300 × 250 px." :
-      "Banner horizontal · 728 × 90 px atau 800 × 120 px."}</p>
+    <p className="text-sm text-muted">{bannerSlots[position].join(" · ")}</p>
     <label className="block">Cari gambar di Pustaka Media<input type="search" className={field} maxLength={100} value={query}
       onChange={(event) => { setQuery(event.target.value); setPage(1); }} /></label>
     <label className="block">Gambar banner<select className={field} required value={mediaId} onChange={(event) => setMediaId(event.target.value)}>
@@ -156,11 +157,12 @@ function BannerForm({ banner, categories, canUpload, busy, save }: {
   </form>;
 }
 
-export function AdsPanel({ initial, canUpload, serverNow, stats, categories, previews }: {
-  initial: AdSettings; canUpload: boolean; serverNow: number; stats: AdStats; categories: Category[]; previews: Record<string, string | undefined>;
+export function AdsPanel({ initial, canUpload, serverNow, stats, categories, previews, requests, requestsTab, requestPage, focus }: {
+  initial: AdSettings; canUpload: boolean; serverNow: number; stats: AdStats; categories: Category[]; previews: Record<string, string | undefined>; requests: Parameters<typeof SubmissionInbox>[0]["inbox"]; requestsTab: boolean; requestPage: number; focus?: string;
 }) {
   const router = useRouter();
   const { confirmDelete, confirmation } = useConfirmDelete();
+  const [showRequests, setShowRequests] = useState(requestsTab);
   const [ads, setAds] = useState(initial);
   const [now, setNow] = useState(serverNow);
   const [editing, setEditing] = useState<Partial<Banner>>();
@@ -206,92 +208,104 @@ export function AdsPanel({ initial, canUpload, serverNow, stats, categories, pre
 
   return <div className="space-y-4">
     {confirmation}
-    <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-      {([
-        ["Banner Aktif", active, "image"], ["Total Tayangan", totals.views, "preview"],
-        ["Total Klik", totals.clicks, "link"], ["Rata-rata CTR", percentage(totals.views ? totals.clicks / totals.views : 0), "chart"],
-      ] as const).map(([label, value, icon]) => <Card key={label}>
-        <dl><dt className="flex items-center gap-2 text-sm text-muted"><Icon name={icon} />{label}</dt>
-        <dd className="mt-2 text-2xl font-bold text-accent">{value.toLocaleString("id-ID")}</dd></dl>
-      </Card>)}
+    <div className="flex flex-wrap gap-2">
+      <Button variant={showRequests ? "outline" : "default"} aria-pressed={!showRequests} onClick={() => setShowRequests(false)}>Banner</Button>
+      <Button variant={showRequests ? "default" : "outline"} aria-pressed={showRequests} onClick={() => setShowRequests(true)}>
+        Pengajuan Kerja Sama Iklan ({requests.newCount} baru)
+      </Button>
     </div>
-    <form className="space-y-3" onSubmit={(event) => {
-      event.preventDefault();
-      const form = new FormData(event.currentTarget);
-      void save({ action: "settings", preferences: {
-        enabled: form.has("enabled"), slots: Object.fromEntries(positions.map(([id]) => [id, form.has(id)])),
-        interval: Number(form.get("interval")), closeClicks: Number(form.get("closeClicks")), rotation: form.get("rotation"),
-        transition: form.get("transition"), pauseOnHover: form.has("pauseOnHover"),
-        closeDelay: Number(form.get("closeDelay")), frequencyCap: Number(form.get("frequencyCap")),
-      } });
-    }}>
-      <div className="grid gap-3 lg:grid-cols-2">
-        <Card className="space-y-4">
-          <h2 className="flex items-center gap-2 border-b border-rule pb-3 font-display text-lg font-bold"><Icon name="settings" />Penayangan</h2>
-          <label className="flex items-center gap-2 font-semibold"><input type="checkbox" name="enabled" defaultChecked={ads.enabled} />Tampilkan semua iklan</label>
-          <fieldset className="flex flex-wrap gap-4"><legend className="mb-2">Posisi yang ditampilkan</legend>
-            {positions.map(([id, label]) => <label className="flex items-center gap-2" key={id}>
-              <input type="checkbox" name={id} defaultChecked={ads.slots[id]} />{label}
-            </label>)}
-          </fieldset>
-          <label className="block">Batas tampil per sesi pembaca<input className={field} name="frequencyCap" type="number" min={0} max={100}
-            defaultValue={ads.frequencyCap} required /><span className="mt-1 block text-xs text-muted">0 = tanpa batas per sesi.</span></label>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label>Jumlah klik × untuk menutup iklan<input className={field} name="closeClicks" type="number" min={1} max={20} defaultValue={ads.closeClicks} required /></label>
-            <label>Jeda minimum antar-klik (detik)<input className={field} name="closeDelay" type="number" min={0} max={60} defaultValue={ads.closeDelay} required /></label>
-          </div>
-        </Card>
-        <Card className="space-y-4">
-          <h2 className="flex items-center gap-2 border-b border-rule pb-3 font-display text-lg font-bold"><Icon name="play" />Slideshow</h2>
-          <label className="block">Interval slideshow (detik)<input className={field} name="interval" type="number" min={1} max={300} defaultValue={ads.interval} required /></label>
-          <label className="block">Mode rotasi slot<select className={field} name="rotation" defaultValue={ads.rotation}>
-            <option value="priority">Prioritas Urutan</option><option value="random">Acak</option><option value="ctr">CTR Tertinggi</option>
-          </select></label>
-          <label className="block">Efek transisi slideshow<select className={field} name="transition" defaultValue={ads.transition}>
-            <option value="fade">Fade Halus</option><option value="slide">Geser Horizontal</option><option value="none">Tanpa Efek</option>
-          </select></label>
-          <label className="flex items-center gap-2"><input type="checkbox" name="pauseOnHover" defaultChecked={ads.pauseOnHover} />Jeda slideshow saat kursor hover</label>
-        </Card>
+    {showRequests && <SubmissionInbox inbox={requests} page={requestPage} ad focus={focus} onBanner={(entry: InboxRow) => {
+      setFeedback("");
+      setEditing({ name: entry.name, position: slotInput.parse(entry.category) });
+    }} />}
+    <div hidden={showRequests} className="space-y-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        {([
+          ["Banner Aktif", active, "image"], ["Total Tayangan", totals.views, "preview"],
+          ["Total Klik", totals.clicks, "link"], ["Rata-rata CTR", percentage(totals.views ? totals.clicks / totals.views : 0), "chart"],
+        ] as const).map(([label, value, icon]) => <Card key={label}>
+          <dl><dt className="flex items-center gap-2 text-sm text-muted"><Icon name={icon} />{label}</dt>
+          <dd className="mt-2 text-2xl font-bold text-accent">{value.toLocaleString("id-ID")}</dd></dl>
+        </Card>)}
       </div>
-      <div className="flex justify-end"><Button type="submit" disabled={busy}><Icon name="save" />Simpan pengaturan</Button></div>
-    </form>
-    <div className="flex items-center justify-between gap-2">
-      <h2 className="font-display text-xl font-semibold">Banner</h2>
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button variant="outline" disabled={busy} onClick={() => router.refresh()}><Icon name="refresh" />Segarkan statistik</Button>
-        <Button disabled={busy} onClick={() => { setFeedback(""); setEditing({}); }}><Icon name="plus" />Tambah banner</Button>
+      <form className="space-y-3" onSubmit={(event) => {
+        event.preventDefault();
+        const form = new FormData(event.currentTarget);
+        void save({ action: "settings", preferences: {
+          enabled: form.has("enabled"), slots: Object.fromEntries(positions.map(([id]) => [id, form.has(id)])),
+          interval: Number(form.get("interval")), closeClicks: Number(form.get("closeClicks")), rotation: form.get("rotation"),
+          transition: form.get("transition"), pauseOnHover: form.has("pauseOnHover"),
+          closeDelay: Number(form.get("closeDelay")), frequencyCap: Number(form.get("frequencyCap")),
+        } });
+      }}>
+        <div className="grid gap-3 lg:grid-cols-2">
+          <Card className="space-y-4">
+            <h2 className="flex items-center gap-2 border-b border-rule pb-3 font-display text-lg font-bold"><Icon name="settings" />Penayangan</h2>
+            <label className="flex items-center gap-2 font-semibold"><input type="checkbox" name="enabled" defaultChecked={ads.enabled} />Tampilkan semua iklan</label>
+            <fieldset className="flex flex-wrap gap-4"><legend className="mb-2">Posisi yang ditampilkan</legend>
+              {positions.map(([id, label]) => <label className="flex items-center gap-2" key={id}>
+                <input type="checkbox" name={id} defaultChecked={ads.slots[id]} />{label}
+              </label>)}
+            </fieldset>
+            <label className="block">Batas tampil per sesi pembaca<input className={field} name="frequencyCap" type="number" min={0} max={100}
+              defaultValue={ads.frequencyCap} required /><span className="mt-1 block text-xs text-muted">0 = tanpa batas per sesi.</span></label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label>Jumlah klik × untuk menutup iklan<input className={field} name="closeClicks" type="number" min={1} max={20} defaultValue={ads.closeClicks} required /></label>
+              <label>Jeda minimum antar-klik (detik)<input className={field} name="closeDelay" type="number" min={0} max={60} defaultValue={ads.closeDelay} required /></label>
+            </div>
+          </Card>
+          <Card className="space-y-4">
+            <h2 className="flex items-center gap-2 border-b border-rule pb-3 font-display text-lg font-bold"><Icon name="play" />Slideshow</h2>
+            <label className="block">Interval slideshow (detik)<input className={field} name="interval" type="number" min={1} max={300} defaultValue={ads.interval} required /></label>
+            <label className="block">Mode rotasi slot<select className={field} name="rotation" defaultValue={ads.rotation}>
+              <option value="priority">Prioritas Urutan</option><option value="random">Acak</option><option value="ctr">CTR Tertinggi</option>
+            </select></label>
+            <label className="block">Efek transisi slideshow<select className={field} name="transition" defaultValue={ads.transition}>
+              <option value="fade">Fade Halus</option><option value="slide">Geser Horizontal</option><option value="none">Tanpa Efek</option>
+            </select></label>
+            <label className="flex items-center gap-2"><input type="checkbox" name="pauseOnHover" defaultChecked={ads.pauseOnHover} />Jeda slideshow saat kursor hover</label>
+          </Card>
+        </div>
+        <div className="flex justify-end"><Button type="submit" disabled={busy}><Icon name="save" />Simpan pengaturan</Button></div>
+      </form>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-display text-xl font-semibold">Banner</h2>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button variant="outline" disabled={busy} onClick={() => router.refresh()}><Icon name="refresh" />Segarkan statistik</Button>
+          <Button disabled={busy} onClick={() => { setFeedback(""); setEditing({}); }}><Icon name="plus" />Tambah banner</Button>
+        </div>
       </div>
+      {saved && <p role="status">Perubahan disimpan.</p>}
+      {feedback && !editing && <p role="alert">{feedback}</p>}
+      <Table><thead><tr><TableHeading icon="person">Pengiklan</TableHeading><TableHeading icon="grid">Posisi</TableHeading>
+        <TableHeading icon="calendar">Mulai (WIB)</TableHeading><TableHeading icon="calendar">Berakhir (WIB)</TableHeading>
+        <TableHeading icon="filter">Status</TableHeading><TableHeading icon="preview">Views</TableHeading>
+        <TableHeading icon="link">Clicks</TableHeading><TableHeading icon="list">CTR %</TableHeading><TableHeading icon="options">Actions</TableHeading></tr></thead>
+        <tbody>{ads.banners.map((banner) => {
+          const status = adStatus(ads, banner, now, stats[banner.id]);
+          const { views, clicks } = stats[banner.id] ?? { views: 0, clicks: 0 };
+          return <tr key={banner.id}>
+            <td><div className="flex min-w-40 items-center gap-3">
+              {previews[banner.mediaId] && <Image unoptimized src={previews[banner.mediaId]!} width={64} height={44}
+                className="h-11 w-16 shrink-0 rounded border border-rule bg-paper object-contain" alt="" decoding="async" />}
+              <div className="flex flex-wrap items-center gap-1">{banner.name} {banner.sponsor && <StatusBadge tone="gray">Sponsor</StatusBadge>}
+                {banner.fallback && <StatusBadge tone="gray">Fallback</StatusBadge>}</div>
+            </div></td>
+            <td>{adSlots[banner.position]} · {banner.priority}</td>
+            <td className="whitespace-nowrap">{dateLabel(banner.startsAt ?? null)}</td>
+            <td className="whitespace-nowrap">{dateLabel(banner.expiresAt)}</td>
+            <td><StatusBadge tone={statusTones[status]}>{statusLabels[status]}</StatusBadge></td>
+            <td className="tabular-nums">{views.toLocaleString("id-ID")}</td><td className="tabular-nums">{clicks.toLocaleString("id-ID")}</td>
+            <td className="tabular-nums">{percentage(views ? clicks / views : 0)}</td>
+            <td><div className="flex gap-1"><RowAction icon="edit" label={"Edit " + banner.name} disabled={busy} onClick={() => { setFeedback(""); setEditing(banner); }} />
+            <RowAction icon="refresh" label={"Reset statistik " + banner.name} disabled={busy || !(views || clicks)}
+              onClick={() => void save({ action: "reset_stats", id: banner.id })} />
+            <RowAction icon="trash" label={"Hapus " + banner.name} disabled={busy} onClick={() => confirmDelete({
+              description: `Hapus banner “${banner.name}” beserta statistiknya?`, onConfirm: () => void save({ action: "delete", id: banner.id }),
+            })} /></div></td></tr>;
+        })}{!ads.banners.length && <tr><td colSpan={9} className="text-muted">Belum ada banner.</td></tr>}</tbody>
+      </Table>
     </div>
-    {saved && <p role="status">Perubahan disimpan.</p>}
-    {feedback && !editing && <p role="alert">{feedback}</p>}
-    <Table><thead><tr><TableHeading icon="person">Pengiklan</TableHeading><TableHeading icon="grid">Posisi</TableHeading>
-      <TableHeading icon="calendar">Mulai (WIB)</TableHeading><TableHeading icon="calendar">Berakhir (WIB)</TableHeading>
-      <TableHeading icon="filter">Status</TableHeading><TableHeading icon="preview">Views</TableHeading>
-      <TableHeading icon="link">Clicks</TableHeading><TableHeading icon="list">CTR %</TableHeading><TableHeading icon="options">Actions</TableHeading></tr></thead>
-      <tbody>{ads.banners.map((banner) => {
-        const status = adStatus(ads, banner, now, stats[banner.id]);
-        const { views, clicks } = stats[banner.id] ?? { views: 0, clicks: 0 };
-        return <tr key={banner.id}>
-          <td><div className="flex min-w-40 items-center gap-3">
-            {previews[banner.mediaId] && <Image unoptimized src={previews[banner.mediaId]!} width={64} height={44}
-              className="h-11 w-16 shrink-0 rounded border border-rule bg-paper object-contain" alt="" decoding="async" />}
-            <div className="flex flex-wrap items-center gap-1">{banner.name} {banner.sponsor && <StatusBadge tone="gray">Sponsor</StatusBadge>}
-              {banner.fallback && <StatusBadge tone="gray">Fallback</StatusBadge>}</div>
-          </div></td>
-          <td>{adSlots[banner.position]} · {banner.priority}</td>
-          <td className="whitespace-nowrap">{dateLabel(banner.startsAt ?? null)}</td>
-          <td className="whitespace-nowrap">{dateLabel(banner.expiresAt)}</td>
-          <td><StatusBadge tone={statusTones[status]}>{statusLabels[status]}</StatusBadge></td>
-          <td className="tabular-nums">{views.toLocaleString("id-ID")}</td><td className="tabular-nums">{clicks.toLocaleString("id-ID")}</td>
-          <td className="tabular-nums">{percentage(views ? clicks / views : 0)}</td>
-          <td><div className="flex gap-1"><RowAction icon="edit" label={"Edit " + banner.name} disabled={busy} onClick={() => { setFeedback(""); setEditing(banner); }} />
-          <RowAction icon="refresh" label={"Reset statistik " + banner.name} disabled={busy || !(views || clicks)}
-            onClick={() => void save({ action: "reset_stats", id: banner.id })} />
-          <RowAction icon="trash" label={"Hapus " + banner.name} disabled={busy} onClick={() => confirmDelete({
-            description: `Hapus banner “${banner.name}” beserta statistiknya?`, onConfirm: () => void save({ action: "delete", id: banner.id }),
-          })} /></div></td></tr>;
-      })}{!ads.banners.length && <tr><td colSpan={9} className="text-muted">Belum ada banner.</td></tr>}</tbody>
-    </Table>
     <Modal open={!!editing} title={editing?.id ? "Edit banner" : "Tambah banner"} description="Atur gambar, posisi, dan durasi tayang."
       dismissible={!busy} onOpenChange={(open) => { if (!open) setEditing(undefined); }}>
       {feedback && editing && <p role="alert" className="mb-3 text-[var(--color-danger)]">{feedback}</p>}

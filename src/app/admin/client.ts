@@ -22,7 +22,7 @@ const messages: Record<string, string> = {
   INVALID_DOCUMENT: "Struktur artikel belum bisa disimpan.",
   MEDIA_NOT_READY: "Tunggu hingga media selesai diproses.",
   MEDIA_IN_USE: "Media masih dipakai oleh artikel.",
-  TOTP_REQUIRED: "Super Admin wajib mengaktifkan 2FA.",
+  TOTP_REQUIRED: "Akun ini wajib mengaktifkan 2FA.",
 };
 
 export class ApiError extends Error {

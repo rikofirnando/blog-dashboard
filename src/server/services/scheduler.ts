@@ -7,7 +7,7 @@ import { mediaUrl } from "../../lib/media-path";
 import { nextRuleSlot, type schedulerInput, type SocialSchedule } from "../../lib/scheduler-input";
 import { enqueue, jobNames } from "../../worker/queues";
 import { AuthError, conflict, forbidden } from "../auth/errors";
-import { hasPermission, requirePermission, type Actor } from "../auth/session";
+import { hasPermission, requireManagementPermission, requirePermission, type Actor } from "../auth/session";
 import { publishSchedulerDraft } from "./posts";
 import { siteUrl } from "./public-blog";
 import { audit, securityTransaction, type RequestDetails, type Transaction } from "./security";
@@ -50,7 +50,7 @@ async function addTask(tx: Transaction, entry: typeof schedulerTasks.$inferInser
 
 export async function manageScheduler(token: string | undefined, data: z.infer<typeof schedulerInput>, details: RequestDetails) {
   return securityTransaction(async (tx) => {
-    const actor = await requirePermission("settings:manage", token, tx);
+    const actor = await requireManagementPermission("scheduler:manage", token, tx);
     const [rule] = data.id ? await tx.select().from(schedulerRules).where(eq(schedulerRules.id, data.id)) : [];
     if (data.id && !rule) throw new AuthError(404, { error: "SCHEDULER_RULE_NOT_FOUND" });
     if (data.action === "delete" && rule?.templateNumber) throw conflict("SCHEDULER_TEMPLATE");

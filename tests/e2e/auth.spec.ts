@@ -1,6 +1,6 @@
 import sharp from "sharp";
 import { randomUUID } from "node:crypto";
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { users } from "../../src/db/schema";
 import { expect, test } from "@playwright/test";
 import { generate } from "otplib";
@@ -14,6 +14,7 @@ test("Super Admin menerima undangan, menyiapkan TOTP, dan membuka manajemen peng
   const id = randomUUID();
   const email = `super-${id}@example.com`;
   const reviewer = `review-${id}@example.com`;
+  const tester = `Tester ${id}`;
   try {
     const password = "Password for browser test only";
     const token = await bootstrapAdmin(getDb(), email);
@@ -87,19 +88,35 @@ test("Super Admin menerima undangan, menyiapkan TOTP, dan membuka manajemen peng
 
     await page.getByRole("link", { name: "Pengguna" }).click();
     await expect(page.getByRole("heading", { name: "Pengguna", exact: true })).toBeVisible();
-    const form = page.locator("form").filter({ has: page.getByRole("heading", { name: "Undang pengguna" }) });
+    const form = page.locator("form").filter({ has: page.getByRole("button", { name: "Buat undangan" }) });
     await form.getByLabel("Nama").fill("Reviewer E2E");
     await form.getByLabel("Email").fill(reviewer);
-    await form.getByRole("button", { name: "Reviewer", exact: true }).click();
+    await form.getByLabel("Preset peran").selectOption("Reviewer");
     await expect(form.getByRole("checkbox", { name: /post:read/ })).toBeChecked();
     await form.getByRole("button", { name: "Buat undangan" }).click();
     await expect(page.getByLabel("Tautan sekali pakai")).toHaveValue(/\/admin\/invite\?token=/);
+    await page.getByRole("button", { name: "User Dummy (Testing)", exact: true }).click();
+    await page.locator("summary").getByText("Buat user dummy", { exact: true }).click();
+    const dummy = page.locator("form").filter({ has: page.getByRole("button", { name: "Buat user dummy" }) });
+    await dummy.getByLabel("Nama", { exact: true }).fill(tester);
+    await dummy.getByLabel("Preset peran").selectOption("Reviewer");
+    await dummy.getByRole("button", { name: "Buat user dummy" }).click();
+    await expect(page.getByText(tester, { exact: true })).toBeVisible();
+    const toggle = page.getByRole("switch", { name: "Status aktif " + tester });
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-checked", "false");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-checked", "true");
+    await page.getByRole("button", { name: "Simulasikan Role / Uji Akses" }).click();
+    await expect(page.getByRole("dialog").getByText("Melihat semua artikel dan draf")).toBeVisible();
+    await page.getByRole("dialog").getByRole("button", { name: "Tutup" }).click();
     await page.getByRole("button", { name: "Profil", exact: true }).click();
     await page.getByRole("group", { name: "Profil", exact: true }).getByRole("button", { name: "Keluar", exact: true }).click();
     await expect(page).toHaveURL(/\/admin\/login$/);
   } finally {
     try {
       await getDb().delete(users).where(inArray(users.email, [email, reviewer]));
+      await getDb().delete(users).where(eq(users.name, tester));
     } finally {
       await closePool();
     }

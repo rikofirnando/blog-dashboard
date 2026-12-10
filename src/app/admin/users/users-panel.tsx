@@ -1,41 +1,89 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { permissionCatalog, rolePresets, type Permission } from "@/lib/permissions";
+import { permissionCatalog, permissionGroups, rolePresets, type Permission } from "@/lib/permissions";
+import { Button } from "@/components/ui/button";
+import { Modal } from "@/components/ui/dialog";
+import { Card } from "@/components/ui/surface";
+import { StatusBadge } from "../status-badge";
+import { useConfirmDelete } from "../confirm-delete";
 import { button, card, dateLabel, field, formText, request } from "../client";
 
 type Actor = { id: string; superAdmin: boolean; permissions: string[] };
 type Account = {
   id: string; email: string; name: string; isSuperAdmin: boolean; isActive: boolean;
-  totpEnabled: boolean; lastLoginAt: string | null; permissions: Permission[]; canEdit: boolean;
+  verified: boolean; isDummy: boolean; requireTotp: boolean; sessionLimit: number | null; totpEnabled: boolean; lastLoginAt: string | null; permissions: Permission[]; canEdit: boolean;
 };
 type Login = { createdAt: string; ipHash: string | null; userAgent: string | null };
 type Details = { sessions: (Login & { id: string; expiresAt: string })[]; log: Login[] };
-type Result = { link?: string; delivery?: string };
+type Result = { link?: string; delivery?: string; simulation?: Record<Permission, boolean>; active?: boolean; verified?: boolean };
+type Role = keyof typeof rolePresets;
+const descriptions = Object.fromEntries(permissionCatalog);
+const accountStatuses = { active: "Aktif", suspended: "Suspended / Nonaktif", pending: "Menunggu Verifikasi" };
+const accountStatus = (account: Account) => !account.isActive ? "suspended" : account.verified ? "active" : "pending";
+function accountRole(account: Account): Role {
+  if (account.isSuperAdmin) return "Super Admin";
+  return (Object.keys(rolePresets) as Role[]).find((role) => role !== "Super Admin" && role !== "Custom Role"
+    && rolePresets[role].length === account.permissions.length && rolePresets[role].every((code) => account.permissions.includes(code))) ?? "Custom Role";
+}
 
-function Grants({ actor, initial }: { actor: Actor; initial: Permission[] }) {
+function policy(form: FormData) {
+  const limit = formText(form, "sessionLimit");
+  return { requireTotp: form.has("requireTotp"), sessionLimit: limit ? Number(limit) : null };
+}
+
+function AccountPolicy({ account }: { account?: Account }) {
+  return <div className="flex flex-wrap items-end gap-4 rounded-lg border border-rule bg-paper p-3 text-sm">
+    <label className="flex items-center gap-2"><input type="checkbox" name="requireTotp" defaultChecked={account?.requireTotp} />Wajib 2FA</label>
+    <label>Batas sesi login<input className={field} name="sessionLimit" type="number" min={1} max={50} placeholder="Tanpa batas" defaultValue={account?.sessionLimit ?? ""} /></label>
+  </div>;
+}
+
+function Grants({ actor, initial, initialSuper = false, canSetSuper = false }: {
+  actor: Actor; initial: Permission[]; initialSuper?: boolean; canSetSuper?: boolean;
+}) {
   const [selected, setSelected] = useState(initial);
+  const [superAdmin, setSuperAdmin] = useState(initialSuper);
+  const [role, setRole] = useState<Role>(initialSuper ? "Super Admin" : "Custom Role");
   const allowed = (code: Permission) => actor.superAdmin || (code !== "user:manage" && actor.permissions.includes(code));
   return <fieldset className="space-y-3">
-    <legend className="font-semibold">Permission</legend>
-    <div className="flex flex-wrap gap-2">
-      {Object.entries(rolePresets).map(([role, codes]) =>
-        <button className={button} type="button" key={role} onClick={() => setSelected(codes.filter(allowed))}>{role}</button>,
-      )}
+    <legend className="font-semibold">Izin akses</legend>
+    <div className="flex flex-wrap items-end gap-2">
+      <label>Preset peran<select className={field} value={role} onChange={(event) => {
+        const role = event.target.value as Role;
+        setRole(role);
+        if (role !== "Custom Role") setSelected(rolePresets[role].filter(allowed));
+        if (canSetSuper) setSuperAdmin(role === "Super Admin");
+      }}>
+        {(Object.keys(rolePresets) as Role[]).filter((entry) => entry !== "Super Admin" || initialSuper || canSetSuper).map((entry) => <option key={entry}>{entry}</option>)}
+      </select></label>
+      <Button variant="outline" onClick={() => { setSelected(permissionCatalog.map(([code]) => code).filter(allowed)); setRole("Custom Role"); }}>Pilih Semua</Button>
+      <Button variant="outline" onClick={() => { setSelected(initial); setSuperAdmin(initialSuper); setRole(initialSuper ? "Super Admin" : "Custom Role"); }}>Reset</Button>
     </div>
-    <div className="grid gap-2 sm:grid-cols-2">
-      {permissionCatalog.filter(([code]) => allowed(code)).map(([code, description]) =>
-        <label className="flex items-start gap-2" key={code}>
-          <input className="mt-1" type="checkbox" name="permissions" value={code} checked={selected.includes(code)}
-            onChange={(event) => setSelected(event.target.checked ? [...selected, code] : selected.filter((value) => value !== code))} />
-          <span><code>{code}</code><span className="block text-sm text-muted">{description}</span></span>
-        </label>,
-      )}
+    {canSetSuper && <label className="flex items-center gap-2"><input type="checkbox" name="superAdmin" checked={superAdmin}
+      onChange={(event) => { setSuperAdmin(event.target.checked); setRole(event.target.checked ? "Super Admin" : "Custom Role"); }} />Super Admin</label>}
+    <div className="grid gap-2 lg:grid-cols-2">
+      {Object.entries(permissionGroups).map(([group, codes]) => {
+        const permissions = codes.filter(allowed);
+        return permissions.length > 0 && <fieldset className="space-y-2 rounded-lg border border-rule p-3" key={group}>
+          <legend className="px-1 text-sm font-semibold text-accent">{group}</legend>
+          {permissions.map((code) => <label className="flex items-start gap-2" key={code}>
+            <input className="mt-1" type="checkbox" name="permissions" value={code} checked={selected.includes(code)}
+              onChange={(event) => { setSelected(event.target.checked ? [...selected, code] : selected.filter((value) => value !== code)); setRole("Custom Role"); }} />
+            <span><code className="text-xs">{code}</code><span className="block text-sm text-muted">{descriptions[code]}</span></span>
+          </label>)}
+        </fieldset>;
+      })}
     </div>
   </fieldset>;
 }
 
 export function UsersPanel({ actor }: { actor: Actor }) {
+  const { confirmDelete, confirmation } = useConfirmDelete();
+  const [tab, setTab] = useState<"accounts" | "dummy">("accounts");
+  const [roleFilter, setRoleFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [simulation, setSimulation] = useState<{ account: Account; result: Result }>();
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [selected, setSelected] = useState<string>();
   const [details, setDetails] = useState<Details>();
@@ -68,13 +116,14 @@ export function UsersPanel({ actor }: { actor: Actor }) {
     }
   }
 
-  async function mutate(path: string, method: string, data: unknown) {
+  async function mutate(path: string, method: string, data: unknown, deleting = false) {
     await perform(async () => {
       const result = await request<Result>(path, method, data);
       setLink(result.link ?? "");
       setMessage(result.delivery === "email" ? "Tautan dikirim melalui email." : "Perubahan disimpan.");
       setAccounts(await request<Account[]>("/api/admin/users"));
-      if (selected) setDetails(await request<Details>(`/api/admin/users/${selected}`));
+      if (deleting) { setSelected(undefined); setDetails(undefined); }
+      else if (selected) setDetails(await request<Details>(`/api/admin/users/${selected}`));
       setRevision((value) => value + 1);
     });
   }
@@ -83,7 +132,8 @@ export function UsersPanel({ actor }: { actor: Actor }) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     void mutate("/api/admin/users", "POST", {
-      email: formText(form, "email"), name: formText(form, "name"), permissions: form.getAll("permissions"),
+      name: formText(form, "name"), permissions: form.getAll("permissions"), ...policy(form),
+      ...(tab === "dummy" ? { dummy: true } : { email: formText(form, "email"), ...(actor.superAdmin ? { superAdmin: form.has("superAdmin") } : {}) }),
     });
   }
 
@@ -92,9 +142,9 @@ export function UsersPanel({ actor }: { actor: Actor }) {
     if (!account) return;
     const form = new FormData(event.currentTarget);
     void mutate(`/api/admin/users/${account.id}`, "PATCH", {
-      action: "update", name: formText(form, "name"), permissions: form.getAll("permissions"),
-      ...(account.id === actor.id ? {} : { active: form.has("active") }),
-      ...(actor.superAdmin && account.id !== actor.id ? { superAdmin: form.has("superAdmin") } : {}),
+      action: "update", name: formText(form, "name"), permissions: form.getAll("permissions"), ...policy(form),
+      ...(account.id === actor.id ? {} : { active: formText(form, "active") === "true" }),
+      ...(actor.superAdmin && account.id !== actor.id && !account.isDummy ? { superAdmin: form.has("superAdmin") } : {}),
     });
   }
 
@@ -106,42 +156,102 @@ export function UsersPanel({ actor }: { actor: Actor }) {
     });
   }
 
+  const visible = accounts.filter((user) => user.isDummy === (tab === "dummy") && (!roleFilter || accountRole(user) === roleFilter)
+    && (!statusFilter || accountStatus(user) === statusFilter));
+  const totals = accounts.filter((user) => user.isDummy === (tab === "dummy"));
+  function switchTab(next: typeof tab) {
+    setTab(next);
+    setSelected(undefined);
+    setStatusFilter("");
+    setRoleFilter("");
+    setLink("");
+  }
+
   return <div className="space-y-5">
+    {confirmation}
+    <div className="flex flex-wrap gap-2">
+      <Button variant={tab === "accounts" ? "default" : "outline"} aria-pressed={tab === "accounts"} disabled={busy} onClick={() => switchTab("accounts")}>Pengguna</Button>
+      <Button variant={tab === "dummy" ? "default" : "outline"} aria-pressed={tab === "dummy"} disabled={busy} onClick={() => switchTab("dummy")}>User Dummy (Testing)</Button>
+    </div>
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {[["Total pengguna", totals.length], ...Object.entries(accountStatuses).map(([id, label]) => [label, totals.filter((user) => accountStatus(user) === id).length])]
+        .map(([label, count]) => <Card key={label} className="border-t-2 border-t-accent"><p className="text-sm text-muted">{label}</p><p className="mt-1 text-2xl font-bold text-accent">{count}</p></Card>)}
+    </div>
     {error && <p role="alert">{error}</p>}
     {message && <p role="status">{message}</p>}
     {link && <label className="block">Tautan sekali pakai<input className={field} value={link} readOnly onFocus={(event) => event.target.select()} /></label>}
-    <form method="post" key={`invite-${revision}`} className={card} onSubmit={invite}>
-      <h2 className="text-xl font-bold">Undang pengguna</h2>
-      <label className="block">Nama<input className={field} name="name" maxLength={120} required /></label>
-      <label className="block">Email<input className={field} name="email" type="email" required /></label>
-      <Grants actor={actor} initial={[]} />
-      <button className={button} disabled={busy}>Buat undangan</button>
-    </form>
-    <section className={card} aria-label="Daftar pengguna">
-      <h2 className="text-xl font-bold">Daftar pengguna</h2>
-      <ul className="divide-y divide-rule">
-        {accounts.map((user) => <li key={user.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-          <div><p className="font-semibold">{user.name}</p><p className="break-all text-sm text-muted">
-            {user.email} · {user.isActive ? "Aktif" : "Nonaktif"}{user.isSuperAdmin && " · Super Admin"}
-          </p></div>
-          <button type="button" className={button} disabled={busy} onClick={() => open(user.id)}>Detail {user.name}</button>
+    <details className={card} key={tab} open={tab === "dummy" ? undefined : true}>
+      <summary className="cursor-pointer text-xl font-bold">{tab === "dummy" ? "Buat user dummy" : "Undang pengguna"}</summary>
+      <form method="post" key={revision} className="space-y-4" onSubmit={invite}>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label>Nama<input className={field} name="name" maxLength={120} required /></label>
+          {tab === "accounts" && <label>Email<input className={field} name="email" type="email" required /></label>}
+        </div>
+        <Grants actor={actor} initial={[]} canSetSuper={actor.superAdmin && tab === "accounts"} />
+        <AccountPolicy />
+        <Button type="submit" disabled={busy}>{tab === "dummy" ? "Buat user dummy" : "Buat undangan"}</Button>
+      </form>
+    </details>
+    <section className={card} aria-label={tab === "dummy" ? "Daftar tester" : "Daftar pengguna"}>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <h2 className="font-display text-xl font-bold">{tab === "dummy" ? "Daftar tester" : "Daftar pengguna"}</h2>
+        <div className="flex flex-wrap gap-2">
+          <label className="text-sm">Peran<select className={field} value={roleFilter} onChange={(event) => setRoleFilter(event.target.value)}>
+            <option value="">Semua peran</option>{Object.keys(rolePresets).map((role) => <option key={role}>{role}</option>)}
+          </select></label>
+          <label className="text-sm">Status<select className={field} value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+            <option value="">Semua status</option>{Object.entries(accountStatuses).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </select></label>
+        </div>
+      </div>
+      <ul className="grid gap-3 xl:grid-cols-2">
+        {visible.map((user) => <li key={user.id} className="space-y-3 rounded-lg border border-rule p-3">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div><p className="font-semibold">{user.name}</p><p className="break-all text-sm text-muted">{user.email}</p></div>
+            <StatusBadge tone={accountStatus(user) === "active" ? "green" : accountStatus(user) === "pending" ? "amber" : "gray"}>{accountStatuses[accountStatus(user)]}</StatusBadge>
+          </div>
+          <p className="text-sm text-muted">{accountRole(user)} · Terakhir masuk {dateLabel(user.lastLoginAt)}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" disabled={busy} onClick={() => open(user.id)}>Detail {user.name}</Button>
+            {user.isDummy && user.canEdit && user.id !== actor.id && <>
+              <Button variant="outline" role="switch" aria-checked={user.isActive} aria-label={`Status aktif ${user.name}`} disabled={busy}
+                onClick={() => void mutate(`/api/admin/users/${user.id}`, "PATCH", { action: "update", active: !user.isActive })}>{user.isActive ? "Aktif" : "Nonaktif"}</Button>
+              <Button variant="outline" disabled={busy} onClick={() => void perform(async () => {
+                const result = await request<Result>(`/api/admin/users/${user.id}`, "PATCH", { action: "simulate-dummy" });
+                setSimulation({ account: user, result });
+              })}>Simulasikan Role / Uji Akses</Button>
+              <Button variant="destructive" disabled={busy} onClick={() => confirmDelete({
+                description: `Hapus user dummy “${user.name}”?`,
+                onConfirm: () => void mutate(`/api/admin/users/${user.id}`, "PATCH", { action: "delete-dummy" }, true),
+              })}>Hapus</Button>
+            </>}
+          </div>
         </li>)}
       </ul>
+      {!visible.length && <p className="text-sm text-muted">Tidak ada pengguna untuk filter ini.</p>}
     </section>
+    {simulation && <Modal title="Simulasikan Role / Uji Akses" description={simulation.account.email} open onOpenChange={(open) => { if (!open) setSimulation(undefined); }}>
+      <p className="mb-3 text-sm">{!simulation.result.active ? "Tester nonaktif." : !simulation.result.verified ? "Tester menunggu verifikasi." : "Tester dapat masuk."}</p>
+      <dl className="grid gap-2 sm:grid-cols-2">{Object.entries(simulation.result.simulation ?? {}).map(([code, allowed]) => <div key={code} className="rounded border border-rule p-2">
+        <dt className="text-sm">{descriptions[code]}</dt><dd className="text-xs text-muted">{allowed ? "Diizinkan oleh peran" : "Ditolak oleh peran"}</dd>
+      </div>)}</dl>
+    </Modal>}
     {account && <section className={card} aria-label={`Detail ${account.name}`}>
       <h2 className="text-xl font-bold">{account.name}</h2>
       <p>Login terakhir · {dateLabel(account.lastLoginAt)} · 2FA {account.totpEnabled ? "aktif" : "nonaktif"}</p>
       {account.canEdit && <>
         <form method="post" key={`${account.id}-${revision}`} className="space-y-4" onSubmit={update}>
           <label className="block">Nama<input className={field} name="name" defaultValue={account.name} maxLength={120} required /></label>
-          {account.id !== actor.id && <label className="block"><input type="checkbox" name="active" defaultChecked={account.isActive} /> Akun aktif</label>}
-          {actor.superAdmin && account.id !== actor.id && <label className="block"><input type="checkbox" name="superAdmin" defaultChecked={account.isSuperAdmin} /> Super Admin</label>}
-          <Grants actor={actor} initial={account.permissions} />
+          {account.id !== actor.id && <label className="block">Status akun<select className={field} name="active" defaultValue={String(account.isActive)}>
+            <option value="true">{account.verified ? "Aktif" : "Menunggu Verifikasi"}</option><option value="false">Suspended / Nonaktif</option>
+          </select></label>}
+          <AccountPolicy account={account} />
+          <Grants actor={actor} initial={account.permissions} initialSuper={account.isSuperAdmin} canSetSuper={actor.superAdmin && account.id !== actor.id && !account.isDummy} />
           <button className={button} disabled={busy}>Simpan perubahan</button>
         </form>
         {account.id !== actor.id && <div className="flex flex-wrap gap-2">
           <button type="button" className={button} disabled={busy || !account.isActive}
-            onClick={() => void mutate(`/api/admin/users/${account.id}`, "PATCH", { action: "reset-password" })}>Buat tautan reset kata sandi</button>
+            onClick={() => void mutate(`/api/admin/users/${account.id}`, "PATCH", { action: "reset-password" })}>{account.verified ? "Reset kata sandi" : "Kirim ulang undangan"}</button>
           <button type="button" className={button} disabled={busy || !account.totpEnabled}
             onClick={() => void mutate(`/api/admin/users/${account.id}`, "PATCH", { action: "reset-2fa" })}>Reset 2FA</button>
         </div>}

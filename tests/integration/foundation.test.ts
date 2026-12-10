@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { getDb, getPool } from "../../src/db/client";
+import { permissionCatalog } from "../../src/lib/permissions";
 import { bootstrapAdmin } from "../../src/server/services/bootstrap-admin";
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
@@ -21,10 +22,10 @@ describe.skipIf(!testDatabaseUrl)("Fondasi PostgreSQL 16", () => {
       "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename",
     );
     expect(tables.map(({ tablename }) => tablename)).toEqual([
-      "ad_banner_stats", "audit_logs", "auth_challenges", "auth_rate_limits", "auth_tokens", "categories", "comment_likes", "comments",
+      "ad_banner_stats", "article_reactions", "article_visits", "audit_logs", "auth_challenges", "auth_rate_limits", "auth_tokens", "categories", "comment_likes", "comments",
       "dashboard_notification_reads", "dashboard_notifications", "import_jobs", "media",
-      "permissions", "post_media", "post_redirects", "post_revisions", "post_tags", "posts", "scheduler_rules", "scheduler_tasks",
-      "series", "sessions", "site_settings", "tags", "user_permissions", "users",
+      "permissions", "post_media", "post_redirects", "post_revisions", "post_tags", "posts", "public_submissions", "scheduler_rules", "scheduler_tasks",
+      "series", "sessions", "site_settings", "submission_replies", "tags", "user_permissions", "users",
     ]);
     const { rows: extensions } = await pool.query("SELECT extname FROM pg_extension");
     expect(extensions.map(({ extname }) => extname)).toEqual(
@@ -91,7 +92,7 @@ describe.skipIf(!testDatabaseUrl)("Fondasi PostgreSQL 16", () => {
         valid: true,
       }]);
       const { rowCount } = await pool.query("SELECT 1 FROM permissions");
-      expect(rowCount).toBe(13);
+      expect(rowCount).toBe(permissionCatalog.length);
     } finally {
       await pool.query("DELETE FROM users WHERE email = $1", [email]);
     }

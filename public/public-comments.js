@@ -162,6 +162,11 @@
     } catch { output.replaceChildren(node("p", copy.error, "text-muted")); }
   }
 
+  const counter = form?.querySelector("[data-comment-counter]");
+  function countCharacters() {
+    if (counter) counter.textContent = `${form.elements.body.value.length} / ${form.elements.body.maxLength}`;
+  }
+
   function applyPolicy(policy) {
     cooldown = policy.cooldownSeconds;
     maxDepth = policy.maxDepth;
@@ -176,6 +181,7 @@
     form.elements.anonymous.disabled = !policy.allowAnonymous;
     form.elements.body.minLength = policy.minLength;
     form.elements.body.maxLength = policy.maxLength;
+    countCharacters();
   }
 
   const initial = refresh();
@@ -255,6 +261,7 @@
     removeWidget();
     home.append(form);
     form.reset();
+    countCharacters();
     form.elements.name.disabled = false;
     feedback.textContent = "";
     invoker?.setAttribute("aria-expanded", "false");
@@ -270,7 +277,11 @@
     throw new Error();
   }
 
-  open.addEventListener("click", () => showForm(open, home));
+  open.addEventListener("click", () => {
+    if (!form.hidden && invoker === open) closeForm();
+    else showForm(open, home);
+  });
+  form.elements.body.addEventListener("input", countCharacters);
   cancel.addEventListener("click", closeForm);
   form.elements.anonymous.addEventListener("change", () => { form.elements.name.disabled = form.elements.anonymous.checked; });
   form.addEventListener("submit", async (event) => {

@@ -22,6 +22,8 @@ Seed mengisi 13 izin dan membuat satu Super Admin dengan `password_hash` kosong.
 
 ## Produksi dengan Compose
 
+Untuk deploy pertama di server sendiri, lihat [panduan deploy on-premise](docs/DEPLOY-ON-PREMISE.md) untuk estimasi kapasitas VM, persiapan host, verifikasi, dan rollback.
+
 1. Siapkan Docker Engine dan plugin Docker Compose di server. Salin `.env.example` ke `.env`, atur izin `0600`, dan isi `APP_URL` dengan origin HTTPS. Buat secret berbeda untuk aplikasi, enkripsi TOTP, revalidasi, serta Restic. Gunakan password PostgreSQL yang berbeda untuk role bootstrap dan role aplikasi.
 2. Buat Tunnel dan kebijakan zona sesuai [panduan Cloudflare](docs/CLOUDFLARE.md). Siapkan disk backup lokal kedua atau NAS dan satu bucket offsite sesuai [panduan backup dan restore](docs/RESTORE.md).
 3. Bangun kedua image dan inisialisasi repositori backup sebelum menyalakan profil produksi.

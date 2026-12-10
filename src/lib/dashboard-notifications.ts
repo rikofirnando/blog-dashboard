@@ -12,7 +12,7 @@ export const notificationReadInput = z.union([z.object({ id: notificationId }), 
 
 export type DashboardNotification = {
   id: string;
-  kind: "comment" | "pending" | "scheduled" | "published";
+  kind: "comment" | "pending" | "scheduled" | "published" | "feedback" | "ad_request";
   title: string;
   href: string;
   rule: string | null;

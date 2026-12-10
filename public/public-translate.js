@@ -10,6 +10,30 @@ function initializeTranslation() {
   const target = control.querySelector("[data-translate-picker]");
   const language = control.closest("[lang]")?.getAttribute("lang") === "en" ? "en" : "id";
   const en = language === "en";
+  const badge = control.querySelector("[data-current-language]");
+  const languages = [...control.querySelectorAll("[data-translate-language]")];
+  function showLanguage(selected) {
+    if (!selected) return;
+    if (badge) badge.textContent = selected.toUpperCase();
+    languages.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.translateLanguage === selected)));
+  }
+  target.addEventListener("change", (event) => showLanguage(event.target.value?.split("|").at(-1)));
+  for (const button of languages) button.addEventListener("click", () => {
+    const selected = button.dataset.translateLanguage;
+    if (selected === language) {
+      control.querySelector("[data-translate-reset]").click();
+      return;
+    }
+    if (window.__GT?.translator) {
+      window.__GT.translator.translate(language, selected);
+      const select = target.querySelector("select");
+      if (select && [...select.options].some(({ value }) => value === language + "|" + selected)) select.value = language + "|" + selected;
+      showLanguage(selected);
+    } else {
+      url.searchParams.set("tl", selected);
+      window.open(url.href, "_blank", "noopener,noreferrer");
+    }
+  });
   control.querySelector("[data-translate-reset]").addEventListener("click", () => {
     const legacy = /(?:^|;\s*)googtrans=/.test(document.cookie) ||
       document.querySelector("iframe.goog-te-banner-frame, iframe.VIpgJd-ZVi9od-ORHb-OEVmcd");
@@ -33,6 +57,7 @@ function initializeTranslation() {
     }
     translator?.translate(language, language);
     if (select) select.value = original;
+    showLanguage(language);
   });
 
   function load() {
@@ -55,6 +80,7 @@ function initializeTranslation() {
       if (!select) return;
       select.setAttribute("aria-label", window.gtranslateSettings.select_language_label);
       status.textContent = "";
+      showLanguage(select.value?.split("|").at(-1));
       clearTimeout(timeout);
       observer.disconnect();
     });

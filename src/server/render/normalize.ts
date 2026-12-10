@@ -111,7 +111,7 @@ function attributes(node: JSONContent): Record<string, unknown> {
       const src = sketchData ? sketchPng.safeParse(a.src).data : undefined;
       if (a.sketchData && !mediaId && !src) throw new AuthError(422, { error: "INVALID_DOCUMENT" });
       return {
-        mediaId, ...(src && { src, sketchData, pixelWidth: sketchWidth, pixelHeight: sketchHeight }), alt: string(a.alt, 500), caption: string(a.caption, 1000),
+        mediaId, ...(src && { src, sketchData, pixelWidth: sketchData?.canvasWidth ?? sketchWidth, pixelHeight: sketchData?.canvasHeight ?? sketchHeight }), alt: string(a.alt, 500), caption: string(a.caption, 1000),
         width: positive(width, 100) ?? 100, align: oneOf(["left", "center", "right"], a.align) ?? "center",
         wide: a.wide === true, decorative: a.decorative === true,
       };

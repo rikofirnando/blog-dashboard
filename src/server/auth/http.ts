@@ -15,7 +15,11 @@ export function api<Context = unknown>(handler: (request: Request, context: Cont
     try {
       return await handler(request, context);
     } catch (error) {
-      if (error instanceof AuthError) return json(error.body, error.status);
+      if (error instanceof AuthError) {
+        const response = json(error.body, error.status);
+        if (error.body.retryAfter) response.headers.set("Retry-After", String(error.body.retryAfter));
+        return response;
+      }
       console.error("Permintaan autentikasi atau administrasi gagal.");
       return json({ error: "INTERNAL_ERROR" }, 500);
     }

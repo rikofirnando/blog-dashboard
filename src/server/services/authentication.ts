@@ -48,7 +48,7 @@ export async function login(email: string, password: string, previous: string | 
     const [current] = await tx.select().from(users).where(eq(users.id, user.id));
     if (!current?.isActive || current.passwordHash !== user.passwordHash) throw invalidCredentials();
     await tx.update(authRateLimits).set({ failures: 0, lockedUntil: null }).where(eq(authRateLimits.key, key));
-    if (current.totpEnabled || current.isSuperAdmin) {
+    if (current.totpEnabled || current.isSuperAdmin || current.requireTotp) {
       const kind = current.totpEnabled ? "login" : "login_enroll";
       const setup = await startChallenge(tx, current, kind);
       return { stage: kind === "login" ? "verify" as const : "enroll" as const, ...setup };

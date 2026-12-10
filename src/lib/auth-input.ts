@@ -15,13 +15,19 @@ const grants = z.array(z.enum(permissionCodes)).max(permissionCodes.length)
   .transform((values) => [...new Set(values)]);
 const name = z.string().trim().min(1).max(120);
 
-export const createUserInput = z.object({ name, email, permissions: grants });
+const userPolicy = {
+  requireTotp: z.boolean().optional(), sessionLimit: z.number().int().min(1).max(50).nullable().optional(),
+};
+export const createUserInput = z.union([
+  z.object({ name, email, permissions: grants, superAdmin: z.boolean().optional(), ...userPolicy }),
+  z.object({ dummy: z.literal(true), name, permissions: grants, ...userPolicy }),
+]);
 export const mutateUserInput = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("update"), name: name.optional(), active: z.boolean().optional(),
-    superAdmin: z.boolean().optional(), permissions: grants.optional(),
+    superAdmin: z.boolean().optional(), permissions: grants.optional(), ...userPolicy,
   }),
-  z.object({ action: z.enum(["reset-password", "reset-2fa"]) }),
+  z.object({ action: z.enum(["reset-password", "reset-2fa", "delete-dummy", "simulate-dummy"]) }),
 ]);
 const linkedin = z.string().trim().max(2048).refine((value) => {
   if (!value) return true;

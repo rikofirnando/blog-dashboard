@@ -2,6 +2,8 @@ import { Icon } from "@/components/ui/icon";
 import type { DashboardNotification } from "@/lib/dashboard-notifications";
 
 const labels = {
+  feedback: ["Feedback baru", "New feedback", "comment"],
+  ad_request: ["Pengajuan iklan baru", "New advertising inquiry", "image"],
   comment: ["Komentar baru", "New comment", "comment"],
   pending: ["Komentar menunggu moderasi", "Comment awaiting moderation", "comment"],
   scheduled: ["Artikel dijadwalkan", "Article scheduled", "calendar"],

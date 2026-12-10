@@ -97,7 +97,7 @@ export async function mutateProfile(token: string | undefined, data: z.infer<typ
         if (user.totpEnabled) throw conflict("TOTP_ALREADY_ENABLED");
         return startChallenge(tx, user, "profile_enroll", actor.sessionId);
       case "disable-2fa":
-        if (user.isSuperAdmin) throw conflict("TOTP_REQUIRED");
+        if (user.isSuperAdmin || user.requireTotp) throw conflict("TOTP_REQUIRED");
         if (!user.totpSecret || await validTotpStep(user, user.totpSecret, data.code, false) === undefined) {
           throw invalidCredentials();
         }

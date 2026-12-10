@@ -146,7 +146,7 @@ export function DashboardHeader({ user, access, title, actions, children }: {
             </button>
           ))}
         </>}</DataPopup>
-        <ThemeToggle locale={english ? "en" : "id"} compact className={`inline-flex shrink-0 items-center focus-visible:outline-focus ${control}`} />
+        <ThemeToggle locale={english ? "en" : "id"} className={`inline-flex shrink-0 items-center focus-visible:outline-focus ${control}`} />
         <DataPopup label={unread ? `${notifications} (${unread})` : notifications} triggerClass={control} triggerContent={<>
           <Icon name="bell" />
           {unread > 0 && <span className="absolute right-0.5 top-0.5 min-w-4 rounded-full bg-accent px-1 text-[10px] font-bold leading-4 text-[var(--color-on-accent)]">

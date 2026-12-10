@@ -352,11 +352,11 @@ Halaman `/admin/users` dapat diakses oleh pemegang `user:manage` (secara default
 - Syntax highlighting (Shiki, tema terang/gelap). Label bahasa dan ikon Copy muncul saat blok disorot atau kontrol mendapat fokus keyboard.
 - Toggle Light/Dark.
 - Kotak penulis, tanggal terbit, dan tanggal "diperbarui" (jika berbeda signifikan).
-- Navigasi seri (jika ada), artikel sebelumnya/berikutnya, dan **artikel terkait** (maksimal tiga kartu berdasarkan tag/kategori, kemudian artikel terbaru jika diperlukan). Tombol Semua Artikel berada di bawah grid.
+- Navigasi seri (jika ada) dan **artikel terkait** (maksimal tiga kartu berdasarkan tag/kategori, kemudian artikel terbaru jika diperlukan). Tombol Semua Artikel berada di bawah grid.
 - Bar Share di bawah penulis dan di akhir isi artikel memuat Facebook, Instagram, Threads, X, LinkedIn, Discord, WhatsApp, dan Telegram. Mode Postingan membuka share intent atau menyalin judul serta tautan untuk Instagram dan Discord. Mode Story membuat gambar PNG vertikal dan menyalin tautan artikel.
-- Header publik melekat saat digulir. Navigasi memuat Artikel, Kategori, Tentang, Portofolio, dan pencarian. Tombol Kembali ke atas tampil sesudah pembaca menggulir halaman. Ikon Terjemahkan di kiri toggle tema membuka pemilih GTranslate, tombol Teks Asli, dan akses ke Google Translate.
+- Header publik melekat saat digulir. Navigasi memuat Artikel, Kategori, Tentang, Portofolio, Feedback, Mau Iklan, dan pencarian inline. Footer memuat profil blog, navigasi, feed, dan privasi. Tombol Kembali ke atas tampil sesudah pembaca menggulir halaman. Ikon Terjemahkan di kiri toggle tema membuka pemilih GTranslate, tombol Teks Asli, dan akses ke Google Translate.
 - Banner iklan lokal dapat tampil di atas, tengah, bawah, dan sisi kanan artikel. Pengaturan meliputi sakelar global, slot dan banner, durasi, interval, serta jumlah klik penutup per halaman (default lima, jeda minimal satu detik antar-klik). Semua slot tanpa bingkai hanya ditayangkan mulai 1024 px. Slot kanan melekat di bawah navbar, dan kolom artikel meluas saat slot sudah ditutup tanpa mengubah lebar bingkai halaman. Status penutup direset saat membuka ulang halaman.
-- Bagian komentar sesuai `comment_mode` (§3.7) muncul tepat di bawah bar Share akhir, sebelum navigasi dan artikel terkait.
+- Bagian komentar sesuai `comment_mode` (§3.7) muncul tepat di bawah bar Share akhir, sebelum artikel terkait.
 - **SEO:** `<title>`, meta description, canonical, OpenGraph, Twitter Card, `hreflang`, JSON-LD `BlogPosting` + `BreadcrumbList`.
 - Artikel `draft`/`scheduled`/terhapus mengembalikan 404 untuk publik. Permalink lama di-redirect 301.
 
@@ -395,7 +395,7 @@ Halaman `/admin/users` dapat diakses oleh pemegang `user:manage` (secara default
 - Ringkasan: jumlah artikel per status, draf terakhir yang diedit, artikel terjadwal, komentar pending, status backup terakhir, dan ruang disk `/uploads`.
 - Daftar artikel: List/Grid dengan pencarian, popover Filter dan Sort, pratinjau, edit, serta aksi hapus satu atau beberapa item. Artikel, Pustaka Media, dan Scheduler memakai toast Undo selama tiga detik.
 - Trash: daftar artikel terhapus + restore. Hapus permanen otomatis setelah 30 hari.
-- **Stats** menampilkan jumlah, rata-rata per bulan, dan tanggal teraktif. Filter tahun, bulan, dan status memakai WIB. Grafik dan kalender membuka daftar artikel pada periode terpilih. Draf memakai tanggal dibuat.
+- **Stats** berada tepat di bawah Dashboard dan menampilkan jumlah artikel, rata-rata per bulan, tanggal teraktif, views dan pembaca unik. Tren kunjungan mendukung batang, garis, area, donat, dan kalender heatmap. Filter tahun, bulan, dan status memakai WIB. Grafik dan kalender membuka daftar artikel pada periode terpilih. Draf memakai tanggal dibuat.
 - Scheduler menyediakan 18 template nonaktif yang dapat diedit dan dilindungi dari penghapusan. Satu jam dapat dipakai pada beberapa tanggal bulanan. Target Keduanya menerbitkan artikel sebelum mengantrekan posting sosial. Scheduler menampilkan tabel rule, modal tambah/edit/jadwalkan artikel, dan tabel antrean. Tab Kategori, Tag, dan Seri memakai Filter, Sort, tombol Tambah, seleksi massal dengan Undo, nomor urut, dan jumlah artikel yang dapat dilihat. Aksi per item menautkan artikel terkait serta menyediakan ikon Edit dan Hapus.
 - Sidebar dashboard menempel di tepi kiri desktop dan menandai halaman aktif. Konten mengisi lebar yang tersisa. Ikon informasi berada di samping judul halaman. Pada layar kecil navigasi dibuka sebagai drawer. Pemilih bahasa, tema, notifikasi, dan menu avatar berada di kanan atas header. Tombol Keluar berada di bagian bawah sidebar.
 - `/admin/notifications` mencatat komentar baru (termasuk anonim yang menunggu moderasi), penjadwalan melalui rule, dan publikasi otomatis. Akses mengikuti izin moderasi dan keterbacaan artikel. Status baca tersimpan per akun.
@@ -886,3 +886,12 @@ Setiap fase dianggap selesai jika **Definition of Done (DoD)** terpenuhi: kode l
 4. **URL artikel EN.** Artikel ID dan EN sama-sama menggunakan `/p/[permalink]`. Bahasa ditentukan per artikel dan pasangan terjemahan ditandai dengan `hreflang`.
 5. **Acuan kapasitas minimum server rumah.** Gunakan 2 vCPU, RAM 4 GB, dan SSD minimal 64 GB di luar kapasitas penyimpanan media.
 6. **Analitik.** Umami self-hosted bersifat opsional mulai Fase 7.
+
+
+## 15. Pembaruan Blog Publik dan Dashboard
+
+- Pembaca dapat memberi satu reaksi per artikel, mengganti pilihan, atau membatalkannya. Kunjungan dan reaksi disimpan melalui endpoint terpisah agar cache dokumen publik tetap bisa dipakai.
+- Feedback dan pengajuan iklan masuk ke inbox masing-masing. Keduanya berbagi kuota tiga kiriman per hari WIB dan cooldown 30 detik. Atur SMTP, Telegram, dan WhatsApp dari Pengaturan untuk pengiriman melalui layanan tersebut. Bila aplikasi membuka draft email atau WhatsApp, status berubah saat admin memilih untuk membuka draft.
+- Sketsa menyimpan dimensi, objek, gambar, dan atribut gambar hasil ekspor agar bisa diedit ulang. URL gambar memakai izin CORS dari sumber gambar.
+- Pengguna dapat menerima preset peran, izin granular, kebijakan 2FA, dan batas sesi. Tester menggunakan tautan aktivasi sekali pakai dengan alamat `.test`. Simulasi menampilkan izin efektif tanpa berpindah akun. Akses audit tetap khusus Super Admin.
+- Verifikasi manual mencakup mengganti grafik dan memilih periode, mengubah atau menghapus reaksi, memberi feedback dan pengajuan iklan, membuka detail lewat lonceng, menyiapkan banner dari pengajuan, serta menyisipkan dan membuka ulang sketsa berukuran kustom.

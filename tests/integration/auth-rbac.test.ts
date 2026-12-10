@@ -16,7 +16,7 @@ import { POST as logout } from "../../src/app/api/auth/logout/route";
 import { POST as resetPassword } from "../../src/app/api/auth/reset-password/route";
 import { GET as getProfile, PATCH as patchProfile } from "../../src/app/api/auth/profile/route";
 import { getDb, getPool } from "../../src/db/client";
-import { auditLogs, authRateLimits, authTokens, categories, importJobs, media, postRevisions, posts, series, sessions, tags, userPermissions, users } from "../../src/db/schema";
+import { auditLogs, authRateLimits, authTokens, categories, importJobs, media, postRevisions, posts, publicSubmissions, series, sessions, tags, userPermissions, users } from "../../src/db/schema";
 import type { Permission } from "../../src/lib/permissions";
 import { digest, hashPassword, newToken, openTotp } from "../../src/server/auth/crypto";
 import { bootstrapAdmin } from "../../src/server/services/bootstrap-admin";
@@ -188,6 +188,7 @@ const methods = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
 
 type MatrixCase = { route: string; method: string; permission?: Permission; success: number; body?: unknown };
 const matrix: MatrixCase[] = [
+  { route: "submissions", method: "PATCH", permission: "feedback:manage", success: 200 },
   { route: "notifications", method: "GET", success: 200 },
   { route: "notifications", method: "PATCH", success: 200, body: { all: true } },
   { route: "scheduler", method: "POST", permission: "settings:manage", success: 200,
@@ -291,6 +292,12 @@ describe("AC-R5 matriks permission", () => {
         postId: id, title: post.title, contentJson: post.contentJson, version: post.version,
       }).returning();
       revisionId = snapshot.id;
+    }
+    if (route === "submissions") {
+      const [entry] = await db.insert(publicSubmissions).values({
+        kind: "feedback", category: "Fitur Blog", name: "Pembaca", email: "feedback@example.test", body: "Masukan untuk tulisan.",
+      }).returning();
+      body = { action: "status", id: entry.id, status: "archived" };
     }
     if (route === "posts/schedule" || route === "export") {
       const post = await article(permitted.id);
@@ -464,5 +471,42 @@ describe("Sesi, undangan, dan kata sandi", () => {
     const reset = await patchUser(req("/users/" + user.id, "PATCH", superCookie, { action: "reset-2fa" }), context(user.id));
     expect(reset.status).toBe(200);
     expect((await getProfile(req("/profile", "GET", sessionFrom(complete)), undefined)).status).toBe(401);
+  });
+});
+
+
+describe("Tester dan kebijakan sesi", () => {
+  it("membuat tester, mensimulasikan izin, mencabut sesi, dan menghapus tester", async () => {
+    const created = await inviteUser(req("/users", "POST", superCookie, { dummy: true, name: "Tester", permissions: ["post:read"] }), undefined);
+    expect(created.status).toBe(201);
+    const { link } = await created.json();
+    const [tester] = await getDb().select().from(users).where(eq(users.isDummy, true));
+    const patch = (body: unknown) => patchUser(req("/users/" + tester.id, "PATCH", superCookie, body), context(tester.id));
+    const result = await patch({ action: "simulate-dummy" });
+    expect((await result.json()).simulation).toMatchObject({ "post:read": true, "post:publish": false });
+    expect((await setPassword(acceptInvite, new URL(link).searchParams.get("token")!)).status).toBe(200);
+    const signedIn = await login(req("/login", "POST", undefined, { email: tester.email, password: fixturePassword }), undefined);
+    const cookie = sessionFrom(signedIn);
+    expect(cookie).toBeTruthy();
+    expect((await patch({ action: "update", active: false })).status).toBe(200);
+    expect((await getProfile(req("/profile", "GET", cookie), undefined)).status).toBe(401);
+    expect((await patch({ action: "update", active: true })).status).toBe(200);
+    expect((await patch({ action: "delete-dummy" })).status).toBe(200);
+    expect(await getDb().$count(users, eq(users.id, tester.id))).toBe(0);
+  });
+
+  it("membatasi sesi lama dan menerapkan 2FA wajib pada akun biasa", async () => {
+    const user = await fixture();
+    const patch = (body: unknown) => patchUser(req("/users/" + user.id, "PATCH", superCookie, body), context(user.id));
+    expect((await patch({ action: "update", sessionLimit: 1 })).status).toBe(200);
+    const signIn = () => login(req("/login", "POST", undefined, { email: user.email, password: fixturePassword }), undefined);
+    const older = sessionFrom(await signIn());
+    const current = sessionFrom(await signIn());
+    expect((await getProfile(req("/profile", "GET", older), undefined)).status).toBe(401);
+    expect((await getProfile(req("/profile", "GET", current), undefined)).status).toBe(200);
+    expect((await patch({ action: "update", requireTotp: true })).status).toBe(200);
+    const response = await signIn();
+    expect((await response.json()).stage).toBe("enroll");
+    expect(response.headers.get("Set-Cookie")).toBeNull();
   });
 });

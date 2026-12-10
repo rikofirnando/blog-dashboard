@@ -78,6 +78,7 @@ services:
       DATABASE_URL: *database-url
       APP_URL: ${APP_URL:?Set APP_URL}
       INTERNAL_APP_URL: http://app:3000
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
       PUBLIC_REVALIDATE_SECRET: ${PUBLIC_REVALIDATE_SECRET:-}
       CF_ZONE_ID: ${CF_ZONE_ID:-}
       CF_API_TOKEN: ${CF_API_TOKEN:-}

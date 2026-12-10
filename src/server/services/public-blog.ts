@@ -1,5 +1,5 @@
 import type { JSONContent } from "@tiptap/core";
-import { and, asc, desc, eq, exists, gt, inArray, isNull, lt, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, exists, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import { categories, media, postRedirects, posts, postTags, series, tags, users } from "../../db/schema";
 import { mediaUrl } from "../../lib/media-path";
@@ -109,22 +109,15 @@ export async function articleLinks(article: PublicArticle) {
   const sameTags = sql<number>`(SELECT count(*) FROM ${postTags} pt WHERE pt.post_id=${posts.id}
     AND pt.tag_id IN (SELECT tag_id FROM post_tags WHERE post_id=${article.id}))`;
   const sameCategory = article.categoryId ? eq(posts.categoryId, article.categoryId) : sql`false`;
-  const [translations, sequence, related, earlier, later] = await Promise.all([
+  const [translations, related] = await Promise.all([
     article.group ? db.select(mini).from(posts).where(and(publicPost, eq(posts.translationGroupId, article.group))) : [],
-    article.seriesId ? db.select(mini).from(posts).where(and(publicPost, eq(posts.seriesId, article.seriesId)))
-      .orderBy(asc(posts.seriesOrder), asc(posts.publishedAt), asc(posts.id)) : [],
     db.select({ ...cardFields, category: categories.name, categorySlug: categories.slug }).from(posts)
       .leftJoin(categories, eq(categories.id, posts.categoryId)).leftJoin(media, cover)
       .where(and(publicPost, sql`${posts.id} <> ${article.id}`))
       .orderBy(sql`${sameTags} DESC`, sql`CASE WHEN ${sameCategory} THEN 1 ELSE 0 END DESC`,
         sql`CASE WHEN ${posts.language} = ${article.language} THEN 1 ELSE 0 END DESC`, desc(posts.publishedAt), asc(posts.id)).limit(3),
-    article.seriesId ? [] : db.select(mini).from(posts).where(and(publicPost, eq(posts.language, article.language),
-      lt(posts.publishedAt, new Date(article.publishedAt!)))).orderBy(desc(posts.publishedAt)).limit(1),
-    article.seriesId ? [] : db.select(mini).from(posts).where(and(publicPost, eq(posts.language, article.language),
-      gt(posts.publishedAt, new Date(article.publishedAt!)))).orderBy(asc(posts.publishedAt)).limit(1),
   ]);
-  const at = sequence.findIndex((item) => item.permalink === article.permalink);
-  return { translations, previous: sequence[at - 1] ?? earlier[0], next: at >= 0 ? sequence[at + 1] : later[0], related };
+  return { translations, related };
 }
 
 export function articleCover(row: { coverPath: string | null; coverAlt: string | null; width: number | null; height: number | null }) {

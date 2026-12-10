@@ -5,7 +5,7 @@ import type { JSONContent } from "@tiptap/core";
 import { and, asc, desc, eq, exists, gt, ilike, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { getDb } from "../../db/client";
-import { categories, dashboardNotifications, media, postMedia, postRedirects, postRevisions, posts, postTags, schedulerTasks, series, tags, userPermissions, users } from "../../db/schema";
+import { articleVisits, categories, dashboardNotifications, media, postMedia, postRedirects, postRevisions, posts, postTags, schedulerTasks, series, tags, userPermissions, users } from "../../db/schema";
 import type { createPostInput, updatePostInput } from "../../lib/article-input";
 import { mediaUrl, mediaIdFromPath } from "../../lib/media-path";
 import type { exportInput } from "../../lib/export-input";
@@ -63,6 +63,8 @@ export async function listPosts(actor: Actor, filter: z.infer<typeof postListInp
     coverPath: media.storagePath, coverAlt: posts.coverAlt,
     id: posts.id, authorId: posts.authorId, title: posts.title, permalink: posts.permalink,
     status: posts.status, version: posts.version, language: posts.language, categoryId: posts.categoryId,
+    views: sql<number>`(select coalesce(sum(${articleVisits.views}), 0) from ${articleVisits} where ${articleVisits.postId} = ${posts.id})`.mapWith(Number),
+    readers: sql<number>`(select count(distinct ${articleVisits.reader}) from ${articleVisits} where ${articleVisits.postId} = ${posts.id})`.mapWith(Number),
     deletedAt: posts.deletedAt, publishedAt: posts.publishedAt, updatedAt: posts.updatedAt,
   }).from(posts).leftJoin(media, and(eq(media.id, posts.coverMediaId), eq(media.status, "ready"))).where(postFilters(db, actor, filter)).orderBy(filter.sort === "title" ? asc(posts.title) : filter.sort === "title-desc" ? desc(posts.title)
     : filter.sort === "oldest" ? asc(posts.updatedAt) : desc(posts.updatedAt), asc(posts.id))

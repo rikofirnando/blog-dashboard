@@ -23,6 +23,9 @@ export const users = pgTable("users", {
   avatarUrl: text("avatar_url"),
   isSuperAdmin: boolean("is_super_admin").notNull().default(false),
   isActive: boolean("is_active").notNull().default(true),
+  isDummy: boolean("is_dummy").notNull().default(false),
+  requireTotp: boolean("require_totp").notNull().default(false),
+  sessionLimit: integer("session_limit"),
   totpSecret: text("totp_secret"),
   totpLastStep: integer("totp_last_step"),
   totpEnabled: boolean("totp_enabled").notNull().default(false),
@@ -248,8 +251,9 @@ export const commentLikes = pgTable("comment_likes", {
 
 export const dashboardNotifications = pgTable("dashboard_notifications", {
   id: bigserial("id", { mode: "bigint" }).primaryKey(),
-  kind: text("kind", { enum: ["comment", "pending", "scheduled", "published"] }).notNull(),
-  postId: uuid("post_id").notNull().references(() => posts.id, { onDelete: "cascade" }),
+  kind: text("kind", { enum: ["comment", "pending", "scheduled", "published", "feedback", "ad_request"] }).notNull(),
+  postId: uuid("post_id").references(() => posts.id, { onDelete: "cascade" }),
+  submissionId: uuid("submission_id").references(() => publicSubmissions.id, { onDelete: "cascade" }),
   commentId: uuid("comment_id").references(() => comments.id, { onDelete: "cascade" }),
   title: text("title").notNull(),
   rule: text("rule"),
@@ -342,3 +346,38 @@ export const schedulerTasks = pgTable("scheduler_tasks", {
   index("scheduler_tasks_due_idx").on(table.dueAt).where(sql`${table.status} in ('queued', 'running')`),
   index("scheduler_tasks_rule_idx").on(table.ruleId),
 ]);
+
+export const articleVisits = pgTable("article_visits", {
+  postId: uuid("post_id").notNull().references(() => posts.id, { onDelete: "cascade" }),
+  day: varchar("day", { length: 10 }).notNull(),
+  reader: text("reader").notNull(),
+  views: integer("views").notNull().default(1),
+}, (table) => [primaryKey({ columns: [table.postId, table.day, table.reader] })]);
+
+export const articleReactions = pgTable("article_reactions", {
+  postId: uuid("post_id").notNull().references(() => posts.id, { onDelete: "cascade" }),
+  visitor: text("visitor").notNull(),
+  session: text("session"),
+  reaction: text("reaction", { enum: ["like", "love", "strong", "clapping", "salute", "okay"] }).notNull(),
+}, (table) => [primaryKey({ columns: [table.postId, table.visitor] }), uniqueIndex("article_reactions_session_idx").on(table.postId, table.session)]);
+
+export const publicSubmissions = pgTable("public_submissions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  kind: text("kind", { enum: ["feedback", "ad_request"] }).notNull(),
+  status: text("status", { enum: ["new", "replied", "archived", "approved", "rejected"] }).notNull().default("new"),
+  name: varchar("name", { length: 120 }).notNull(),
+  email: varchar("email", { length: 254 }).notNull(),
+  category: text("category").notNull(),
+  phone: varchar("phone", { length: 16 }),
+  body: text("body").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [index("public_submissions_kind_created_idx").on(table.kind, table.createdAt)]);
+
+export const submissionReplies = pgTable("submission_replies", {
+  id: uuid("id").primaryKey(),
+  submissionId: uuid("submission_id").notNull().references(() => publicSubmissions.id, { onDelete: "cascade" }),
+  channel: text("channel", { enum: ["email", "whatsapp"] }).notNull(),
+  messageHash: text("message_hash").notNull(),
+  state: text("state", { enum: ["sending", "manual", "sent"] }).notNull().default("sending"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});

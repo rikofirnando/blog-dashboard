@@ -79,7 +79,7 @@ export function ImageView({ node, updateAttributes, editor, selected }: NodeView
       <div data-image-node data-sketch-data={sketchData ? JSON.stringify(sketchData) : undefined} style={{ width: currentWidth + "%", marginInline: align === "center" ? "auto" : undefined, marginLeft: align === "right" ? "auto" : undefined }}>
         <div data-selected={selected || drag !== undefined || undefined} className="article-image-node relative rounded"
           onDoubleClick={editable && sketchData ? () => setPainting(true) : undefined}>
-          {(asset?.url || (sketchData && src)) ? <Image src={asset?.url || src} alt={decorative ? "" : alt ?? ""} width={asset?.width || (sketchData ? sketchWidth : 640)} height={asset?.height || (sketchData ? sketchHeight : 360)}
+          {(asset?.url || (sketchData && src)) ? <Image src={asset?.url || src} alt={decorative ? "" : alt ?? ""} width={asset?.width || (sketchData ? sketchData.canvasWidth ?? sketchWidth : 640)} height={asset?.height || (sketchData ? sketchData.canvasHeight ?? sketchHeight : 360)}
             unoptimized className="h-auto w-full rounded" /> : <p className="rounded bg-paper p-3 text-sm text-muted">Gambar sedang dimuat.</p>}
           {editable && sketchData && <button type="button" className="sketch-edit absolute right-2 top-2 rounded border border-rule bg-card px-2 py-1 text-sm font-semibold text-accent focus-visible:outline-focus"
             onClick={() => setPainting(true)}>Edit Coretan</button>}
@@ -102,7 +102,8 @@ export function ImageView({ node, updateAttributes, editor, selected }: NodeView
     </div>
     {painting && <PaintDialog initial={sketchData} initialAlt={alt} close={() => setPainting(false)}
       save={(data, png, nextAlt) => {
-        const attrs = { ...node.attrs, sketchData: data, src: png, alt: nextAlt };
+        const attrs = { ...node.attrs, sketchData: data, src: png, alt: nextAlt,
+          pixelWidth: data.canvasWidth ?? sketchWidth, pixelHeight: data.canvasHeight ?? sketchHeight };
         if (!sketchFitsDocument(editor.getJSON(), attrs, node.attrs)) return false;
         updateAttributes(attrs);
         return true;

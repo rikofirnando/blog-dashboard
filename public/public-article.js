@@ -1,8 +1,12 @@
 (() => {
   const article = document.querySelector("[data-article-presentation]");
   if (!article) return;
+  const body = article.querySelector("[data-article-body]") ?? article;
+  const header = document.querySelector("[data-public-header]");
   const en = article.lang === "en";
   const bar = document.querySelector("[data-reading-bar]");
+  const meter = document.querySelector("[data-toc-progress]");
+  const percent = document.querySelector("[data-toc-percent]");
   const toc = document.querySelector("[data-toc-scroll]");
   const index = [...(toc?.querySelectorAll("a") ?? [])].map((link) => [
     document.getElementById(decodeURIComponent(link.hash.slice(1))), link,
@@ -20,8 +24,12 @@
 
   function update() {
     frame = 0;
-    const { top, height } = article.getBoundingClientRect();
-    const progress = Math.min(1, Math.max(0, -top / Math.max(1, height - innerHeight)));
+    const { top, height } = body.getBoundingClientRect();
+    const headerBottom = header?.getBoundingClientRect().bottom ?? 0;
+    const travel = height - (innerHeight - headerBottom);
+    const progress = travel > 0 ? Math.min(1, Math.max(0, (headerBottom - top) / travel)) : Number(top + height <= innerHeight);
+    const value = Math.round(progress * 100);
+    if (meter && meter.value !== value) { meter.value = value; percent.textContent = value + "%"; }
     if (bar) bar.style.transform = `scaleX(${progress})`;
     const atBottom = scrollY > 0 && Math.ceil(scrollY + innerHeight) >= document.documentElement.scrollHeight;
     const current = index.findLast(([heading]) => {
@@ -39,7 +47,7 @@
   addEventListener("scroll", schedule, { passive: true });
   addEventListener("resize", () => { schedule(); centerActiveLink(); }, { passive: true });
   toc?.closest("details")?.addEventListener("toggle", () => centerActiveLink());
-  new ResizeObserver(schedule).observe(article);
+  new ResizeObserver(schedule).observe(body);
   for (const [heading, link] of index) {
     link.addEventListener("click", (event) => {
       if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
