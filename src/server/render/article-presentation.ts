@@ -3,10 +3,12 @@ import { toHtml } from "hast-util-to-html";
 import rehypeParse from "rehype-parse";
 import { unified } from "unified";
 import { headingSlug } from "../../lib/slugs";
+import { parseYouTube, youtubePlayerUrl, youtubeWatchUrl } from "../../lib/embeds";
+import { youtubeTitle } from "./youtube-title";
 
 const parser = unified().use(rehypeParse, { fragment: true });
 const heading = /^h[2-6]$/;
-const marker = /^\s*\[!([\w-]+)\]/i;
+const marker = /^[ \t]*\[!([^\]\s]+)\]/u;
 const wiki = /\[\[#([^\][|\n]+)(?:\|([^\][\n]+))?\]\]/gu;
 const callouts = {
   info: ["Info", "Info", "M12 11v5m0-8h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z"],
@@ -31,11 +33,18 @@ function textOf(node: RootContent): string {
   return node.type === "element" ? node.children.map(textOf).join("") : "";
 }
 
+function openingText(node: RootContent | undefined): Text | undefined {
+  if (node?.type === "text") return node;
+  if (node?.type === "element" && ["span", "strong", "em", "u", "s", "sub", "sup", "mark"].includes(node.tagName)) {
+    return openingText(node.children[0]);
+  }
+}
+
 function applyCallout(node: Element, locale: "id" | "en") {
   const first = node.children.find((child) => child.type !== "text" || child.value.trim());
   if (first?.type !== "element" || first.tagName !== "p") return;
-  const start = first.children[0];
-  if (start?.type !== "text") return;
+  const start = openingText(first.children[0]);
+  if (!start) return;
   const match = marker.exec(start.value);
   if (!match) return;
   const key = match[1].toLowerCase();
@@ -63,11 +72,41 @@ function applyCallout(node: Element, locale: "id" | "en") {
   ]));
 }
 
-export function presentArticleHtml(sanitizedHtml: string, locale: "id" | "en") {
-  // The caller supplies the stored or freshly rendered output of sanitizeArticle.
+const isElement = (node: RootContent): node is Element => node.type === "element";
+const iframe = (node: RootContent): node is Element => isElement(node) && node.tagName === "iframe";
+
+function youtubeFacade(video: NonNullable<ReturnType<typeof parseYouTube>>, title: string, locale: "id" | "en") {
+  const en = locale === "en";
+  const src = new URL(youtubePlayerUrl(video));
+  src.searchParams.set("autoplay", "1");
+  src.searchParams.set("rel", "0");
+  src.searchParams.set("playsinline", "1");
+  return element("article-youtube", { dataTestid: "youtube-embed", dataPlayer: src.href, dataTitle: title }, [
+    element("div", { className: ["youtube-stage", "aspect-video"] }, [
+      element("button", { type: "button", ariaLabel: (en ? "Play video: " : "Putar video: ") + title, dataTestid: "youtube-play-button" }, [
+        element("img", { src: `https://i.ytimg.com/vi/${video.id}/maxresdefault.jpg`, alt: title, width: 1280, height: 720,
+          loading: "lazy", decoding: "async", referrerPolicy: "no-referrer" }),
+        element("svg", { className: ["youtube-play-icon"], viewBox: "0 0 68 48", ariaHidden: "true", focusable: "false" }, [
+          element("rect", { width: 68, height: 48, rx: "13" }),
+          element("path", { d: "M27 14v20l18-10Z" }),
+        ]),
+        element("span", { className: ["youtube-title"], ariaHidden: "true" }, [
+          element("span", { className: ["youtube-badge"] }, [text("YouTube")]),
+          element("span", {}, [text(title)]),
+        ]),
+      ]),
+    ]),
+    element("a", { className: ["youtube-watch-link"], href: youtubeWatchUrl(video), target: "_blank", rel: ["noopener", "noreferrer"] }, [
+      text(en ? "Watch on YouTube ↗" : "Tonton di YouTube ↗"),
+    ]),
+  ]);
+}
+
+export async function presentArticleHtml(sanitizedHtml: string, locale: "id" | "en", { deferVimeo = false } = {}) {
   const tree = parser.parse(sanitizedHtml) as Root;
   const targets = new Map<string, string>();
   const ids = new Set<string>();
+  const videos: { figure: Element; player: Element; video: NonNullable<ReturnType<typeof parseYouTube>> }[] = [];
 
   function collect(nodes: RootContent[]) {
     for (const node of nodes) {
@@ -78,6 +117,19 @@ export function presentArticleHtml(sanitizedHtml: string, locale: "id" | "en") {
         const stem = headingSlug(textOf(node));
         if (!targets.has(stem)) targets.set(stem, id);
       }
+      if (node.tagName === "figure" && "dataEmbed" in node.properties) {
+        const player = node.children.find(iframe);
+        const src = player?.properties.src;
+        if (player && typeof src === "string") {
+          const video = parseYouTube(src);
+          if (video) videos.push({ figure: node, player, video });
+          else if (deferVimeo && src.startsWith("https://player.vimeo.com/video/")) {
+            delete player.properties.src;
+            player.properties.dataPlayer = src;
+            player.properties.hidden = true;
+          }
+        }
+      }
       collect(node.children);
     }
   }
@@ -87,7 +139,8 @@ export function presentArticleHtml(sanitizedHtml: string, locale: "id" | "en") {
     let cursor = 0;
     for (const match of value.matchAll(wiki)) {
       const label = match[1].trim();
-      const id = ids.has(label) ? label : targets.get(headingSlug(label));
+      const slug = headingSlug(label);
+      const id = ids.has(label) ? label : targets.get(slug) ?? (ids.has(slug) ? slug : undefined);
       if (!id) continue;
       nodes.push(text(value.slice(cursor, match.index)), element("a", {
         href: "#" + encodeURIComponent(id), className: ["article-wikilink"],
@@ -102,9 +155,28 @@ export function presentArticleHtml(sanitizedHtml: string, locale: "id" | "en") {
     return nodes.flatMap((node): Element["children"] => {
       if (node.type === "text") return wikilinks(node.value);
       if (node.type === "doctype") return [];
-      if (node.type !== "element" || ["pre", "code", "a", "iframe", "textarea"].includes(node.tagName)) return [node];
+      if (node.type !== "element") return [node];
+      if (node.tagName === "pre" && !("dataMath" in node.properties)) {
+        const code = node.children.find((part): part is Element => isElement(part) && part.tagName === "code");
+        if (code) {
+          const language = node.properties.dataLanguage ?? (Array.isArray(code.properties.className)
+            ? code.properties.className.find((name) => String(name).startsWith("language-"))?.toString().slice(9)
+            : undefined) ?? "text";
+          node.properties.translate = "no";
+          return [element("div", { className: ["article-code-block"], dataCodeReadOnly: "" }, [
+            element("article-code-toolbar", { dataLanguage: language }), node,
+          ])];
+        }
+      }
+      if (["pre", "code", "a", "iframe", "textarea"].includes(node.tagName)) return [node];
       if (node.tagName === "blockquote") applyCallout(node, locale);
       node.children = decorate(node.children);
+      if ((node.tagName === "h2" || node.tagName === "h3") && typeof node.properties.id === "string") {
+        const label = (locale === "en" ? "Copy link to " : "Salin tautan ke ") + textOf(node).trim();
+        node.children.push(element("button", {
+          className: ["article-heading-copy"], type: "button", dataHeadingCopy: "", ariaLabel: label, title: label,
+        }, [element("span", { ariaHidden: "true" }, [text("#")])]));
+      }
       if (node.tagName === "table") return [element("div", { className: ["article-table-scroll"], tabIndex: 0,
         role: "region", ariaLabel: locale === "en" ? "Scrollable table" : "Tabel yang dapat digulir" }, [node])];
       return [node];
@@ -113,5 +185,16 @@ export function presentArticleHtml(sanitizedHtml: string, locale: "id" | "en") {
 
   collect(tree.children);
   tree.children = decorate(tree.children);
+  const titles = new Map<string, ReturnType<typeof youtubeTitle>>();
+  await Promise.all(videos.map(async ({ figure, player, video }) => {
+    let remoteTitle = titles.get(video.id);
+    if (!remoteTitle) {
+      remoteTitle = youtubeTitle(video.id);
+      titles.set(video.id, remoteTitle);
+    }
+    const caption = figure.children.find((child) => isElement(child) && child.tagName === "figcaption");
+    const title = await remoteTitle || (caption && textOf(caption).trim()) || (locale === "en" ? "YouTube video" : "Video YouTube");
+    figure.children[figure.children.indexOf(player)] = youtubeFacade(video, title, locale);
+  }));
   return toHtml(tree);
 }

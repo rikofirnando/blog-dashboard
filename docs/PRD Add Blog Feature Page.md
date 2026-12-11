@@ -186,7 +186,7 @@ Portofolio (GitHub Pages) ──► GET /api/public/posts (CORS) / JSON hasil bu
 - **Galeri** opsional (grid 2–3 kolom). *Nice-to-have*, boleh ditunda.
 - **Video lokal:** `.mp4`, `.webm`, `.ogg`, `.mov`, dan `.mkv`, maksimal **95 MB** per file (batas Cloudflare Free 100 MB). Diunggah via tus. Thumbnail poster bisa diunggah manual atau diambil otomatis dari frame pertama (ffmpeg di worker). Atribut `preload="metadata"`, `controls`, `playsinline`. Ikon info di modal merinci format unggahan. Pemutaran mengikuti dukungan codec browser. Untuk video lebih besar, UI menyarankan embed YouTube.
 - **Embed video online:** YouTube (dirender sebagai `youtube-nocookie.com`) dan Vimeo. URL file HTTPS MP4, WebM, dan OGV dirender sebagai video. Embed mendukung rasio 16:9 / 4:3 / 9:16. Video dapat diratakan kiri, tengah, atau kanan, serta diubah ukurannya lewat preset 50%, 75%, 100% atau dengan menyeret handle. Editor menyediakan aksi ganti URL dan hapus. Lebar serta perataan dipertahankan dalam JSON, HTML, dan Markdown.
-  - Di halaman publik memakai pola **facade** (thumbnail + tombol play; iframe baru dimuat saat diklik) demi performa.
+  - Artikel dan pratinjau menampilkan kartu YouTube 16:9 dengan thumbnail, judul, dan tombol putar. Iframe privasi dimuat dan memulai video pada klik pertama, mengikuti waktu mulai dari URL. Tautan ke YouTube tersedia saat JavaScript dimatikan.
   - Video unggahan dan URL file langsung memiliki pemilih kecepatan 0.25x–4x di bar pemutar. Toolbar pengaturan mengikuti lebar dan perataan blok. Kedua sudut bawah dapat diseret. Editor menyediakan penggantian media dan caption opsional.
 - **Audio:** unggah MP3, WAV, Ogg, M4A, AAC, dan FLAC atau gunakan URL HTTPS. Pemutar di editor, pratinjau, dan halaman baca menyediakan play/pause, pencarian posisi dan durasi, enam kecepatan 0,5×–2×, volume, serta mute. Pratinjau email memakai tautan audio.
 - **Embed lain (opsional):** GitHub Gist, CodePen, X/Twitter post. Semua iframe/embed melewati **allowlist domain**.
@@ -348,8 +348,8 @@ Halaman `/admin/users` dapat diakses oleh pemegang `user:manage` (secara default
 #### 3.6.2 Halaman Baca Artikel (`/p/[permalink]`)
 - Scroll reading progress bar dan daftar isi aktif untuk artikel dengan heading. Header menautkan nama penulis ke profil publik berisi foto, bio, LinkedIn, dan grid tiga kolom dengan 12 artikel per halaman. Pencarian pada profil dapat mencakup penulis tersebut atau semua penulis dan memperbarui pagination. Foto, bio, dan LinkedIn diatur di Profil saya.
 - Estimasi waktu baca (≈ 200 kata/menit, +10 detik per gambar). Dihitung saat simpan.
-- **Table of Contents otomatis** dari heading level 1–3 editor (`h2`–`h4` di HTML). Lebar sidebar desktop 215 px dengan teks 12,5 px dan scroll internal dengan tinggi panel sekitar 360 px, sticky di desktop, collapsible di mobile, dan scroll-spy menjaga tautan aktif terlihat.
-- Syntax highlighting (Shiki, tema terang/gelap). Label bahasa dan ikon Copy muncul saat blok disorot atau kontrol mendapat fokus keyboard.
+- **Daftar Isi** memakai ID heading yang sama dengan wikilink. Sidebar 288 px melekat di bawah header desktop dan menjadi akordeon di atas artikel pada layar sempit. Progres baca tampil di atas kartu, dan indikator mengikuti bagian aktif.
+- Syntax highlighting (Shiki, tema terang/gelap) memakai bilah bahasa dan tombol Salin di setiap blok kode. Artikel dan pratinjau menampilkan callout Markdown, wikilink internal, dan tabel yang dapat digulir pada layar sempit.
 - Toggle Light/Dark.
 - Kotak penulis, tanggal terbit, dan tanggal "diperbarui" (jika berbeda signifikan).
 - Navigasi seri (jika ada) dan **artikel terkait** (maksimal tiga kartu berdasarkan tag/kategori, kemudian artikel terbaru jika diperlukan). Tombol Semua Artikel berada di bawah grid.

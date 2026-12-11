@@ -4,6 +4,8 @@ const panel = document.querySelector("[data-article-reactions]");
 if (panel) {
   const buttons = [...panel.querySelectorAll("[data-reaction]")];
   const status = panel.querySelector("[role=status]");
+  const en = panel.closest("[lang]")?.lang === "en";
+  const numbers = new Intl.NumberFormat(en ? "en-GB" : "id-ID");
   let selected = null;
 
   async function update(action, reaction) {
@@ -20,11 +22,11 @@ if (panel) {
       for (const button of buttons) {
         button.setAttribute("aria-pressed", String(button.dataset.reaction === selected));
         const count = button.querySelector("[data-count]");
-        count.textContent = state.counts[button.dataset.reaction] ?? 0;
+        count.textContent = numbers.format(state.counts[button.dataset.reaction] ?? 0);
         count.hidden = false;
       }
     } catch {
-      status.textContent = panel.closest("[lang]")?.lang === "en" ? "Reactions are unavailable." : "Reaksi belum dapat dimuat.";
+      status.textContent = en ? "Reactions are unavailable." : "Reaksi belum dapat dimuat.";
     } finally {
       buttons.forEach((button) => { button.disabled = false; });
     }

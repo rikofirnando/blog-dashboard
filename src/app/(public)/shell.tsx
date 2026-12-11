@@ -10,17 +10,18 @@ export const formatDate = (value: Date | string | null, locale: Locale) => value
 
 const links = [
   ["/articles", "Artikel", "Articles"], ["/category", "Kategori", "Categories"],
-  ["/about", "Tentang", "About"],
+  ["/latihan", "Latihan", "Practice"], ["/about", "Tentang", "About"],
   ["/feedback", "Feedback", "Feedback"], ["/mau-iklan", "Mau Iklan", "Advertise"],
 ] as const;
 
-export function Shell({ locale = "id", categories = [], currentPath = "", children }: {
-  locale?: Locale; categories?: Category[]; currentPath?: string; children: React.ReactNode;
+export function Shell({ locale = "id", categories = [], currentPath = "", localeLinks, themeControl, children }: {
+  locale?: Locale; categories?: Category[]; currentPath?: string; localeLinks?: Record<Locale, string>; themeControl?: React.ReactNode; children: React.ReactNode;
 }) {
   const en = locale === "en";
   const localized = (href: string) => en ? href.replace(/^(.*?)(#.*)?$/, "$1?lang=en$2") : href;
   const popular = [...categories].sort((a, b) => (b.count ?? 0) - (a.count ?? 0)).slice(0, 5);
   const navLink = (href: string, label: string) => <a className="public-nav-control" href={localized(href)}
+    data-testid={href === "/latihan" ? "public-practice-navigation-link" : undefined}
     aria-current={href === currentPath ? "page" : undefined}>{label}</a>;
   return <div lang={locale} className="public-shell">
     <a className="public-skip sr-only focus:not-sr-only" href="#main">{en ? "Skip to content" : "Lewati ke konten"}</a>
@@ -53,7 +54,7 @@ export function Shell({ locale = "id", categories = [], currentPath = "", childr
         </nav>
         <div className="public-header-tools">
           <div className="public-header-search"><SearchBar locale={locale} compact testId="public-header-search" params={en ? { lang: "en" } : undefined} /></div>
-          <details data-public-disclosure data-public-translate translate="no" className="notranslate relative">
+          <details data-public-disclosure data-public-translate={localeLinks ? undefined : true} translate="no" className="notranslate relative">
             <summary className={themeButtonClass + " public-translate-trigger"} aria-label={en ? "Translate" : "Terjemahkan"}>
               <Icon name="globe" />
             </summary>
@@ -62,21 +63,27 @@ export function Shell({ locale = "id", categories = [], currentPath = "", childr
                 <strong>{en ? "Language" : "Bahasa"}</strong>
                 <span data-current-language className="public-count">{locale.toUpperCase()}</span>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {[["id", "Indonesia"], ["en", "English"]].map(([code, label]) => <button type="button" data-translate-language={code} key={code}
-                  aria-pressed={locale === code} className="public-button public-secondary flex-1">{label}</button>)}
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <div data-translate-picker className="min-w-0 flex-1 empty:hidden" />
-                <button className="public-button public-secondary" type="button" data-translate-reset>{en ? "Original text" : "Teks Asli"}</button>
-              </div>
-              <p data-translate-status role="status" className="empty:hidden text-xs text-muted" />
-              <a data-translate-fallback href="https://translate.google.com/?op=websites" target="_blank" rel="noopener noreferrer"
-                className="text-xs text-accent underline">{en ? "Open in Google Translate" : "Buka di Google Translate"}</a>
+              {localeLinks ? <div className="flex flex-wrap items-center gap-2">
+                {(["id", "en"] as const).map((code) => <a key={code} href={localeLinks[code]} lang={code}
+                  aria-current={locale === code ? "page" : undefined} className="public-button public-secondary flex-1"
+                  data-testid={`public-language-${code}-link`}>{code === "id" ? "Indonesia" : "English"}</a>)}
+              </div> : <>
+                <div className="flex flex-wrap items-center gap-2">
+                  {[["id", "Indonesia"], ["en", "English"]].map(([code, label]) => <button type="button" data-translate-language={code} key={code}
+                    aria-pressed={locale === code} className="public-button public-secondary flex-1">{label}</button>)}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div data-translate-picker className="min-w-0 flex-1 empty:hidden" />
+                  <button className="public-button public-secondary" type="button" data-translate-reset>{en ? "Original text" : "Teks Asli"}</button>
+                </div>
+                <p data-translate-status role="status" className="empty:hidden text-xs text-muted" />
+                <a data-translate-fallback href="https://translate.google.com/?op=websites" target="_blank" rel="noopener noreferrer"
+                  className="text-xs text-accent underline">{en ? "Open in Google Translate" : "Buka di Google Translate"}</a>
+              </>}
             </div>
           </details>
-          <button type="button" data-blog-theme className={themeButtonClass} aria-pressed={false}
-            aria-label={en ? "Toggle theme" : "Ganti tema"}><ThemeGlyphs /></button>
+          {themeControl ?? <button type="button" data-blog-theme className={themeButtonClass} aria-pressed={false}
+            aria-label={en ? "Toggle theme" : "Ganti tema"}><ThemeGlyphs /></button>}
         </div>
       </div>
     </header>
@@ -91,7 +98,7 @@ export function Shell({ locale = "id", categories = [], currentPath = "", childr
           <a href={portfolioUrl} className="public-pill"><Icon name="globe" small />{portfolioDomain}</a>
         </div>
         <nav aria-label={en ? "Explore" : "Jelajahi"}><h2>{en ? "Explore" : "Jelajahi"}</h2>
-          <ul>{links.slice(0, 4).map(([href, id, label]) => <li key={href}><a href={localized(href)}>{en ? label : id}</a></li>)}</ul>
+          <ul>{links.slice(0, 5).map(([href, id, label]) => <li key={href}><a href={localized(href)} data-testid={href === "/latihan" ? "public-practice-footer-link" : undefined}>{en ? label : id}</a></li>)}</ul>
         </nav>
         {popular.length > 0 && <nav aria-label={en ? "Popular categories" : "Kategori Populer"}><h2>{en ? "Popular categories" : "Kategori Populer"}</h2>
           <ul>{popular.map(({ slug, name }) => <li key={slug}><a href={localized("/category/" + slug)}>{name}</a></li>)}</ul>

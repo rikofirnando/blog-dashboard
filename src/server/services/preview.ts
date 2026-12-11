@@ -62,7 +62,7 @@ export async function projectPreview(data: z.infer<typeof previewInput>): Promis
   const title = data.title || (data.language === "id" ? "Tanpa judul" : "Untitled");
   const cover = coverUrl && coverRow ? { url: coverUrl, alt: data.coverAlt ?? "", width: coverRow.width, height: coverRow.height } : undefined;
   return {
-    title, language: data.language, html: presentArticleHtml(rendered.contentHtml, data.uiLanguage ?? data.language), readingMinutes: rendered.readingMinutes, cover,
+    title, language: data.language, html: await presentArticleHtml(rendered.contentHtml, data.uiLanguage ?? data.language), readingMinutes: rendered.readingMinutes, cover,
     emailHtml: emailBody(rendered.contentHtml, url, data.uiLanguage ?? data.language, coverUrl),
     emailDarkHtml: emailBody(rendered.contentHtml, url, data.uiLanguage ?? data.language, coverUrl, true),
     seoTitle: data.seoTitle || title, category: category?.name, description: data.metaDescription || rendered.excerpt, url,

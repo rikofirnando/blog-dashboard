@@ -156,7 +156,7 @@ function buildDocument(file: string, parsed: RootContent[], notionTitle?: string
       const asset = ref && context.assets.get(ref.file);
       if (!asset) {
         const embed = normalizeEmbed(fileLink);
-        if (embed && el.tagName !== "img") return { type: "onlineEmbed", attrs: { src: embed } };
+        if (embed && el.tagName !== "img") return { type: "onlineEmbed", attrs: { src: embed, caption: prop(el, "title") || undefined } };
         context.failed(ref?.file ?? fileLink, "Aset tidak tersedia.");
         return;
       }
@@ -276,17 +276,18 @@ function buildDocument(file: string, parsed: RootContent[], notionTitle?: string
           content: contents.length ? contents : [paragraph()] }];
       }
       if (name === "figure") {
+        const caption = direct.find((part) => part.tagName === "figcaption")?.children.map(text).join("");
         const element = find(node, (candidate) => ["img", "video", "iframe"].includes(candidate.tagName));
         if (element) {
           const asset = assetNode(element);
-          if (asset?.type === "resizableImage") asset.attrs = { ...asset.attrs, caption: direct.find((part) => part.tagName === "figcaption")?.children.map(text).join("") };
+          if (asset && caption && ["resizableImage", "onlineEmbed"].includes(asset.type ?? "")) asset.attrs = { ...asset.attrs, caption };
           return asset ? [asset] : [];
         }
         const anchor = find(node, (candidate) => candidate.tagName === "a");
         if (anchor) {
           const href = prop(anchor, "href");
           const embed = normalizeEmbed(href);
-          if (embed && (cls(node, "embed") || cls(node, "video"))) return [{ type: "onlineEmbed", attrs: { src: embed } }];
+          if (embed && (cls(node, "embed") || cls(node, "video"))) return [{ type: "onlineEmbed", attrs: { src: embed, caption } }];
           if (/\.(?:mp4|webm|pdf)(?:[?#]|$)/i.test(href)) {
             const asset = assetNode(anchor);
             if (asset) return [asset];

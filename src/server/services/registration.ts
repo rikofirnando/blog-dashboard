@@ -44,7 +44,7 @@ export async function register(data: z.output<typeof registrationInput>, details
 
     const [existing] = await tx.select({ id: users.id }).from(users)
       .where(or(eq(users.email, data.email), eq(users.phoneNumber, data.phone))).limit(1);
-    const [prior] = await tx.select().from(registrationRequests).where(or(eq(registrationRequests.email, data.email),
+    const [prior] = await tx.select({ id: registrationRequests.id }).from(registrationRequests).where(or(eq(registrationRequests.email, data.email),
       eq(registrationRequests.phone, data.phone))).limit(1);
     if (existing || prior) throw conflict("REGISTRATION_EXISTS");
     if (policy.uniqueDeviceIp) {

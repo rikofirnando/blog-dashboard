@@ -25,7 +25,9 @@ describe.skipIf(!testDatabaseUrl)("Fondasi PostgreSQL 16", () => {
       "ad_banner_stats", "article_reactions", "article_visits", "audit_logs", "auth_challenges", "auth_rate_limits", "auth_tokens",
       "better_auth_accounts", "better_auth_sessions", "better_auth_two_factors", "better_auth_verifications",
       "categories", "comment_likes", "comments", "dashboard_notification_reads", "dashboard_notifications", "import_jobs", "media",
-      "otp_challenges", "permissions", "post_media", "post_redirects", "post_revisions", "post_tags", "posts", "public_submissions",
+      "otp_challenges", "permissions", "post_media", "post_redirects", "post_revisions", "post_tags", "posts", "practice_cart_items", "practice_orders",
+      "practice_products", "practice_rate_limits", "practice_seed_inventory", "practice_sessions", "practice_settings",
+      "practice_users", "practice_workspaces", "public_submissions",
       "registration_invites", "registration_requests", "scheduler_rules", "scheduler_tasks",
       "series", "sessions", "site_settings", "submission_replies", "tags", "user_permissions", "users",
     ]);

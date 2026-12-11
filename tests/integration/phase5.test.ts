@@ -20,6 +20,7 @@ import { permissionCatalog } from "../../src/lib/permissions";
 import { digest, newToken } from "../../src/server/auth/crypto";
 import { notionArchives, notionExpiry } from "../../src/server/notion/storage";
 import { validateEntry } from "../../src/server/notion/zip";
+import { presentArticleHtml } from "../../src/server/render/article-presentation";
 import { purgeNotionUploads } from "../../src/server/services/notion-import";
 import { editorPreview, issuePreview, readPreview, sharedPreview, signPreview } from "../../src/server/services/preview";
 import { registerJobs } from "../../src/worker/jobs";
@@ -149,7 +150,8 @@ it("AC-P1 konten editor sama dengan HTML publikasi dan preview bertanda tangan",
   const final = await publish(http("/api/admin/posts/" + post.id + "/publish", "POST",
     JSON.stringify({ version: post.version }), json), context({ id: post.id }));
   expect(final.status, await final.clone().text()).toBe(200);
-  expect((await final.json()).contentHtml).toBe(before.html);
+  const { contentHtml } = await final.json();
+  expect(await presentArticleHtml(contentHtml, input.language, { deferVimeo: true })).toBe(before.html);
   expect(await sharedPreview(signed)).toEqual(before);
 });
 

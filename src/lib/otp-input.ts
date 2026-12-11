@@ -1,13 +1,13 @@
 import { z } from "zod";
-import { email, telegramChatId } from "./auth-input";
+import { authPhone, email, telegramChatId } from "./auth-input";
 
 export const otpChannel = z.enum(["email", "whatsapp", "telegram"]);
+export const otpStatusInput = z.strictObject({ channel: otpChannel });
 export type OtpChannel = z.infer<typeof otpChannel>;
 
-export const internationalPhone = z.string().max(32).trim()
-  .transform((value) => value.replace(/[\s().-]/g, "").replace(/^\+/, "").replace(/^0/, "62"))
-  .pipe(z.string().regex(/^[1-9]\d{7,14}$/));
+export const internationalPhone = authPhone.transform((value) => value.slice(1));
 export const gatewayUrl = z.url({ protocol: /^https?$/ }).max(2048).refine((value) => {
+  if (!URL.canParse(value)) return false;
   const url = new URL(value);
   return !url.username && !url.password && !url.hash && !url.search;
 });

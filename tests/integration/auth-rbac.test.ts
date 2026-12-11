@@ -8,7 +8,7 @@ import { generate } from "otplib";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { POST as submitRegistration } from "../../src/app/api/auth/register/route";
 import { POST as reviewRegistration } from "../../src/app/api/admin/users/registration/route";
-import { POST as otp } from "../../src/app/api/auth/otp/route";
+import { GET as otpStatus, POST as otp } from "../../src/app/api/auth/otp/route";
 import { POST as directFactor } from "../../src/app/api/auth/authenticator/route";
 import { GET as listUsers, POST as inviteUser } from "../../src/app/api/admin/users/route";
 import { PATCH as patchUser } from "../../src/app/api/admin/users/[id]/route";
@@ -26,6 +26,7 @@ import { digest, hashPassword, newToken, openTotp, sealTotp } from "../../src/se
 import { details } from "../../src/server/auth/http";
 import { bootstrapAdmin } from "../../src/server/services/bootstrap-admin";
 import { stopJobClient } from "../../src/worker/queues";
+import { startOtp } from "../../src/server/services/otp";
 import { limitKey } from "../../src/server/services/rate-limit";
 
 vi.mock("next/server", async (importOriginal) => ({
@@ -688,4 +689,27 @@ describe("Pendaftaran dan login modern", () => {
       await getDb().delete(siteSettings).where(eq(siteSettings.key, "auth.otpDelivery"));
     }
   }, 20_000);
+  it("membatalkan challenge gagal kirim dan melaporkan gangguan per kanal tanpa data penerima", async () => {
+    const previousWebhook = process.env.AUTH_PHONE_OTP_WEBHOOK;
+    vi.stubEnv("AUTH_PHONE_OTP_WEBHOOK", "https://gateway.test/send");
+    const gateway = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("gateway-private-detail", { status: 502 }));
+    const target = "+628888000000";
+    try {
+      const challenge = await startOtp("whatsapp", target, { ipHash: digest("delivery-test"), userAgent: null }, true);
+      await challenge.deliver!();
+      expect(gateway).toHaveBeenCalledTimes(1);
+      expect(gateway.mock.calls[0][1]).toMatchObject({ method: "POST", redirect: "error" });
+      const [stored] = await getDb().select({ consumedAt: otpChallenges.consumedAt }).from(otpChallenges)
+        .where(eq(otpChallenges.target, target));
+      expect(stored.consumedAt).toBeInstanceOf(Date);
+      const status = await otpStatus(req("/api/auth/otp?channel=whatsapp"), undefined);
+      expect(await status.json()).toEqual({ deliveryIssue: true });
+      const invalid = await otpStatus(req("/api/auth/otp?channel=whatsapp&target=unknown"), undefined);
+      expect(invalid.status).toBe(400);
+    } finally {
+      gateway.mockRestore();
+      vi.stubEnv("AUTH_PHONE_OTP_WEBHOOK", previousWebhook);
+    }
+  });
+
 });

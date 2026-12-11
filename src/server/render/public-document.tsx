@@ -8,11 +8,12 @@ const { renderToStaticMarkup } = requireFromApp("react-dom/server") as typeof im
 
 export type PublicHead = {
   title: string; description?: string; canonical?: string; language?: "id" | "en"; alternate?: Record<string, string>;
-  pdf?: boolean; pdfOrigins?: string[]; robots?: string; image?: string; avatarUrl?: string; published?: string; modified?: string;
+  pdf?: boolean; pdfOrigins?: string[]; youtube?: boolean; robots?: string; image?: string; avatarUrl?: string; published?: string; modified?: string;
 };
 export function publicDocument(body: ReactNode, head: PublicHead, status = 200, cache = "public, s-maxage=3600, stale-while-revalidate=86400") {
   const locale = head.language ?? "id";
   const avatarOrigin = head.avatarUrl?.startsWith("https://") ? " " + new URL(head.avatarUrl).origin : "";
+  const youtubeOrigin = head.youtube ? " https://i.ytimg.com" : "";
   const pdfOrigins = head.pdfOrigins?.filter((origin) => /^https:\/\/(?:[a-z\d.-]+|\[[a-f\d:]+\])(?::\d{1,5})?$/i.test(origin)) ?? [];
   const pdfPolicy = head.pdf ? [...new Set(pdfOrigins)].map((origin) => " " + origin).join("") + "; worker-src 'self'" : "";
   const html = renderToStaticMarkup(<html lang={locale} data-theme="light">
@@ -49,7 +50,7 @@ export function publicDocument(body: ReactNode, head: PublicHead, status = 200, 
   </html>);
   return new Response("<!doctype html>" + html, { status, headers: {
     "Content-Type": "text/html; charset=utf-8", "Cache-Control": cache,
-    "Content-Security-Policy": "default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://cdn.gtranslate.net; style-src 'self' 'unsafe-inline'; img-src 'self' data:" + avatarOrigin + "; frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://challenges.cloudflare.com; media-src 'self' https:; connect-src 'self' https://challenges.cloudflare.com https://translate-pa.googleapis.com" + pdfPolicy + "; form-action 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+    "Content-Security-Policy": "default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://cdn.gtranslate.net; style-src 'self' 'unsafe-inline'; img-src 'self' data:" + avatarOrigin + youtubeOrigin + "; frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://challenges.cloudflare.com; media-src 'self' https:; connect-src 'self' https://challenges.cloudflare.com https://translate-pa.googleapis.com" + pdfPolicy + "; form-action 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
     "Referrer-Policy": "strict-origin-when-cross-origin", "X-Content-Type-Options": "nosniff",
   } });
 }

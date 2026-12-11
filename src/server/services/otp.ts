@@ -55,20 +55,24 @@ export async function startOtp(channel: OtpChannel, target: string, details: Req
     if (wait > 0) throw rateLimited(wait);
     await tx.update(otpChallenges).set({ consumedAt: now }).where(and(targetScope, isNull(otpChallenges.consumedAt)));
     await tx.insert(otpChallenges).values({
-      id, purpose, channel, target, codeHash: codeHash(channel, target, id, code), expiresAt: new Date(+now + 5 * minute), lastSentAt: now,
+      id, purpose, channel, target, consumedAt: deliverable ? null : now, codeHash: codeHash(channel, target, id, code), expiresAt: new Date(+now + 5 * minute), lastSentAt: now,
     });
     await audit(tx, last ? deliveryEvents[1] : deliveryEvents[0], details, null, id, { channel }, "otp");
   });
 
   const deliver = deliverable ? async () => {
     const result = await sendOtp({ channel, target, code, purpose });
-    if (!result.ok) await db.transaction((tx) => otpEvent(tx, result.reason === "unconfigured" ? "unconfigured" : "channel_error", channel, details));
+    if (!result.ok) await db.transaction(async (tx) => {
+      await tx.update(otpChallenges).set({ consumedAt: new Date() }).where(and(eq(otpChallenges.id, id), isNull(otpChallenges.consumedAt)));
+      await otpEvent(tx, result.reason === "unconfigured" ? "unconfigured" : "channel_error", channel, details);
+    });
   } : undefined;
   return { stage: "sent" as const, retryAfterSeconds: 60, deliver };
 }
 
 export async function verifyOtp(channel: OtpChannel, target: string, code: string, details: RequestDetails, eligible: boolean) {
   return getDb().transaction(async (tx) => {
+    await lock(tx, "otp:target:" + target);
     const [challenge] = await tx.select().from(otpChallenges).where(scope(channel, target))
       .orderBy(desc(otpChallenges.lastSentAt)).limit(1).for("update");
     if (!challenge || challenge.consumedAt || challenge.expiresAt <= new Date() || challenge.attempts >= challenge.maxAttempts) {
@@ -85,4 +89,14 @@ export async function verifyOtp(channel: OtpChannel, target: string, code: strin
     if (locked) await otpEvent(tx, "locked", channel, details);
     return match;
   });
+}
+
+// Channel-wide feedback keeps the public response independent of the recipient.
+export async function recentOtpDeliveryIssue(channel: OtpChannel) {
+  const [failure] = await getDb().select({ id: auditLogs.id }).from(auditLogs).where(and(
+    eq(auditLogs.action, "auth.otp_channel_error"),
+    gt(auditLogs.createdAt, new Date(Date.now() - 15 * minute)),
+    sql`${auditLogs.metadata}->>'channel' = ${channel}`,
+  )).limit(1);
+  return { deliveryIssue: Boolean(failure) };
 }

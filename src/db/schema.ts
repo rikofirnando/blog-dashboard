@@ -483,3 +483,5 @@ export const submissionReplies = pgTable("submission_replies", {
   state: text("state", { enum: ["sending", "manual", "sent"] }).notNull().default("sending"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export * from "./practice-schema";

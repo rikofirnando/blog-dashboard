@@ -25,13 +25,23 @@ async function renderArticle(params: Props["params"]) {
   const article = key.success ? await cachedArticle(key.data) : null;
   if (!article) return publicDocument(<Shell><h1 className="py-12 text-3xl font-bold">Halaman tidak ditemukan</h1></Shell>,
     { title: "Halaman tidak ditemukan · Blog Dashboard", robots: "noindex" }, 404, "no-store");
-  const { translations, related } = await cachedArticleLinks(article);
   const locale = article.language === "en" ? "en" : "id";
   const en = locale === "en";
+  const [{ translations, related }, html] = await Promise.all([
+    cachedArticleLinks(article),
+    presentArticleHtml(article.html, locale, { deferVimeo: true }),
+  ]);
   const publication = new Date(article.publishedAt!);
   const updated = new Date(article.updatedAt);
   const url = article.canonical || siteUrl("/p/" + article.permalink);
   const cover = articleCover(article);
+  const category = article.category && article.categorySlug
+    ? { name: article.category, href: "/category/" + article.categorySlug + (en ? "?lang=en" : "") }
+    : { name: en ? "No category" : "Tanpa kategori" };
+  const categoryCrumb = {
+    name: category.href ? category.name : en ? "Categories" : "Kategori",
+    href: category.href ?? (en ? "/category?lang=en" : "/category"),
+  };
   const pdf = article.html.includes("<article-pdf");
   const pdfOrigins = pdf ? Array.from(article.html.matchAll(/<article-pdf\b[^>]*><a href="(https:\/\/[^"/?#]+)[/?#"]/gi), (match) => match[1]) : [];
   const sections = Array.isArray(article.toc) ? (article.toc as { id: string; level: number; text: string }[])
@@ -41,17 +51,17 @@ async function renderArticle(params: Props["params"]) {
       author: article.author ? { "@type": "Person", name: article.author } : undefined, datePublished: publication.toISOString(),
       dateModified: updated.toISOString(), mainEntityOfPage: url, image: siteUrl(cover?.url || "/og/" + article.permalink + ".png") },
     { "@type": "BreadcrumbList", itemListElement: [
-      { "@type": "ListItem", position: 1, name: "Blog Dashboard", item: siteUrl("/") },
-      ...(article.categorySlug ? [{ "@type": "ListItem", position: 2, name: article.category, item: siteUrl("/category/" + article.categorySlug) }] : []),
-      { "@type": "ListItem", position: article.categorySlug ? 3 : 2, name: article.title, item: url },
+      { "@type": "ListItem", position: 1, name: en ? "Home" : "Beranda", item: siteUrl(en ? "/?lang=en" : "/") },
+      { "@type": "ListItem", position: 2, name: categoryCrumb.name, item: siteUrl(categoryCrumb.href) },
+      { "@type": "ListItem", position: 3, name: article.title, item: url },
     ] },
   ] };
-  const reactions = <section data-article-reactions={article.id} aria-labelledby="article-reactions-title" className="public-reactions grid gap-3">
+  const reactions = <section data-article-reactions={article.id} data-testid="article-reactions-panel" aria-labelledby="article-reactions-title" className="public-reactions grid gap-3">
     <h2 id="article-reactions-title" className="text-sm font-semibold">{en ? "Finished reading? Leave a reaction" : "Selesai membaca? Berikan apresiasi Anda"}</h2>
     <div className="flex flex-wrap gap-2">
       {Object.entries(reactionOptions).map(([key, [emoji, id, label]]) => <button key={key} type="button" disabled data-reaction={key}
         title={en ? label : id} aria-pressed={false} className="public-reaction">
-        <span aria-hidden="true">{emoji}</span><span className="sr-only">{en ? label : id}</span><span data-count className="tabular-nums" hidden />
+        <span aria-hidden="true">{emoji}</span><span className="sr-only">{en ? label : id}</span><span data-count className="public-reaction-count tabular-nums" hidden />
       </button>)}
     </div>
     <p role="status" className="empty:hidden text-sm text-muted" />
@@ -61,14 +71,14 @@ async function renderArticle(params: Props["params"]) {
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h2 id="comments-title" className="flex items-center gap-2 text-xl font-semibold"><span className="public-icon-tile"><Icon name="comment" /></span>
         {en ? "Comments" : "Komentar"}<span data-comment-count className="public-count" hidden /></h2>
-      {article.commentMode === "allow" && <button type="button" data-comment-open hidden aria-expanded={false} aria-controls="comment-form"
+      {article.commentMode === "allow" && <button type="button" data-comment-open data-testid="article-comment-toggle" hidden aria-expanded={false} aria-controls="comment-form"
         className="!hidden public-button public-secondary">
         <Icon name="comment" />{en ? "Write a comment" : "Tulis Komentar"}
       </button>}
     </div>
     <p role="status" data-comment-result className="empty:hidden text-sm text-muted" />
     {article.commentMode === "allow" && <div data-comment-form-home>
-      <form id="comment-form" method="post" action="/api/public/comments" data-comment-form hidden className="public-comment-form rounded-card border border-rule bg-card p-4">
+      <form id="comment-form" method="post" action="/api/public/comments" data-comment-form hidden inert className="public-comment-form rounded-card border border-rule bg-card p-4">
         <div className="grid gap-3">
           <div className="flex items-center gap-2 font-semibold text-accent"><Icon name="comment" />{en ? "Write a comment" : "Tulis Komentar"}</div>
           <p data-reply-label hidden className="text-sm text-muted" />
@@ -83,7 +93,7 @@ async function renderArticle(params: Props["params"]) {
           <div data-turnstile />
           <div className="flex flex-wrap gap-2">
             <button type="submit" className="public-button public-primary">{en ? "Send comment" : "Kirim Komentar"}</button>
-            <button type="button" data-comment-cancel className="rounded-md border border-rule px-4 py-2 text-sm hover:bg-[var(--color-hover)]">{en ? "Cancel" : "Batal"}</button>
+            <button type="button" data-comment-cancel className="public-button public-secondary">{en ? "Cancel" : "Batal"}</button>
           </div>
           <p role="status" data-comment-status className="empty:hidden text-sm text-muted" />
         </div>
@@ -93,12 +103,12 @@ async function renderArticle(params: Props["params"]) {
   </section> : null;
   return publicDocument(await PublicShell({ locale, adPage: "article", children: <>
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(stats).replace(/</g, "\\u003c") }} />
-    <div data-reading-bar aria-hidden="true" className="fixed inset-x-0 top-0 pointer-events-none z-[51] h-1 origin-left scale-x-0 bg-accent" />
+    {!sections.length && <div data-reading-bar aria-hidden="true" className="fixed inset-x-0 top-0 pointer-events-none z-[51] h-1 origin-left scale-x-0 bg-accent" />}
     <div className="public-article-crumbs">
       <nav aria-label={en ? "Breadcrumb" : "Jejak navigasi"}>
         <ol>
           <li><a href={en ? "/?lang=en" : "/"}>{en ? "Home" : "Beranda"}</a></li>
-          {article.categorySlug && <li><Icon name="next" small /><a href={"/category/" + article.categorySlug + (en ? "?lang=en" : "")}>{article.category}</a></li>}
+          <li><Icon name="next" small /><a href={categoryCrumb.href}>{categoryCrumb.name}</a></li>
           <li className="min-w-0" aria-current="page"><Icon name="next" small /><span className="truncate">{article.title}</span></li>
         </ol>
       </nav>
@@ -108,21 +118,21 @@ async function renderArticle(params: Props["params"]) {
         </a>)}
     </div>
     <div data-article-ad-layout data-ad-category={article.categoryId ?? undefined} data-with-toc={sections.length ? "" : undefined} className="public-reading-layout">
-      {sections.length > 0 && <aside className="public-toc lg:sticky lg:self-start">
+      {sections.length > 0 && <aside className="public-toc lg:sticky lg:self-start" data-testid="article-toc-panel">
+        <progress data-toc-progress className="public-toc-progress block w-full" value={0} max={100} aria-label={en ? "Reading progress" : "Progres baca"} />
         <details data-article-toc className="public-toc-card rounded-card border border-rule bg-card p-4">
           <summary className="public-toc-summary flex cursor-pointer list-none items-center gap-2 py-1 text-sm font-semibold">
-            <Icon name="articles" />{en ? "Contents" : "Daftar isi"}<span data-toc-percent className="ml-auto text-xs tabular-nums text-muted">0%</span><span aria-hidden="true" className="public-toc-chevron">⌄</span>
+            <Icon name="articles" />{en ? "Contents" : "Daftar Isi"}<span data-toc-percent aria-hidden="true" className="ml-auto text-xs tabular-nums text-muted">0%</span><span aria-hidden="true" className="public-toc-chevron">⌄</span>
           </summary>
-          <progress data-toc-progress className="public-toc-progress block w-full" value={0} max={100} aria-label={en ? "Reading progress" : "Progres baca"} />
-          <nav data-toc-scroll aria-label={en ? "Contents" : "Daftar isi"} className="public-toc-index mt-1.5 space-y-px overflow-y-auto overscroll-contain pr-1 text-sm">
+          <nav data-toc-scroll aria-label={en ? "Contents" : "Daftar Isi"} className="public-toc-index mt-1.5 space-y-px overflow-y-auto overscroll-contain pr-1 text-sm">
             {sections.map((entry) => <a key={entry.id} href={"#" + encodeURIComponent(entry.id)}
               className="public-toc-link block py-1 text-muted hover:text-accent" style={{ paddingLeft: 7 + (entry.level - 2) * 8 }}>{entry.text}</a>)}
           </nav>
         </details>
       </aside>}
-      <ArticleView deferEmbeds views={article.views}
-        category={article.category && article.categorySlug ? { name: article.category, href: "/category/" + article.categorySlug + (en ? "?lang=en" : "") } : undefined} share={<ArticleShareBar en={en} />} reactions={reactions} afterShare={commentSection} publication={{ value: publication.toISOString(), label: formatDate(publication, locale) }}
-        author={article.author && article.authorId ? { name: article.author, href: "/author/" + article.authorId + (en ? "?lang=en" : "") } : undefined} data={{ title: article.title, language: locale, readingMinutes: article.readingMinutes, html: presentArticleHtml(article.html, locale), cover }} />
+      <ArticleView prioritizeCover views={article.views} category={category}
+        share={<ArticleShareBar en={en} />} reactions={reactions} afterShare={commentSection} publication={{ value: publication.toISOString(), label: formatDate(publication, locale) }}
+        author={article.author && article.authorId ? { name: article.author, href: "/author/" + article.authorId + (en ? "?lang=en" : "") } : undefined} data={{ title: article.title, language: locale, readingMinutes: article.readingMinutes, html, cover }} />
     </div>
     <div className="mx-auto max-w-3xl space-y-7 px-4 sm:px-8">
       {+updated - +publication >= 86_400_000 && <p className="text-sm text-muted">{en ? "Updated" : "Diperbarui"} <time dateTime={updated.toISOString()}>{formatDate(updated, locale)}</time></p>}
@@ -142,6 +152,7 @@ async function renderArticle(params: Props["params"]) {
     <script src="/public-share.js" type="module" defer />
     <script src="/public-engagement.js" type="module" defer />
     <script src="/public-article.js" type="module" defer />
+    <script src="/code-tools/article-controls.js" type="module" defer />
     {article.html.includes("<pre") && <script src="/code-tools/toolbar.js" type="module" defer />}
     {article.html.includes("<article-audio>") && <script src="/article-audio.js" defer />}
     {pdf && <script src="/article-pdf.js" type="module" defer />}
@@ -152,7 +163,7 @@ async function renderArticle(params: Props["params"]) {
     language: locale, canonical: url, description: article.description || article.excerpt || "",
     robots: article.noindex ? "noindex, follow" : undefined,
     image: siteUrl("/og/" + article.permalink + ".png"),
-    published: publication.toISOString(), modified: updated.toISOString(), pdf, pdfOrigins,
+    published: publication.toISOString(), modified: updated.toISOString(), pdf, pdfOrigins, youtube: html.includes("<article-youtube "),
     alternate: { [locale]: url, ...Object.fromEntries(translations.filter((item) => item.language !== locale)
       .map((item) => [item.language, siteUrl("/p/" + item.permalink)])) },
   });

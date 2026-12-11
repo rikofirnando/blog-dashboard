@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renderArticle } from "../../src/server/render/article";
 import { presentArticleHtml } from "../../src/server/render/article-presentation";
 import { sanitizeArticle } from "../../src/server/render/sanitize";
+import { readMarkdownPage } from "../../src/server/notion/parse";
 
 describe("Renderer artikel", () => {
   it("menghasilkan TOC unik, excerpt dari jump break, dan kode Shiki", async () => {
@@ -142,7 +143,7 @@ describe("Presentasi artikel publik", () => {
       ] },
       { type: "codeBlock", content: [{ type: "text", text: "[[#設定 Kafé]]" }] },
     ] });
-    const html = presentArticleHtml(result.contentHtml, "id");
+    const html = await presentArticleHtml(result.contentHtml, "id");
     expect(result.toc.map(({ id }) => id)).toEqual(["設定-kafe", "設定-kafe-2"]);
     for (const { id } of result.toc) expect(html).toContain('href="#' + encodeURIComponent(id) + '"');
     expect(html).toContain("Konfigurasi");
@@ -150,10 +151,12 @@ describe("Presentasi artikel publik", () => {
     expect(html).toContain("<code>[[#設定 Kafé]]</code>");
     expect(html.match(/class="article-wikilink"/g)).toHaveLength(2);
     expect(html).toContain("[[#設定 Kafé]]</span>");
+    expect(html).toContain('data-code-read-only=""');
+    expect(html).toContain('data-heading-copy=""');
   });
 
-  it("menata callout dan tabel dari HTML yang sudah disanitasi", () => {
-    const html = presentArticleHtml(sanitizeArticle([
+  it("menata callout dan tabel dari HTML yang sudah disanitasi", async () => {
+    const html = await presentArticleHtml(sanitizeArticle([
       '<blockquote><p>[!wArNiNg] Perhatikan<br>Isi &amp; petunjuk.</p></blockquote>',
       '<blockquote><p>[!custom]</p><p>Catatan tambahan.</p></blockquote>',
       '<blockquote><p><code>[!tip]</code></p></blockquote>',
@@ -166,5 +169,62 @@ describe("Presentasi artikel publik", () => {
     expect(html).toContain("<code>[!tip]</code>");
     expect(html).toContain('class="article-table-scroll"');
     expect(html).not.toContain("[!wArNiNg]");
+  });
+
+  it("merender judul opsional dan isi callout Markdown lewat JSON TipTap", async () => {
+    const page = readMarkdownPage("callout.md", [
+      "> [!IMPORTANT] **Baca dulu**", "> Ini isi callout.",
+      "", "> [!tipe.baru]", "> Isi catatan.", "", "> `[!Tip]`",
+      "", "```text", "> [!warning]", "```",
+    ].join("\n"));
+    const source = page.build({ pages: new Map(), assets: new Map(), warn: vi.fn(), failed: vi.fn() });
+    const { contentHtml } = await renderArticle(source);
+    const html = await presentArticleHtml(contentHtml, "id");
+    expect(html).toContain('data-article-callout="important"');
+    expect(html).toContain("Baca dulu");
+    expect(html).toContain("Ini isi callout.");
+    expect(html).toContain('data-article-callout="note"');
+    expect(html).toContain("<strong>Catatan</strong>");
+    expect(html).toContain("<code>[!Tip]</code>");
+    expect(html).toContain("[!warning]");
+    expect(html).not.toContain("[!IMPORTANT]");
+  });
+
+  it("menyajikan tombol dengan thumbnail sebelum iframe dan mengambil judul sekali per ID", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(Response.json({ title: '<Video "Ocean">' }));
+    try {
+      const entry = { type: "onlineEmbed", attrs: { src: "https://www.youtube.com/shorts/dQw4w9WgXcQ?t=24" } };
+      const { contentHtml } = await renderArticle({ type: "doc", content: [entry, entry] });
+      const html = await presentArticleHtml(contentHtml, "id");
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(fetch.mock.calls[0][0].toString()).toMatch(/^https:\/\/www\.youtube\.com\/oembed/);
+      expect(html).toContain('data-testid="youtube-embed"');
+      expect(html).toContain('data-testid="youtube-play-button"');
+      expect(html).toContain("maxresdefault.jpg");
+      expect(html).toContain('loading="lazy"');
+      expect(html).toMatch(/referrerpolicy="no-referrer"/i);
+      expect(html).toContain("Putar video: ");
+      expect(html).toContain("start=24&#x26;autoplay=1&#x26;rel=0&#x26;playsinline=1");
+      expect(html).toContain("Tonton di YouTube ↗");
+      expect(html).toContain('&#x3C;Video "Ocean"');
+      expect(html).toContain('data-title="<Video &#x22;Ocean&#x22;>"');
+      expect(html).not.toContain("<iframe");
+    } finally {
+      fetch.mockRestore();
+    }
+  });
+
+  it("menangani judul YouTube yang gagal, dengan caption Markdown atau judul bawaan", async () => {
+    const page = readMarkdownPage("video.md", '<figure data-embed><iframe src="https://youtu.be/dQw4w9WgXcQ"></iframe><figcaption>Demo markdown</figcaption></figure>');
+    const source = page.build({ pages: new Map(), assets: new Map(), warn: vi.fn(), failed: vi.fn() });
+    const fetch = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("timeout"));
+    try {
+      const { contentHtml } = await renderArticle(source);
+      expect(await presentArticleHtml(contentHtml, "id")).toContain('aria-label="Putar video: Demo markdown"');
+      const withoutCaption = sanitizeArticle('<figure data-embed><iframe src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"></iframe></figure>');
+      expect(await presentArticleHtml(withoutCaption, "id")).toContain('aria-label="Putar video: Video YouTube"');
+    } finally {
+      fetch.mockRestore();
+    }
   });
 });

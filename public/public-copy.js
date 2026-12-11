@@ -18,11 +18,11 @@ export async function copyText(value) {
   }
 }
 
-let timer;
+const toastTimer = Symbol.for("riko-blog.public-toast");
 export function publicToast(message) {
   const toast = document.querySelector("[data-public-toast]");
   if (!toast) return;
-  clearTimeout(timer);
+  clearTimeout(toast[toastTimer]);
   toast.textContent = message;
-  timer = setTimeout(() => { toast.textContent = ""; }, 2000);
+  toast[toastTimer] = setTimeout(() => { toast.textContent = ""; }, 2000);
 }

@@ -163,6 +163,7 @@
       const roots = children.get(null) ?? [];
       commentCount.textContent = numbers.format(data.length);
       commentCount.hidden = false;
+      if (form?.hidden && form.parentNode !== home) home.append(form);
       output.replaceChildren(...(roots.length ? roots.map((row) => item(row, children, null, 0)) : [node("p", copy.empty, "text-muted")]));
     } catch { output.replaceChildren(node("p", copy.error, "text-muted")); }
   }
@@ -178,7 +179,11 @@
     antiBot = policy.antiBot;
     open.hidden = !policy.open;
     open.classList.toggle("!hidden", !policy.open);
-    if (!policy.open) { form.hidden = true; return; }
+    if (!policy.open) {
+      form.hidden = form.inert = true;
+      invoker?.setAttribute("aria-expanded", "false");
+      return;
+    }
     form.elements.email.required = policy.requireEmail;
     form.elements.name.required = !policy.allowAnonymous;
     form.elements.anonymous.closest("label").hidden = !policy.allowAnonymous;
@@ -256,15 +261,14 @@
     label.hidden = !parent;
     form.elements.body.placeholder = parent ? copy.quick : "";
     feedback.textContent = result.textContent = "";
-    form.hidden = false;
+    form.hidden = form.inert = false;
     (parent || form.elements.name.disabled ? form.elements.body : form.elements.name).focus();
     startWidget();
   }
 
   function closeForm() {
-    form.hidden = true;
+    form.hidden = form.inert = true;
     removeWidget();
-    home.append(form);
     form.reset();
     countCharacters();
     form.elements.name.disabled = false;

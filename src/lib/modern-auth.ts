@@ -8,6 +8,7 @@ export const approvalPresets = {
   Kontributor: rolePresets.Kontributor, Editor: rolePresets.Editor, Admin: rolePresets.Admin, Custom: [],
 } satisfies Record<string, Permission[]>;
 export const preset = z.enum(["Author", "Kontributor", "Editor", "Admin", "Custom"]);
+export type CaptchaChallenge = { ticket: string; image?: string; siteKey?: string };
 export const captchaInput = z.object({ ticket: z.base64url().max(512), answer: z.string().max(2048).default("") });
 export const registrationPasswords = z.object({
   password: z.string().min(8).max(128).regex(/\p{L}/u).regex(/\d/),

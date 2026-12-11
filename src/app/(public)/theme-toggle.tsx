@@ -5,7 +5,7 @@ import { ThemeGlyphs, themeButtonClass } from "@/components/ui/theme-glyphs";
 
 const storageKey = "theme";
 
-export function ThemeToggle({ locale = "id", className }: { locale?: "id" | "en"; className?: string }) {
+export function ThemeToggle({ locale = "id", className, testId }: { locale?: "id" | "en"; className?: string; testId?: string }) {
   const button = useRef<HTMLButtonElement>(null);
   const label = locale === "en" ? "Toggle theme" : "Ganti tema";
 
@@ -26,6 +26,6 @@ export function ThemeToggle({ locale = "id", className }: { locale?: "id" | "en"
     try { localStorage.setItem(storageKey, theme); } catch {}
   }
 
-  return <button ref={button} type="button" aria-label={label} aria-pressed={false} title={label}
+  return <button data-testid={testId} ref={button} type="button" aria-label={label} aria-pressed={false} title={label}
     onClick={toggle} className={className ?? themeButtonClass}><ThemeGlyphs /></button>;
 }

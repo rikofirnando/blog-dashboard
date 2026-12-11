@@ -43,6 +43,7 @@ export function LoginForm({ options, preferEmail }: { options: Record<Method, bo
   const [method, setMethod] = useState<Method>(options.emailOtp && preferEmail ? "emailOtp" : "password");
   const [challenge, setChallenge] = useState<Challenge>();
   const [sent, setSent] = useState(false);
+  const [deliveryCheck, setDeliveryCheck] = useState(0);
   const [identity, setIdentity] = useState("");
   const [ready, setReady] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -61,6 +62,21 @@ export function LoginForm({ options, preferEmail }: { options: Record<Method, bo
     }, 250);
     return () => window.clearInterval(timer);
   }, [retryAt]);
+
+  useEffect(() => {
+    if (!sent || challenge || !deliveryCheck) return;
+    const channel = method === "emailOtp" ? "email" : method === "phoneOtp" ? "whatsapp" : "telegram";
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch("/api/auth/otp?channel=" + channel, { signal: controller.signal, cache: "no-store" });
+        if (response.ok && (await response.json()).deliveryIssue && !controller.signal.aborted) {
+          setError("Sebagian pengiriman di kanal ini gagal dalam 15 menit terakhir. Jika kode belum tiba, coba kanal lain atau hubungi admin.");
+        }
+      } catch { /* The participant can still verify a received code. */ }
+    }, 11_000);
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [sent, challenge, method, deliveryCheck]);
 
   function countdown(seconds: number) {
     setRemaining(seconds);
@@ -97,7 +113,7 @@ export function LoginForm({ options, preferEmail }: { options: Record<Method, bo
           otp ? { method, [method === "phoneOtp" ? "phone" : "email"]: identity, captcha, code: sent && !resend ? code : undefined } :
             method === "password" ? { email: identity, password: formText(form, "password"), captcha } : { identifier: identity, code, captcha },
         );
-        if (result.stage === "sent") { setSent(true); countdown(result.retryAfterSeconds); return; }
+        if (result.stage === "sent") { setSent(true); setDeliveryCheck((value) => value + 1); countdown(result.retryAfterSeconds); return; }
         if ("challenge" in result) { setChallenge(result); return; }
       }
       window.location.replace("/admin/profile");

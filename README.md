@@ -195,6 +195,17 @@ Jalankan migrasi sebelum memperbarui app dan worker. Build standalone memakai We
 - Di **Pengaturan → Kanal OTP**, Super Admin dapat mengatur SMTP (port 465 TLS atau 587 STARTTLS), gateway WAHA/Evolution/webhook, dan token bot Telegram. Simpan pengaturan sebelum melakukan uji koneksi. SMTP dapat memakai `SMTP_URL` dan `SMTP_FROM` dari env. Gateway lama tetap tersedia lewat `AUTH_PHONE_OTP_WEBHOOK` dan `AUTH_PHONE_OTP_TOKEN`.
 - Chat ID pribadi Telegram dapat diisi saat registrasi atau ditautkan oleh Super Admin di menu Pengguna. Penerima menekan **Start** di bot. Verifikasi email diperlukan sebelum login WhatsApp atau Telegram.
 - Kredensial kanal terenkripsi memakai `SETTINGS_ENCRYPTION_KEY` opsional (minimal 32 byte) atau kunci turunan dari `AUTH_SECRET`. Pertahankan sumber kunci saat redeploy. Jika sumber kunci diganti, simpan kembali kata sandi, API key, dan token.
+- Bila gateway melaporkan gagal kirim, challenge tersebut langsung dibatalkan. Form masuk menampilkan gangguan kanal dalam 15 menit terakhir tanpa menampilkan identitas penerima.
 - Mulai dengan `npm run db:migrate` untuk basis data development. Container app menjalankan migrasi saat startup. Mode Sandbox OTP bawaan mati. Aktifkan hanya di lingkungan pengujian tertutup. Kode sandbox hanya muncul di log server. Tombol **Kirim Email Uji** bisa memunculkan tautan Ethereal untuk Super Admin saat SMTP belum diatur.
 - Notifikasi admin memakai kanal di Pengaturan. Persetujuan dikirim lewat SMTP dan melalui WhatsApp jika `AUTH_WHATSAPP_APPROVAL_TEMPLATE` dan kredensial WhatsApp tersedia. Template menerima satu parameter berupa URL login.
 - Di **Profil saya**, pindai QR dan verifikasi kode pada bagian **Keamanan 2FA Authenticator**. Simpan delapan kode pemulihan dari panel. Super Admin tetap memakai kata sandi dan faktor kedua. Login dengan Authenticator saja tersedia bagi akun yang tidak mewajibkan dua faktor.
+
+## Lab Latihan QA
+
+Buka `/latihan` untuk modul UI Automation, API Testing, dan ide skenario performa. Akun demo `student@learnwithriko.my.id` dengan kata sandi `Latihan123!` membuat workspace baru pada setiap login. Akun terdaftar mempertahankan satu workspace. Produk seed ber-ID 1–24, dengan stok terpisah per workspace. Data demo kedaluwarsa setelah 24 jam dan dibersihkan pada permintaan berikutnya.
+
+Jalankan `npm run db:migrate` untuk PostgreSQL dev lokal. Migrasi `0020_practice_lab.sql` membuat tabel lab dan `0021_practice_seed.sql` mengisi katalog serta akun demo. Hub dapat diindeks. Halaman internal lab memakai `noindex` dan respons API memakai `Cache-Control: no-store`.
+
+`PRACTICE_LOGIN_LIMIT` dan `PRACTICE_REGISTER_LIMIT` opsional dan default ke 600 serta 300 permintaan per IP per 15 menit. Lab memakai konfigurasi kepercayaan IP proxy yang sudah ada. Jika keduanya nonaktif atau header IP tidak valid, permintaan berbagi bucket default. Super Admin dapat mengatur saklar lab dan performa serta mereset seluruh aktivitas workspace melalui **Pengaturan → Lab Latihan**. Reset global mempertahankan akun peserta.
+
+Untuk verifikasi manual, daftar dengan data fiktif dan uji penolakan domain disposable. Jalankan checkout dengan promo lalu coba hasil menunggu, berhasil, dan gagal. Cek riwayat, pemulihan stok, serta isolasi percobaan login demo berikutnya. Aktifkan Inspector dan salin locator dari halaman katalog atau checkout.

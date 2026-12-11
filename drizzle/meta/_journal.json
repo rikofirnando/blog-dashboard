@@ -141,6 +141,20 @@
       "when": 1796892252638,
       "tag": "0019_dashboard_otp_and_inbox",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796964468043,
+      "tag": "0020_practice_lab",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796964546745,
+      "tag": "0021_practice_seed",
+      "breakpoints": true
     }
   ]
 }

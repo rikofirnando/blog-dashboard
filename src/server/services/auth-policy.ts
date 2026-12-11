@@ -3,7 +3,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import sharp from "sharp";
 import { getDb } from "@/db/client";
 import { siteSettings, userPermissions } from "@/db/schema";
-import { authPolicy, type captchaInput } from "@/lib/modern-auth";
+import { authPolicy, type CaptchaChallenge, type captchaInput } from "@/lib/modern-auth";
 import type { z } from "zod";
 import { newToken, openTotp, privateDigest, sealTotp } from "../auth/crypto";
 import { verifyTurnstile } from "../auth/better-auth";
@@ -19,12 +19,10 @@ export async function readAuthPolicy(db: Database | Transaction = getDb()) {
   return { policy: authPolicy.parse(value ?? {}), secret: value?.secret };
 }
 
-export type Challenge = { ticket: string; image?: string; siteKey?: string };
-
 const segments = ["M1 1h14", "M16 2v13", "M16 17v13", "M1 31h14", "M0 17v13", "M0 2v13", "M1 16h14"];
 const numerals = ["012345", "12", "01643", "01623", "5612", "05623", "054326", "012", "0123456", "015623"];
 
-export async function issueAuthChallenge(details: RequestDetails): Promise<Challenge> {
+export async function issueAuthChallenge(details: RequestDetails): Promise<CaptchaChallenge> {
   if (!await reserveAttempt(privateDigest("auth-challenges:" + details.ipHash), 60_000, 45)) {
     throw new AuthError(429, { error: "AUTH_LIMIT" });
   }

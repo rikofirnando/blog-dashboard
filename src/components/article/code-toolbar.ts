@@ -40,7 +40,7 @@ class CodeToolbar extends HTMLElement {
     if (this.childElementCount) return;
     const pre = this.#pre;
     const editable = this.hasAttribute("data-code-editor");
-    const en = this.closest("article[lang]")?.getAttribute("lang") === "en";
+    const en = this.closest<HTMLElement>("[data-article-presentation]")?.dataset.uiLanguage === "en";
     const copyLabel = editable ? "Salin kode" : en ? "Copy" : "Salin";
     const copied = en && !editable ? "Copied" : "Tersalin";
     const failed = en && !editable ? "Could not copy code" : "Kode gagal disalin";
@@ -65,7 +65,9 @@ class CodeToolbar extends HTMLElement {
         else await copyText(value);
         copy.title = copied;
         copy.setAttribute("aria-label", copied);
-        copy.replaceChildren(glyph("check"), document.createTextNode(copied));
+        const label = document.createTextNode(copied);
+        if (editable) copy.replaceChildren(glyph("check"), label);
+        else copy.replaceChildren(label, glyph("check"));
         if (!editable) copy.dataset.copied = "";
         status.textContent = copied;
       } catch {

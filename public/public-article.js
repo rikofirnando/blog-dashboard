@@ -1,5 +1,3 @@
-import { copyText, publicToast } from "./public-copy.js";
-
 (() => {
   const article = document.querySelector("[data-article-presentation]");
   if (!article) return;
@@ -37,13 +35,14 @@ import { copyText, publicToast } from "./public-copy.js";
   }
 
   function updateCurrent() {
+    if (!index.length) return;
     const atBottom = scrollY > 0 && Math.ceil(scrollY + innerHeight) >= document.documentElement.scrollHeight;
+    const limit = atBottom ? innerHeight : headingOffset + 2;
     let lo = 0;
     let hi = index.length;
     while (lo < hi) {
       const mid = (lo + hi) >>> 1;
       const heading = index[mid][0];
-      const limit = atBottom ? innerHeight : (parseFloat(getComputedStyle(heading).scrollMarginTop) || 0) + 2;
       if (heading.getBoundingClientRect().top <= limit) lo = mid + 1;
       else hi = mid;
     }
@@ -54,13 +53,17 @@ import { copyText, publicToast } from "./public-copy.js";
     activeLink?.setAttribute("aria-current", "location");
     centerActiveLink();
   }
+  let headingOffset = 0;
   let intersection;
   function watchHeadings() {
     intersection?.disconnect();
-    if (!index.length || !("IntersectionObserver" in window)) return;
-    const offset = Math.min(innerHeight - 2, Math.max(0, Math.round((header?.getBoundingClientRect().height ?? 0) + 14)));
-    intersection = new IntersectionObserver(updateCurrent, { rootMargin: `-${offset}px 0px -${innerHeight - offset - 2}px 0px` });
-    for (const [heading] of index) intersection.observe(heading);
+    if (!index.length) return;
+    headingOffset = parseFloat(getComputedStyle(index[0][0]).scrollMarginTop) || 0;
+    if ("IntersectionObserver" in window) {
+      const offset = Math.min(innerHeight - 2, Math.round(headingOffset));
+      intersection = new IntersectionObserver(updateCurrent, { rootMargin: `-${offset}px 0px 0px 0px` });
+      for (const [heading] of index) intersection.observe(heading);
+    }
     updateCurrent();
   }
   function schedule() { if (!frame) frame = requestAnimationFrame(update); }
@@ -97,25 +100,6 @@ import { copyText, publicToast } from "./public-copy.js";
     control.addEventListener("click", handler);
     return control;
   }
-  for (const heading of body.querySelectorAll("h2[id], h3[id]")) {
-    const label = en ? "Copy link to " : "Salin tautan ke ";
-    const anchor = button(label + heading.textContent.trim(), async () => {
-      const address = new URL(location.href);
-      address.hash = encodeURIComponent(heading.id);
-      try {
-        await copyText(address.href);
-        publicToast(en ? "Link copied" : "Tautan disalin");
-      } catch {
-        history.replaceState(null, "", address.hash);
-        publicToast(en ? "Copy the link from the address bar" : "Salin tautan dari bilah alamat");
-      }
-    });
-    anchor.setAttribute("aria-label", anchor.textContent);
-    anchor.title = anchor.textContent;
-    anchor.textContent = "#";
-    anchor.className = "article-heading-copy";
-    heading.append(anchor);
-  }
   for (const player of article.querySelectorAll("iframe[data-player]")) {
     const control = button(en ? "Play video" : "Putar video", () => {
       player.src = player.dataset.player;
@@ -132,7 +116,7 @@ import { copyText, publicToast } from "./public-copy.js";
   dialog.append(button(en ? "Close" : "Tutup", () => dialog.close()), large);
   article.append(dialog);
   for (const image of article.querySelectorAll("img")) {
-    if (image === large || image.getAttribute("role") === "presentation" || !image.alt) continue;
+    if (image === large || image.closest("article-youtube") || image.getAttribute("role") === "presentation" || !image.alt) continue;
     const control = button(en ? "Enlarge image" : "Perbesar gambar", () => {
       large.src = image.src;
       large.alt = image.alt;

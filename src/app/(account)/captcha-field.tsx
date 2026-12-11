@@ -4,7 +4,7 @@ import { Icon } from "@/components/ui/icon";
 import Script from "next/script";
 import { useEffect, useRef, useState } from "react";
 import { button, field, request } from "../admin/client";
-import type { Challenge } from "@/server/services/auth-policy";
+import type { CaptchaChallenge } from "@/lib/modern-auth";
 
 type Turnstile = {
   render: (element: HTMLElement, options: {
@@ -17,7 +17,7 @@ type Turnstile = {
 const widget = () => (window as Window & { turnstile?: Turnstile }).turnstile;
 
 export function CaptchaField({ onReady }: { onReady: (ready: boolean) => void }) {
-  const [challenge, setChallenge] = useState<Challenge>();
+  const [challenge, setChallenge] = useState<CaptchaChallenge>();
   const [answer, setAnswer] = useState("");
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -27,7 +27,7 @@ export function CaptchaField({ onReady }: { onReady: (ready: boolean) => void })
 
   useEffect(() => {
     let active = true;
-    request<Challenge>("/api/auth/challenge").then((result) => {
+    request<CaptchaChallenge>("/api/auth/challenge").then((result) => {
       if (!active) return;
       setChallenge(result);
       onReady(!result.image && result.siteKey === undefined);
@@ -62,12 +62,12 @@ export function CaptchaField({ onReady }: { onReady: (ready: boolean) => void })
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={challenge.image} width="200" height="60" alt="Tantangan CAPTCHA berupa enam digit" className="rounded" />
       <div className="flex flex-wrap gap-2">
-        <label className="min-w-0 flex-1 text-sm">Kode pada gambar<input className={field} inputMode="numeric" autoComplete="off"
+        <label className="min-w-0 flex-1 text-sm">Kode pada gambar<span className="relative block"><span className="pointer-events-none absolute left-3 top-3 text-muted"><Icon name="lock" small /></span><input data-testid="auth-captcha-answer-input" className={field + " pl-9"} inputMode="numeric" autoComplete="off"
           value={answer} maxLength={6} required onChange={(event) => {
             setAnswer(event.target.value);
             onReady(/^\d{6}$/.test(event.target.value));
-          }} /></label>
-        <button type="button" className={button + " inline-flex items-center gap-1 self-end"} onClick={refresh}><Icon name="refresh" small /> Kode baru</button>
+          }} /></span></label>
+        <button data-testid="auth-captcha-refresh-button" type="button" className={button + " inline-flex items-center gap-1 self-end"} onClick={refresh}><Icon name="refresh" small /> Kode baru</button>
       </div>
     </div>}
     {siteKey && <>

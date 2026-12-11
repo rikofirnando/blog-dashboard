@@ -13,7 +13,7 @@ const buttonVariants = cva(
 );
 
 export function Button({ asChild, className, variant, type = "button", ...props }:
-  React.ComponentPropsWithoutRef<"button"> & VariantProps<typeof buttonVariants> & { asChild?: boolean }) {
+  React.ComponentPropsWithRef<"button"> & VariantProps<typeof buttonVariants> & { asChild?: boolean }) {
   const Component = asChild ? Slot : "button";
   return <Component className={twMerge(buttonVariants({ variant }), className)} {...(!asChild && { type })} {...props} />;
 }

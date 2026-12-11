@@ -9,7 +9,10 @@ await Promise.all([
 ]);
 
 await build({
-  entryPoints: { toolbar: "src/components/article/code-toolbar.ts" },
+  entryPoints: {
+    toolbar: "src/components/article/code-toolbar.ts",
+    "article-controls": "src/components/article/article-controls.ts",
+  },
   outdir: "public/code-tools",
   bundle: true,
   splitting: true,

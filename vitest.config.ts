@@ -6,5 +6,5 @@ export default defineConfig({
     "@": fileURLToPath(new URL("./src", import.meta.url)),
     "server-only": fileURLToPath(new URL("./node_modules/next/dist/compiled/server-only/empty.js", import.meta.url)),
   } },
-  test: { include: ["tests/**/*.test.ts"], exclude: ["tests/e2e/**"] },
+  test: { include: ["tests/**/*.test.ts", "src/**/*.test.ts"], exclude: ["tests/e2e/**"] },
 });

@@ -397,10 +397,10 @@ export const OnlineEmbed = Node.create({
     const direct = directVideoSource(input);
     const figure = { "data-embed": "", "data-ratio": node.attrs.ratio, "data-size": node.attrs.size, ...videoLayout(node.attrs) };
     const caption = node.attrs.caption ? [["figcaption", {}, node.attrs.caption]] : [];
-    if (embed) return ["figure", figure, ["iframe", { src: embed, loading: "lazy", title: "Video", allowfullscreen: "",
+    if (embed) return ["figure", figure, ["iframe", { src: embed, loading: "lazy", title: node.attrs.caption || "Video", allowfullscreen: "",
       referrerpolicy: "strict-origin-when-cross-origin" }], ...caption];
     if (direct) return ["figure", figure, ["video", { src: direct, preload: "metadata", controls: "", playsinline: "" }], ...caption];
-    return ["figure", figure];
+    return ["figure", figure, ...caption];
   },
 });
 
