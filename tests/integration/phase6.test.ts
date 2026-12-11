@@ -2,6 +2,7 @@ import nodemailer from "nodemailer";
 import { POST as postEngagement } from "../../src/app/api/public/engagement/route";
 import { GET as getSubmission, POST as postSubmission } from "../../src/app/api/public/submissions/route";
 import { PATCH as patchSubmission } from "../../src/app/api/admin/submissions/route";
+import { dashboard } from "../../src/server/services/admin-workspace";
 import { publicationStats } from "../../src/server/services/publication-stats";
 import { createHash, randomUUID } from "node:crypto";
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
@@ -9,7 +10,7 @@ import { eq, like } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { getDb, getPool } from "../../src/db/client";
-import { authRateLimits, categories, comments, permissions, posts, publicSubmissions, sessions, userPermissions, users } from "../../src/db/schema";
+import { articleReactions, articleVisits, authRateLimits, categories, comments, permissions, posts, publicSubmissions, sessions, userPermissions, users } from "../../src/db/schema";
 import { permissionCatalog } from "../../src/lib/permissions";
 import { moderationInput } from "../../src/lib/public-input";
 import { requireSession } from "../../src/server/auth/session";
@@ -17,7 +18,7 @@ import { markNotificationsRead, readNotifications } from "../../src/server/servi
 import { digest, newToken } from "../../src/server/auth/crypto";
 import { commentSettings, likeComment, moderate, readComments, submitComment, verifyTurnstile } from "../../src/server/services/comments";
 import { issueCommentChallenge } from "../../src/server/services/comment-challenge";
-import { browsePosts, readPublicArticle } from "../../src/server/services/public-blog";
+import { browsePosts, hasPublicArticleViews, publicBlogCategories, readPublicArticle } from "../../src/server/services/public-blog";
 import { notifySubmission, saveSubmissionDelivery } from "../../src/server/services/submission-delivery";
 import { stopJobClient } from "../../src/worker/queues";
 
@@ -103,6 +104,10 @@ it("menyaring spam, memoderasi komentar, dan menjaga privasi dalam thread", asyn
   expect((await readNotifications(actor, { unread: "true" })).items).toHaveLength(1);
   await markNotificationsRead(actor, { all: true });
   expect((await readNotifications(actor, { unread: "true" })).unread).toBe(0);
+  await markNotificationsRead(actor, { hideRead: true }, identity);
+  expect((await readNotifications(actor, { unread: "false", type: "comment", q: "Kompas" }, true)).total).toBe(0);
+  const anotherReader = { ...actor, id: randomUUID() };
+  expect((await readNotifications(anotherReader, { unread: "false", type: "comment", q: "Kompas" }, true)).total).toBe(2);
 
   const pending = await getDb().select().from(comments).where(eq(comments.status, "pending"));
   const root = pending.find((row) => row.authorName === "Anonim")!;
@@ -245,6 +250,8 @@ it("mencatat view berulang, pembaca unik, dan satu reaksi yang dapat diganti", a
   const actor = { ...await requireSession(token), isSuperAdmin: true };
   const stats = await publicationStats(actor, { status: "published" });
   expect(stats.rows.find(({ id }) => id === articleId)).toMatchObject({ views: 2, readers: 1 });
+  const overview = await dashboard(actor);
+  expect(overview.popular[0]).toMatchObject({ id: articleId, views: 2, reactions: 0 });
 });
 
 it("berbagi cooldown dan kuota WIB, menampilkan notifikasi, dan mengonfirmasi fallback balasan", async () => {
@@ -277,7 +284,7 @@ it("berbagi cooldown dan kuota WIB, menampilkan notifikasi, dan mengonfirmasi fa
   const repeated = await send(data);
   expect(repeated.status).toBe(429);
   expect(repeated.headers.get("Retry-After")).toBeTruthy();
-  const ad = await prepare("ad_request");
+  const ad = { ...await prepare("ad_request"), positions: ["right", "top"] };
   expect((await send(ad)).status).toBe(429);
 
   const actor = await requireSession(token);
@@ -303,6 +310,10 @@ it("berbagi cooldown dan kuota WIB, menampilkan notifikasi, dan mengonfirmasi fa
     await getDb().update(authRateLimits).set({ lockedUntil: new Date(0) }).where(like(authRateLimits.key, "submission:%"));
     expect((await send(next)).status).toBe(201);
   }
+  const [request] = await getDb().select().from(publicSubmissions).where(eq(publicSubmissions.kind, "ad_request"));
+  expect(request).toMatchObject({ category: "right", positions: ["right", "top"] });
+  const notices = await readNotifications({ ...editor, isSuperAdmin: true }, { unread: "false", type: "ad_request" }, true);
+  expect(notices.items[0].positions).toEqual(["right", "top"]);
   const limit = await send(await prepare("feedback"));
   expect(limit.status).toBe(429);
   expect(await limit.json()).toMatchObject({ error: "DAILY_LIMIT", retryAfter: expect.any(Number) });
@@ -334,4 +345,31 @@ it("mengirim notifikasi dari worker ke kanal yang dikonfigurasi", async () => {
     smtp.mockRestore();
     vi.unstubAllGlobals();
   }
+});
+
+
+it("mengurutkan arsip publik dari kunjungan dan waktu baca yang tersimpan", async () => {
+  const db = getDb();
+  const [category] = await db.insert(categories).values({ name: "Urutan", slug: "urutan" }).returning();
+  const [short, popular, unread, draft] = await db.insert(posts).values(
+    [1, 4, 8, 2].map((minutes, index) => ({
+      title: "Panduan arsip " + index, permalink: "urutan-" + index, readingMinutes: minutes, categoryId: category.id,
+      status: index === 3 ? "draft" as const : "published" as const, publishedAt: new Date(),
+      contentJson: { type: "doc" }, contentHtml: "<p>Panduan arsip</p>",
+    })),
+  ).returning({ id: posts.id, permalink: posts.permalink });
+  await db.insert(articleVisits).values([short, popular, draft].map((row, index) => ({
+    postId: row.id, day: "2026-12-10", reader: "fixture", views: [1, 5, 20][index],
+  })));
+  await db.insert(articleReactions).values({ postId: popular.id, visitor: "fixture", reaction: "like" });
+  const filter = { category: category.id, metrics: true } as const;
+  const ranked = await browsePosts({ ...filter, sort: "popular" });
+  expect(ranked.rows.map(({ permalink, views }) => [permalink, views])).toEqual([
+    [popular.permalink, 5], [short.permalink, 1], [unread.permalink, null],
+  ]);
+  expect(ranked.rows.map(({ reactions }) => reactions)).toEqual([1, null, null]);
+  const reading = await browsePosts({ ...filter, sort: "reading" });
+  expect(reading.rows.map(({ permalink }) => permalink)).toEqual([short.permalink, popular.permalink, unread.permalink]);
+  await expect(hasPublicArticleViews()).resolves.toBe(true);
+  expect(await publicBlogCategories()).toContainEqual({ slug: "urutan", name: "Urutan", count: 3 });
 });

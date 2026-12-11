@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { permissionCatalog, permissionGroups, rolePresets, type Permission } from "@/lib/permissions";
+import { approvalPresets } from "@/lib/modern-auth";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/dialog";
 import { Card } from "@/components/ui/surface";
@@ -12,7 +13,7 @@ import { button, card, dateLabel, field, formText, request } from "../client";
 type Actor = { id: string; superAdmin: boolean; permissions: string[] };
 type Account = {
   id: string; email: string; name: string; isSuperAdmin: boolean; isActive: boolean;
-  verified: boolean; isDummy: boolean; requireTotp: boolean; sessionLimit: number | null; totpEnabled: boolean; lastLoginAt: string | null; permissions: Permission[]; canEdit: boolean;
+  verified: boolean; isDummy: boolean; requireTotp: boolean; sessionLimit: number | null; totpEnabled: boolean; lastLoginAt: string | null; phoneNumber: string | null; telegramChatId: string | null; phoneNumberVerified: boolean; registrationRole: string | null; permissions: Permission[]; canEdit: boolean;
 };
 type Login = { createdAt: string; ipHash: string | null; userAgent: string | null };
 type Details = { sessions: (Login & { id: string; expiresAt: string })[]; log: Login[] };
@@ -23,6 +24,8 @@ const accountStatuses = { active: "Aktif", suspended: "Suspended / Nonaktif", pe
 const accountStatus = (account: Account) => !account.isActive ? "suspended" : account.verified ? "active" : "pending";
 function accountRole(account: Account): Role {
   if (account.isSuperAdmin) return "Super Admin";
+  if (account.registrationRole === "Author" && account.permissions.length === approvalPresets.Author.length &&
+      approvalPresets.Author.every((code) => account.permissions.includes(code))) return "Author";
   return (Object.keys(rolePresets) as Role[]).find((role) => role !== "Super Admin" && role !== "Custom Role"
     && rolePresets[role].length === account.permissions.length && rolePresets[role].every((code) => account.permissions.includes(code))) ?? "Custom Role";
 }
@@ -144,6 +147,7 @@ export function UsersPanel({ actor }: { actor: Actor }) {
     void mutate(`/api/admin/users/${account.id}`, "PATCH", {
       action: "update", name: formText(form, "name"), permissions: form.getAll("permissions"), ...policy(form),
       ...(account.id === actor.id ? {} : { active: formText(form, "active") === "true" }),
+      ...(actor.superAdmin && !account.isDummy ? { authPhone: formText(form, "authPhone") || null, ...(form.has("telegramChatId") ? { telegramChatId: formText(form, "telegramChatId") || null } : {}) } : {}),
       ...(actor.superAdmin && account.id !== actor.id && !account.isDummy ? { superAdmin: form.has("superAdmin") } : {}),
     });
   }
@@ -211,6 +215,7 @@ export function UsersPanel({ actor }: { actor: Actor }) {
             <StatusBadge tone={accountStatus(user) === "active" ? "green" : accountStatus(user) === "pending" ? "amber" : "gray"}>{accountStatuses[accountStatus(user)]}</StatusBadge>
           </div>
           <p className="text-sm text-muted">{accountRole(user)} · Terakhir masuk {dateLabel(user.lastLoginAt)}</p>
+          <p className="text-sm">Authenticator <StatusBadge tone={user.totpEnabled ? "green" : "gray"}>{user.totpEnabled ? "Aktif" : "Belum Aktif"}</StatusBadge></p>
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" disabled={busy} onClick={() => open(user.id)}>Detail {user.name}</Button>
             {user.isDummy && user.canEdit && user.id !== actor.id && <>
@@ -245,6 +250,13 @@ export function UsersPanel({ actor }: { actor: Actor }) {
           {account.id !== actor.id && <label className="block">Status akun<select className={field} name="active" defaultValue={String(account.isActive)}>
             <option value="true">{account.verified ? "Aktif" : "Menunggu Verifikasi"}</option><option value="false">Suspended / Nonaktif</option>
           </select></label>}
+          {actor.superAdmin && !account.isDummy && <label className="block">Nomor login HP / WhatsApp
+            <input className={field} type="tel" name="authPhone" defaultValue={account.phoneNumber ?? ""} />
+            <span className="text-sm text-muted">{account.phoneNumberVerified ? "Nomor terverifikasi" : "Nomor belum terverifikasi"}</span>
+          </label>}
+          {actor.superAdmin && !account.isDummy && (!account.isSuperAdmin || account.id === actor.id) && <label className="block">Chat ID Telegram
+            <input className={field} name="telegramChatId" inputMode="numeric" pattern="[1-9][0-9]{0,19}" defaultValue={account.telegramChatId ?? ""} />
+          </label>}
           <AccountPolicy account={account} />
           <Grants actor={actor} initial={account.permissions} initialSuper={account.isSuperAdmin} canSetSuper={actor.superAdmin && account.id !== actor.id && !account.isDummy} />
           <button className={button} disabled={busy}>Simpan perubahan</button>
@@ -254,6 +266,13 @@ export function UsersPanel({ actor }: { actor: Actor }) {
             onClick={() => void mutate(`/api/admin/users/${account.id}`, "PATCH", { action: "reset-password" })}>{account.verified ? "Reset kata sandi" : "Kirim ulang undangan"}</button>
           <button type="button" className={button} disabled={busy || !account.totpEnabled}
             onClick={() => void mutate(`/api/admin/users/${account.id}`, "PATCH", { action: "reset-2fa" })}>Reset 2FA</button>
+          {actor.superAdmin && !account.isSuperAdmin && <>
+            <Button variant="outline" disabled={busy} onClick={() => void mutate(`/api/admin/users/${account.id}`, "PATCH", { action: "reset-sessions" })}>Reset sesi</Button>
+            {!account.isDummy && <Button variant="destructive" disabled={busy} onClick={() => confirmDelete({
+              description: `Hapus akun “${account.name}”? Artikel yang sudah ada tetap tersimpan.`,
+              onConfirm: () => void mutate(`/api/admin/users/${account.id}`, "PATCH", { action: "delete-account" }, true),
+            })}>Hapus akun</Button>}
+          </>}
         </div>}
       </>}
       <LoginList heading="Sesi aktif" items={details?.sessions ?? []} />

@@ -2,8 +2,8 @@ import { eq, sql } from "drizzle-orm";
 import nodemailer from "nodemailer";
 import type { z } from "zod";
 import { getDb } from "@/db/client";
-import { publicSubmissions, siteSettings } from "@/db/schema";
-import type { deliverySettingsInput } from "@/lib/public-submissions";
+import { publicSubmissions, registrationRequests, siteSettings } from "@/db/schema";
+import { bannerSlots, readAdPositions, type deliverySettingsInput } from "@/lib/public-submissions";
 import { openTotp, sealTotp } from "../auth/crypto";
 import { AuthError } from "../auth/errors";
 import { requirePermission } from "../auth/session";
@@ -83,18 +83,20 @@ export async function deliveryChannels(db: Transaction) {
 export async function notifySubmission(id: string, channel: Channel) {
   const db = getDb();
   const [[entry], s] = await Promise.all([
-    db.select({ kind: publicSubmissions.kind }).from(publicSubmissions).where(eq(publicSubmissions.id, id)),
+    db.select({ kind: publicSubmissions.kind, positions: publicSubmissions.positions, category: publicSubmissions.category }).from(publicSubmissions).where(eq(publicSubmissions.id, id)),
     readSettings(db),
   ]);
   if (!entry) return;
+  const slots = entry.kind === "ad_request" ? readAdPositions(entry.positions, entry.category).map((slot) => bannerSlots[slot][0]) : [];
   const subject = entry.kind === "feedback" ? "Feedback blog baru" : "Pengajuan kerja sama iklan baru";
+  const headline = slots.length ? subject + " · " + slots.join(", ") : subject;
   const link = new URL((entry.kind === "feedback" ? "/admin/feedback" : "/admin/ads") + "?focus=" + id + "#submission-" + id, process.env.APP_URL).href;
   if (channel === "email" && smtpReady() && (s.email || process.env.SEED_ADMIN_EMAIL)) {
-    await sendEmail(s.email || process.env.SEED_ADMIN_EMAIL!, subject, link);
+    await sendEmail(s.email || process.env.SEED_ADMIN_EMAIL!, headline, link);
   }
   if (channel === "telegram" && s.telegramChat && s.telegramToken) {
     const token = openTotp(s.telegramToken, key + ".telegram");
-    await sendJson(`https://api.telegram.org/bot${token}/sendMessage`, { chat_id: s.telegramChat, text: subject + "\n" + link });
+    await sendJson(`https://api.telegram.org/bot${token}/sendMessage`, { chat_id: s.telegramChat, text: headline + "\n" + link });
   }
   if (channel === "whatsapp" && s.whatsappPhone && s.whatsappSender && s.whatsappToken && s.whatsappTemplate) {
     await sendWhatsApp(s, s.whatsappPhone, { type: "template", template: {
@@ -133,4 +135,30 @@ export async function deliverSubmissionReply(entry: typeof publicSubmissions.$in
     } catch { console.error("Pengiriman balasan WhatsApp gagal."); }
   }
   return manual;
+}
+
+export async function notifyRegistration(id: string, channel: Channel, approved = false) {
+  const [[entry], config] = await Promise.all([
+    getDb().select({ status: registrationRequests.status, email: registrationRequests.email, phone: registrationRequests.phone })
+      .from(registrationRequests).where(eq(registrationRequests.id, id)), readSettings(),
+  ]);
+  if (!entry || (approved && entry.status !== "approved")) return;
+  const subject = approved ? "Pendaftaran Blog Dashboard disetujui" : "Permintaan pendaftaran Blog Dashboard";
+  const link = new URL(approved ? "/login" : "/admin/users?tab=approval", process.env.APP_URL).href;
+  if (channel === "email" && smtpReady()) {
+    const recipient = approved ? entry.email : config.email || process.env.SEED_ADMIN_EMAIL;
+    if (recipient) await sendEmail(recipient, subject, subject + "\n" + link);
+  }
+  if (!approved && channel === "telegram" && config.telegramChat && config.telegramToken) {
+    const token = openTotp(config.telegramToken, key + ".telegram");
+    await sendJson(`https://api.telegram.org/bot${token}/sendMessage`, { chat_id: config.telegramChat, text: subject + "\n" + link });
+  }
+  const recipient = approved ? entry.phone : config.whatsappPhone;
+  const template = approved ? process.env.AUTH_WHATSAPP_APPROVAL_TEMPLATE : config.whatsappTemplate;
+  if (channel === "whatsapp" && recipient && template && config.whatsappSender && config.whatsappToken) {
+    await sendWhatsApp(config, recipient.replace(/^\+/, ""), { type: "template", template: {
+      name: template, language: { code: "id" },
+      components: [{ type: "body", parameters: [{ type: "text", text: link }] }],
+    } });
+  }
 }

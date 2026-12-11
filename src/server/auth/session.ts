@@ -3,6 +3,7 @@ import { getDb } from "../../db/client";
 import { sessions, users, userPermissions } from "../../db/schema";
 import { opaqueToken } from "../../lib/auth-input";
 import type { Permission } from "../../lib/permissions";
+import { readAuthPolicy, requiresAuthenticator } from "../services/auth-policy";
 import { audit, type Database, type RequestDetails, type Transaction } from "../services/security";
 import { digest, newToken } from "./crypto";
 import { forbidden, unauthorized } from "./errors";
@@ -27,13 +28,13 @@ export async function getSession(token: string | undefined, db?: Database | Tran
   const hash = digest(token);
   const [result] = await db.select({
     id: users.id, email: users.email, name: users.name, isSuperAdmin: users.isSuperAdmin,
-    totpEnabled: users.totpEnabled, sessionId: sessions.id, publicId: sessions.publicId,
+    totpEnabled: users.totpEnabled, requireTotp: users.requireTotp, sessionId: sessions.id, publicId: sessions.publicId,
   }).from(sessions).innerJoin(users, eq(users.id, sessions.userId)).where(and(
     eq(sessions.id, hash), gt(sessions.expiresAt, sql`now()`),
     gt(sessions.createdAt, sql`now() - interval '30 days'`),
     eq(users.isActive, true), or(and(eq(users.isSuperAdmin, false), eq(users.requireTotp, false)), eq(users.totpEnabled, true)),
   ));
-  if (!result) return;
+  if (!result || !result.totpEnabled && await requiresAuthenticator(db, result, (await readAuthPolicy(db)).policy)) return;
 
   const expiresAt = sql`least(now() + interval '7 days', ${sessions.createdAt} + interval '30 days')`;
   await db.update(sessions).set({ expiresAt }).where(and(

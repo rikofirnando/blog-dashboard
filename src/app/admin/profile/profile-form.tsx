@@ -5,15 +5,15 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Avatar } from "../avatar";
 import { EditProfileModal, type EditableProfile } from "./edit-modal";
-import { TotpInstructions } from "../login/login-form";
+import { RecoveryCodes, TotpInstructions } from "../login/login-form";
 import { button, card, dateLabel, field, formText, request } from "../client";
 
 type User = EditableProfile & {
-  email: string; isSuperAdmin: boolean; totpEnabled: boolean; createdAt: string; socialUrl: string | null;
+  email: string; hasPassword: boolean; isSuperAdmin: boolean; totpEnabled: boolean; createdAt: string; socialUrl: string | null;
 };
 type Session = { id: string; createdAt: string; expiresAt: string; ipHash: string | null; userAgent: string | null };
 type Profile = Pick<User, "totpEnabled"> & { sessions: Session[]; currentSession: string };
-type Setup = { challenge: string; secret: string; uri: string };
+type Setup = { challenge: string; secret: string; uri: string; qr: string };
 
 export function ProfileForm({ initial, role, children }:
   { initial: User; role: string; children: React.ReactNode }) {
@@ -21,6 +21,7 @@ export function ProfileForm({ initial, role, children }:
   const [editing, setEditing] = useState(false);
   const [profile, setProfile] = useState<Profile>();
   const [setup, setSetup] = useState<Setup>();
+  const [recoveryCodes, setRecoveryCodes] = useState<string[]>();
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -49,7 +50,7 @@ export function ProfileForm({ initial, role, children }:
     setError("");
     setMessage("");
     try {
-      const response = await request<Setup | { ok: true; logout?: boolean }>("/api/auth/profile", "PATCH", data);
+      const response = await request<Setup | { ok: true; logout?: boolean; recoveryCodes?: string[] }>("/api/auth/profile", "PATCH", data);
       form?.reset();
       if ("challenge" in response) {
         setSetup(response);
@@ -60,6 +61,7 @@ export function ProfileForm({ initial, role, children }:
         return;
       }
       setSetup(undefined);
+      if (response.recoveryCodes) setRecoveryCodes(response.recoveryCodes);
       setProfile(await request<Profile>("/api/auth/profile"));
       setMessage("Perubahan disimpan.");
     } catch (error) {
@@ -73,7 +75,7 @@ export function ProfileForm({ initial, role, children }:
     return (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault();
       const form = new FormData(event.currentTarget);
-      void save({ action, ...Object.fromEntries(fields.map((key) => [key, formText(form, key)])),
+      void save({ action, ...Object.fromEntries(fields.map((key) => [key, formText(form, key) || undefined])),
         ...(action === "confirm-2fa" ? { challenge: setup?.challenge } : {}) }, event.currentTarget);
     };
   }
@@ -118,17 +120,35 @@ export function ProfileForm({ initial, role, children }:
     {children}
     <div className="min-w-0 space-y-5 lg:col-start-1">
       <section className={card} aria-label="Autentikasi dua faktor">
-        <h2 className="text-xl font-bold">Autentikasi dua faktor</h2>
+        <h2 className="text-xl font-bold">Keamanan 2FA Authenticator</h2>
         {user.isSuperAdmin ? <p>Aktif dan wajib untuk Super Admin.</p> : setup ? <form method="post" className="space-y-3" onSubmit={submit("confirm-2fa", ["code"])}>
           <TotpInstructions {...setup} />
           <label className="block">Kode autentikator<input className={field} name="code" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" required /></label>
           <button className={button} disabled={busy}>Aktifkan 2FA</button>
         </form> : <form method="post" className="space-y-3" onSubmit={submit(user.totpEnabled ? "disable-2fa" : "start-2fa", user.totpEnabled ? ["currentPassword", "code"] : ["currentPassword"])}>
-          <label className="block">Kata sandi saat ini<input className={field} type="password" name="currentPassword" autoComplete="current-password" required /></label>
+          {user.hasPassword ? <label className="block">Kata sandi saat ini<input className={field} type="password" name="currentPassword" autoComplete="current-password" required /></label> :
+            <p className="text-sm text-muted">Masuk ulang dengan OTP sebelum mengubah 2FA.</p>}
           {user.totpEnabled && <label className="block">Kode autentikator<input className={field} name="code" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" required /></label>}
           <button className={button} disabled={busy}>{user.totpEnabled ? "Nonaktifkan 2FA" : "Siapkan 2FA"}</button>
         </form>}
+        {recoveryCodes && <RecoveryCodes codes={recoveryCodes} />}
+        {user.totpEnabled && <details className="border-t border-rule pt-3">
+          <summary className="cursor-pointer font-semibold">Buat ulang kode pemulihan</summary>
+          <form className="mt-3 space-y-3" method="post" onSubmit={submit("recovery-codes", ["code"])}>
+            <p className="text-sm text-muted">Kode sebelumnya akan kedaluwarsa.</p>
+            <label className="block">Kode Authenticator<input className={field} name="code" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" required /></label>
+            <button className={button} disabled={busy}>Buat 8 kode baru</button>
+          </form>
+        </details>}
       </section>
+      {!user.hasPassword && <section className={card}>
+        <h2 className="text-xl font-bold">Kata sandi</h2>
+        <p className="text-sm text-muted">Atur kata sandi dalam 10 menit setelah masuk.</p>
+        <form method="post" className="space-y-3" onSubmit={submit("password", ["password"])}>
+          <label className="block">Kata sandi baru<input className={field} name="password" type="password" autoComplete="new-password" minLength={12} maxLength={128} required /></label>
+          <button className={button} disabled={busy}>Atur kata sandi</button>
+        </form>
+      </section>}
       <section className={card} aria-label="Sesi aktif">
         <h2 className="text-xl font-bold">Sesi aktif</h2>
         <ul className="divide-y divide-rule">

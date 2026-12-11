@@ -4,13 +4,17 @@ import { Card } from "@/components/ui/surface";
 import { submissionDeliverySettings } from "@/server/services/submission-delivery";
 import { getSiteProfile } from "@/server/services/admin-workspace";
 import { field } from "../client";
-import { adminActor, Workspace } from "../workspace";
+import { adminActor, adminToken, Workspace } from "../workspace";
+import { otpSettingsView } from "@/server/services/otp-settings";
+import { OtpSettingsPanel } from "./otp-panel";
 import { saveDeliverySettings, saveSettings } from "./actions";
+
+export const runtime = "nodejs";
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string; delivery?: string }> }) {
   const actor = await adminActor("settings:manage");
   const state = await searchParams;
-  const [info, delivery] = await Promise.all([getSiteProfile(), submissionDeliverySettings()]);
+  const [info, delivery, otp] = await Promise.all([getSiteProfile(), submissionDeliverySettings(), actor.isSuperAdmin ? otpSettingsView(await adminToken()) : null]);
   return <Workspace actor={actor} title="Pengaturan">
     <Card><form action={saveSettings} className="space-y-4">
       <h2 className="font-display text-xl font-bold">Identitas blog</h2>
@@ -29,6 +33,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
       {state.error && <p role="alert">Periksa isian judul dan tautan.</p>}
       <Button type="submit">Simpan pengaturan</Button>
     </form></Card>
+    {otp && <OtpSettingsPanel settings={otp} />}
     <Card id="submission-delivery"><form action={saveDeliverySettings} className="space-y-4">
       <h2 className="font-display text-xl font-bold">Notifikasi feedback dan iklan</h2>
       <label className="block">Email admin<input className={field} name="email" type="email" defaultValue={delivery.email} placeholder="Alamat admin bawaan jika kosong" /></label>

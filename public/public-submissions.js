@@ -2,7 +2,10 @@ import { fingerprint } from "./public-visitor.js";
 
 const form = document.querySelector("[data-public-submission]");
 const kind = form.dataset.publicSubmission;
-const size = form.querySelector("[data-slot-size]");
+const counter = form.querySelector("[data-submission-counter]");
+const success = form.querySelector("[data-submission-success]");
+const loading = form.querySelector("[data-submission-loading]");
+const idle = form.querySelectorAll("[data-submission-idle]");
 const status = form.querySelector("[data-submission-status]");
 const button = form.querySelector("button[type=submit]");
 const en = form.closest("[lang]").lang === "en";
@@ -14,11 +17,37 @@ let readyAt = 0;
 let retry = { until: 0, daily: false };
 let sending = false;
 let countdown;
+const slots = [...form.querySelectorAll('input[name="positions"]')];
+const summary = form.querySelector("[data-slots-summary]");
+const empty = form.querySelector("[data-slots-empty]");
 
-function changeSlot() {
-  if (size) size.textContent = form.elements.category.selectedOptions[0].dataset.bannerSize;
+function updateSlots() {
+  if (!summary || !empty) return;
+  const chosen = slots.filter((slot) => slot.checked);
+  empty.hidden = chosen.length > 0;
+  summary.replaceChildren(...chosen.map((slot) => {
+    const card = slot.nextElementSibling;
+    const item = document.createElement("li");
+    item.className = "flex flex-wrap items-center gap-2";
+    item.append(card.dataset.placementLabel, card.querySelector(".public-slot-sizes").cloneNode(true));
+    return item;
+  }));
+  refreshButton();
 }
-form.elements.category.addEventListener("change", changeSlot);
+
+slots.forEach((slot) => slot.addEventListener("change", updateSlots));
+for (const [selector, checked] of [["[data-slots-all]", true], ["[data-slots-reset]", false]]) {
+  form.querySelector(selector)?.addEventListener("click", () => {
+    slots.forEach((slot) => { slot.checked = checked; });
+    updateSlots();
+  });
+}
+
+function countCharacters() {
+  counter.textContent = form.elements.body.value.length + " / " + form.elements.body.maxLength;
+}
+form.elements.body.addEventListener("input", countCharacters);
+countCharacters();
 try {
   const saved = JSON.parse(localStorage.getItem(storageKey));
   if (saved && Number.isFinite(saved.until)) retry = saved;
@@ -27,7 +56,9 @@ try {
 function refreshButton() {
   clearTimeout(countdown);
   const wait = Math.ceil((retry.until - Date.now()) / 1000);
-  button.disabled = sending || !challenge || wait > 0 || Date.now() < readyAt;
+  loading.hidden = !sending;
+  idle.forEach((item) => { item.hidden = sending; });
+  button.disabled = sending || !challenge || wait > 0 || Date.now() < readyAt || (kind === "ad_request" && !slots.some((slot) => slot.checked));
   if (wait > 0) {
     status.textContent = retry.daily
       ? (en ? "You have reached the daily limit of 3 submissions. Try again tomorrow." : "Anda telah mencapai batas maksimal 3x pengiriman hari ini. Silakan coba lagi besok.")
@@ -69,6 +100,8 @@ form.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (button.disabled) return;
   sending = true;
+  success.hidden = true;
+  delete status.dataset.error;
   refreshButton();
   try {
     if (Date.now() - Number(challenge.split(".")[0]) > 29 * 60_000) {
@@ -76,7 +109,9 @@ form.addEventListener("submit", async (event) => {
       status.textContent = en ? "Please submit again in 3 seconds." : "Silakan kirim kembali dalam 3 detik.";
       return;
     }
-    const body = { ...Object.fromEntries(new FormData(form)), kind, fingerprint: device, challenge, proof: await solve(challenge) };
+    const formData = new FormData(form);
+    const body = { ...Object.fromEntries(formData), kind, fingerprint: device, challenge, proof: await solve(challenge) };
+    if (kind === "ad_request") body.positions = formData.getAll("positions");
     const response = await fetch("/api/public/submissions", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
     });
@@ -84,20 +119,16 @@ form.addEventListener("submit", async (event) => {
     if (response.status === 429) rememberWait(result.retryAfter ?? 30, result.error === "DAILY_LIMIT");
     else if (response.ok) {
       form.reset();
-      changeSlot();
+      updateSlots();
+      countCharacters();
       rememberWait(result.retryAfter ?? 30, result.daily === true);
-      const success = document.createElement("p");
-      success.setAttribute("role", "status");
-      success.className = "text-sm font-semibold text-accent";
-      success.textContent = en ? "Thank you. We received your submission." : "Terima kasih. Kiriman Anda sudah diterima.";
-      form.querySelector("[data-submission-success]")?.remove();
-      success.dataset.submissionSuccess = "";
-      form.prepend(success);
+      success.hidden = false;
     } else if (["COMMENT_CHALLENGE_EXPIRED", "CHALLENGE_USED"].includes(result.error)) {
       status.textContent = en ? "Please submit again in 3 seconds." : "Silakan kirim kembali dalam 3 detik.";
-    } else status.textContent = generalError;
+    } else { status.dataset.error = ""; status.textContent = generalError; }
     await prepare();
   } catch {
+    status.dataset.error = "";
     status.textContent = generalError;
   } finally {
     sending = false;

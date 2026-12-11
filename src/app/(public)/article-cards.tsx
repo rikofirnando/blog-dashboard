@@ -1,6 +1,7 @@
+/* eslint-disable @next/next/no-img-element -- Document responses use fixed-size native images. */
+import { Icon } from "@/components/ui/icon";
 import { articleCover, type browsePosts } from "@/server/services/public-blog";
 import { formatDate, type Locale } from "./shell";
-
 import { searchHighlights } from "@/lib/search-highlight";
 
 export const coverLinkClass = "block cursor-pointer transition-opacity hover:opacity-85 focus-visible:outline-focus motion-reduce:transition-none";
@@ -10,34 +11,49 @@ export function Highlights({ value }: { value: string }) {
     ? <mark key={index} className="rounded-sm bg-[var(--color-mark-yellow)] px-0.5 text-ink">{word.slice(1, -1)}</mark> : word)}</>;
 }
 
-type Card = Pick<Awaited<ReturnType<typeof browsePosts>>["rows"][number],
-  "id" | "title" | "permalink" | "language" | "publishedAt" | "readingMinutes" | "category" | "categorySlug" |
-  "coverPath" | "coverAlt" | "width" | "height">;
+type Row = Awaited<ReturnType<typeof browsePosts>>["rows"][number];
+type Card = Pick<Row, "id" | "title" | "permalink" | "language" | "publishedAt" | "readingMinutes" |
+  "category" | "categorySlug" | "coverPath" | "coverAlt" | "width" | "height"> &
+  Partial<Pick<Row, "excerpt" | "highlighted" | "featured" | "views" | "reactions" | "tagLinks">>;
 
-export function ArticleCards({ rows, locale = "id", heading: Heading = "h2", search = "" }:
-  { rows: Card[]; locale?: Locale; heading?: "h2" | "h3"; search?: string }) {
-  return <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
+export function ArticleCards({ rows, locale = "id", heading: Heading = "h2", search = "", showTags = false }: {
+  rows: Card[]; locale?: Locale; heading?: "h2" | "h3"; search?: string; showTags?: boolean;
+}) {
+  const en = locale === "en";
+  const numbers = new Intl.NumberFormat(en ? "en-GB" : "id-ID");
+  return <div className="public-card-grid">
     {rows.map((row) => {
       const image = articleCover(row);
-      return <article key={row.id} lang={row.language} className="flex min-w-0 flex-col gap-3 rounded-card border border-rule bg-card p-3 transition-colors hover:border-accent motion-reduce:transition-none">
-        <a className={coverLinkClass + " rounded-lg"} href={"/p/" + row.permalink} aria-label={(locale === "en" ? "Open article: " : "Buka artikel: ") + row.title}>
-          {image
-            ? <picture className="block overflow-hidden rounded-lg"><img className="aspect-video w-full object-cover"
-              src={image.url} alt={image.alt} width={image.width ?? 1200} height={image.height ?? 675} loading="lazy" /></picture>
-            : <div aria-hidden="true" className="blog-cover-fallback flex aspect-video items-end overflow-hidden rounded-lg p-4">
-              <span className="line-clamp-3 break-words font-display text-xl font-bold leading-tight sm:text-2xl">{row.title}</span>
-            </div>}
+      const href = "/p/" + row.permalink;
+      const reading = row.readingMinutes + (en ? " min read" : " menit baca");
+      const excerpt = row.highlighted?.includes("⟦") ? row.highlighted : searchHighlights(row.excerpt || "", search);
+      return <article key={row.id} lang={row.language} className="public-post-card">
+        <a className="public-card-cover" href={href} aria-label={(en ? "Open article: " : "Buka artikel: ") + row.title}>
+          {image ? <img src={image.url} alt={image.alt} width={image.width ?? 1200} height={image.height ?? 675} loading="lazy" decoding="async" />
+            : <div className="public-cover-pattern public-motif" aria-hidden="true"><Icon name={row.categorySlug ? "folder" : "codeBlock"} /></div>}
+          {row.readingMinutes > 0 && <span className="public-cover-time"><Icon name="clock" small />{reading}</span>}
         </a>
-        <div className="flex flex-1 flex-col gap-2 px-2 pb-2">
-          <p className="flex flex-wrap items-baseline gap-x-2 text-sm text-muted">
-            {row.publishedAt && <><time dateTime={new Date(row.publishedAt).toISOString()}>{formatDate(row.publishedAt, locale)}</time><span aria-hidden="true">·</span></>}
-            <span>{row.readingMinutes} {locale === "en" ? "min read" : "menit baca"}</span>
-          </p>
-          <Heading className="break-words font-display text-xl font-bold leading-snug">
-            <a className="hover:text-accent hover:underline" href={"/p/" + row.permalink}>{search ? <Highlights value={searchHighlights(row.title, search)} /> : row.title}</a>
-          </Heading>
-          {row.categorySlug && <a className="mt-auto w-fit pt-1 text-sm font-semibold text-accent underline underline-offset-4"
-            href={"/category/" + row.categorySlug}>{row.category}</a>}
+        <div className="public-post-content">
+          {(row.categorySlug || row.featured) && <div className="flex flex-wrap gap-1.5">
+            {row.categorySlug && <a className="public-pill" href={"/category/" + row.categorySlug + (en ? "?lang=en" : "")}>{row.category}</a>}
+            {row.featured && <span className="public-pill"><Icon name="star" small />{en ? "Featured" : "Unggulan"}</span>}
+          </div>}
+          <Heading><a href={href}>{search ? <Highlights value={searchHighlights(row.title, search)} /> : row.title}</a></Heading>
+          {excerpt && <p className="line-clamp-2 text-sm leading-relaxed text-muted"><Highlights value={excerpt} /></p>}
+          {showTags && row.tagLinks?.length ? <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-accent">
+            {row.tagLinks.map((tag) => <a key={tag.slug} className="hover:underline" href={"/tag/" + tag.slug}>{tag.name}</a>)}
+          </div> : null}
+          <div className="public-post-footer">
+            <div className="flex min-w-0 flex-wrap gap-x-3 gap-y-1">
+              {row.publishedAt && <time dateTime={new Date(row.publishedAt).toISOString()}>{formatDate(row.publishedAt, locale)}</time>}
+              {row.readingMinutes > 0 && <span>{reading}</span>}
+              {row.reactions != null && <span className="inline-flex items-center gap-1" title={en ? "Reactions" : "Reaksi"}>
+                <Icon name="heart" small /><span className="sr-only">{en ? "Reactions" : "Reaksi"} </span>{numbers.format(row.reactions)}</span>}
+              {row.views != null && <span className="inline-flex items-center gap-1" title={en ? "Views" : "Tayangan"}>
+                <Icon name="preview" small /><span className="sr-only">{en ? "Views" : "Tayangan"} </span>{numbers.format(row.views)}</span>}
+            </div>
+            <a className="public-arrow-link" href={href} aria-label={(en ? "Read: " : "Baca: ") + row.title}>{en ? "Read" : "Baca"} <Icon name="arrow" small /></a>
+          </div>
         </div>
       </article>;
     })}

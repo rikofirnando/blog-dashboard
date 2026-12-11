@@ -12,6 +12,11 @@ export const users = pgTable("users", {
   name: varchar("name", { length: 120 }).notNull(),
   email: citext("email").notNull().unique(),
   passwordHash: text("password_hash"),
+  emailVerified: boolean("email_verified").notNull().default(false),
+  phoneNumber: text("auth_phone_number").unique(),
+  phoneNumberVerified: boolean("auth_phone_verified").notNull().default(false),
+  telegramChatId: text("telegram_chat_id").unique(),
+  recoveryHashes: text("recovery_hashes").array().notNull().default(sql`'{}'::text[]`),
   bio: text("bio"),
   linkedin: text("linkedin"),
   socialUrl: text("social_url"),
@@ -32,6 +37,83 @@ export const users = pgTable("users", {
   lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const registrationRequests = pgTable("registration_requests", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  firstName: text("first_name").notNull(),
+  lastName: text("last_name").notNull(),
+  email: citext("email").notNull().unique(),
+  phone: text("phone").notNull().unique(),
+  contribution: text("contribution").notNull(),
+  reason: text("reason").notNull(),
+  ipHash: text("ip_hash").notNull(),
+  deviceHash: text("device_hash").notNull(),
+  validation: text("validation").notNull(),
+  passwordHash: text("password_hash"),
+  telegramChatId: text("telegram_chat_id"),
+  status: text("status", { enum: ["pending", "approved", "rejected"] }).notNull().default("pending"),
+  role: text("role"),
+  reviewReason: text("review_reason"),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index("registration_ip_idx").on(table.ipHash), index("registration_device_idx").on(table.deviceHash),
+  check("registration_status_check", sql`${table.status} in ('pending', 'approved', 'rejected')`),
+]);
+
+export const registrationInvites = pgTable("registration_invites", {
+  tokenHash: text("token_hash").primaryKey(),
+  email: citext("email").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+});
+
+export const betterAuthVerifications = pgTable("better_auth_verifications", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  identifier: text("identifier").notNull(),
+  value: text("value").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [index("better_auth_verification_identifier_idx").on(table.identifier)]);
+
+export const betterAuthSessions = pgTable("better_auth_sessions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  token: text("token").notNull().unique(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  ipAddress: text("ip_address"),
+  userAgent: text("user_agent"),
+}, (table) => [index("better_auth_sessions_user_idx").on(table.userId)]);
+
+export const betterAuthAccounts = pgTable("better_auth_accounts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  accountId: text("account_id").notNull(),
+  providerId: text("provider_id").notNull(),
+  password: text("password"),
+  accessToken: text("access_token"),
+  refreshToken: text("refresh_token"),
+  idToken: text("id_token"),
+  accessTokenExpiresAt: timestamp("access_token_expires_at", { withTimezone: true }),
+  refreshTokenExpiresAt: timestamp("refresh_token_expires_at", { withTimezone: true }),
+  scope: text("scope"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [index("better_auth_accounts_user_idx").on(table.userId)]);
+
+export const betterAuthTwoFactors = pgTable("better_auth_two_factors", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }).unique(),
+  secret: text("secret").notNull(),
+  backupCodes: text("backup_codes").notNull(),
+  verified: boolean("verified").notNull().default(true),
+  failedVerificationCount: integer("failed_verification_count").notNull().default(0),
+  lockedUntil: timestamp("locked_until", { withTimezone: true }),
 });
 
 export const sessions = pgTable("sessions", {
@@ -80,6 +162,23 @@ export const permissions = pgTable("permissions", {
   code: varchar("code", { length: 50 }).primaryKey(),
   description: text("description").notNull(),
 });
+
+export const otpChallenges = pgTable("otp_challenges", {
+  id: uuid("id").primaryKey(),
+  purpose: text("purpose", { enum: ["login"] }).notNull(),
+  channel: text("channel", { enum: ["email", "whatsapp", "telegram"] }).notNull(),
+  target: text("target").notNull(),
+  codeHash: text("code_hash").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  maxAttempts: integer("max_attempts").notNull().default(5),
+  consumedAt: timestamp("consumed_at", { withTimezone: true }),
+  lastSentAt: timestamp("last_sent_at", { withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index("otp_challenge_target_idx").on(table.purpose, table.channel, table.target, table.lastSentAt.desc()),
+  index("otp_challenge_expiry_idx").on(table.expiresAt),
+]);
 
 export const userPermissions = pgTable("user_permissions", {
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
@@ -251,7 +350,8 @@ export const commentLikes = pgTable("comment_likes", {
 
 export const dashboardNotifications = pgTable("dashboard_notifications", {
   id: bigserial("id", { mode: "bigint" }).primaryKey(),
-  kind: text("kind", { enum: ["comment", "pending", "scheduled", "published", "feedback", "ad_request"] }).notNull(),
+  kind: text("kind", { enum: ["comment", "pending", "scheduled", "published", "feedback", "ad_request", "registration", "security"] }).notNull(),
+  targetRef: text("target_ref"),
   postId: uuid("post_id").references(() => posts.id, { onDelete: "cascade" }),
   submissionId: uuid("submission_id").references(() => publicSubmissions.id, { onDelete: "cascade" }),
   commentId: uuid("comment_id").references(() => comments.id, { onDelete: "cascade" }),
@@ -266,6 +366,7 @@ export const dashboardNotificationReads = pgTable("dashboard_notification_reads"
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   notificationId: bigint("notification_id", { mode: "bigint" }).notNull()
     .references(() => dashboardNotifications.id, { onDelete: "cascade" }),
+  hiddenAt: timestamp("hidden_at", { withTimezone: true }),
 }, (table) => [
   primaryKey({ columns: [table.userId, table.notificationId] }),
 ]);
@@ -368,6 +469,7 @@ export const publicSubmissions = pgTable("public_submissions", {
   name: varchar("name", { length: 120 }).notNull(),
   email: varchar("email", { length: 254 }).notNull(),
   category: text("category").notNull(),
+  positions: text("positions").array(),
   phone: varchar("phone", { length: 16 }),
   body: text("body").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

@@ -1,7 +1,10 @@
+import { bannerSlots } from "@/lib/public-submissions";
 import { Icon } from "@/components/ui/icon";
 import type { DashboardNotification } from "@/lib/dashboard-notifications";
 
 const labels = {
+  security: ["Keamanan & Audit", "Security & Audit", "lock"],
+  registration: ["Pendaftaran baru", "New registration", "history"],
   feedback: ["Feedback baru", "New feedback", "comment"],
   ad_request: ["Pengajuan iklan baru", "New advertising inquiry", "image"],
   comment: ["Komentar baru", "New comment", "comment"],
@@ -15,7 +18,7 @@ export function NotificationItem({ item, english = false }: { item: DashboardNot
   const format = new Intl.DateTimeFormat(english ? "en-GB" : "id-ID", {
     dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta",
   });
-  const context = [item.actorName, item.rule && `Rule ${item.rule}`,
+  const context = [item.actorName, item.rule && (item.kind === "security" ? item.rule : `Rule ${item.rule}`),
     item.airingAt && `${item.kind === "published" ? (english ? "Published" : "Terbit") : (english ? "Scheduled for" : "Jadwal tayang")} ${format.format(new Date(item.airingAt))}`,
   ].filter(Boolean).join(" · ");
   return <span className="flex min-w-0 items-start gap-3">
@@ -29,6 +32,9 @@ export function NotificationItem({ item, english = false }: { item: DashboardNot
       <span className="block text-xs font-semibold text-accent">{english ? en : id}</span>
       <strong className="block text-sm text-ink">{item.title}</strong>
       {context && <span className="block text-xs text-muted">{context}</span>}
+      {!!item.positions?.length && <span className="flex flex-wrap gap-1">{item.positions.map((slot) => <span key={slot}
+        className="rounded-full border border-rule bg-paper px-2 py-0.5 text-xs text-accent">{bannerSlots[slot][0]}</span>)}</span>}
+      {item.missing && <span className="block text-xs text-muted">{english ? "Details are unavailable." : "Detail sudah tidak tersedia."}</span>}
       {item.snippet && <span className="block text-sm text-muted">{item.snippet}</span>}
       <time className="block text-xs text-muted" dateTime={item.createdAt}>{format.format(new Date(item.createdAt))}</time>
     </span>

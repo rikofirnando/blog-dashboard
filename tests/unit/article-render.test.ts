@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { renderArticle } from "../../src/server/render/article";
+import { presentArticleHtml } from "../../src/server/render/article-presentation";
 import { sanitizeArticle } from "../../src/server/render/sanitize";
 
 describe("Renderer artikel", () => {
@@ -126,5 +127,44 @@ describe("Renderer artikel", () => {
     expect(result.contentHtml).toContain("vertical-align:super");
     expect(result.contentHtml).toContain('data-bullet="◆"');
     expect(result.contentHtml).toContain("list-style-type:");
+  });
+});
+
+
+describe("Presentasi artikel publik", () => {
+  it("memakai ID TOC untuk wikilink Unicode, alias, dan heading duplikat", async () => {
+    const result = await renderArticle({ type: "doc", content: [
+      { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "設定 Kafé" }] },
+      { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "設定 Kafé" }] },
+      { type: "paragraph", content: [
+        { type: "text", text: "[[#設定 Kafé|Konfigurasi]] [[#設定-kafe-2]] [[#Hilang]] " },
+        { type: "text", text: "[[#設定 Kafé]]", marks: [{ type: "code" }] },
+      ] },
+      { type: "codeBlock", content: [{ type: "text", text: "[[#設定 Kafé]]" }] },
+    ] });
+    const html = presentArticleHtml(result.contentHtml, "id");
+    expect(result.toc.map(({ id }) => id)).toEqual(["設定-kafe", "設定-kafe-2"]);
+    for (const { id } of result.toc) expect(html).toContain('href="#' + encodeURIComponent(id) + '"');
+    expect(html).toContain("Konfigurasi");
+    expect(html).toContain("[[#Hilang]]");
+    expect(html).toContain("<code>[[#設定 Kafé]]</code>");
+    expect(html.match(/class="article-wikilink"/g)).toHaveLength(2);
+    expect(html).toContain("[[#設定 Kafé]]</span>");
+  });
+
+  it("menata callout dan tabel dari HTML yang sudah disanitasi", () => {
+    const html = presentArticleHtml(sanitizeArticle([
+      '<blockquote><p>[!wArNiNg] Perhatikan<br>Isi &amp; petunjuk.</p></blockquote>',
+      '<blockquote><p>[!custom]</p><p>Catatan tambahan.</p></blockquote>',
+      '<blockquote><p><code>[!tip]</code></p></blockquote>',
+      '<table><tr><th>Kolom</th><td>Data</td></tr></table>',
+    ].join("")), "en");
+    expect(html).toContain('data-article-callout="warning"');
+    expect(html).toContain('data-article-callout="note"');
+    expect(html).toContain("<strong>Perhatikan</strong>");
+    expect(html).toContain("<strong>Note</strong>");
+    expect(html).toContain("<code>[!tip]</code>");
+    expect(html).toContain('class="article-table-scroll"');
+    expect(html).not.toContain("[!wArNiNg]");
   });
 });

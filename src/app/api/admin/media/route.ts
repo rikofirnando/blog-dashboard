@@ -2,7 +2,7 @@ import { mediaBatchInput, mediaListInput, resumeUploadInput } from "@/lib/media-
 import { api, details, input, json, query, sessionToken, validateOrigin } from "@/server/auth/http";
 import { directUpload } from "@/server/auth/media-upload";
 import { requirePermission, requireSession } from "@/server/auth/session";
-import { batchMedia, countMedia, listMedia, storeDirectUpload } from "@/server/services/media";
+import { batchMedia, countMedia, listMedia, mediaTotals, storeDirectUpload } from "@/server/services/media";
 import { finishTus } from "@/server/services/tus-uploads";
 
 export const GET = api(async (request) => {
@@ -10,9 +10,11 @@ export const GET = api(async (request) => {
   const filter = query(request, mediaListInput);
   if (filter.trash === "true") await requirePermission("media:delete", token);
   else await requireSession(token);
-  const [items, total] = await Promise.all([listMedia(filter), filter.total ? countMedia(filter) : undefined]);
+  const [items, total, summary] = await Promise.all([listMedia(filter),
+    filter.total ? countMedia(filter) : undefined, filter.summary ? mediaTotals(filter.trash === "true") : undefined]);
   const response = json(items);
   if (total !== undefined) response.headers.set("X-Total-Count", String(total));
+  if (summary) response.headers.set("X-Media-Totals", JSON.stringify(summary));
   return response;
 });
 

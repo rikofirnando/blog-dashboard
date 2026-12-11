@@ -8,12 +8,15 @@ const platforms = {
 type Platform = keyof typeof platforms;
 
 export function ArticleShareBar({ en }: { en: boolean }) {
-  return <nav className="flex flex-wrap items-center gap-2" aria-label={en ? "Share article" : "Bagikan artikel"}>
-    <span className="mr-1 text-sm font-semibold">Share</span>
+  return <nav className="public-share flex flex-wrap items-center gap-2" aria-label={en ? "Share article" : "Bagikan artikel"}>
+    <span className="mr-1 text-sm font-semibold">{en ? "Share" : "Bagikan"}</span>
     {(Object.keys(platforms) as Platform[]).map((key) => <button key={key} type="button"
-      className={socialControl + " rounded-full"} title={platforms[key]} aria-label={platforms[key]} aria-haspopup="dialog" data-share-platform={key}>
+      className={socialControl + " public-share-platform rounded-full"} title={platforms[key]} aria-label={platforms[key]} aria-haspopup="dialog" data-share-platform={key}>
       <SocialIcon name={key} />
     </button>)}
+    <button type="button" data-share-quick-copy className="public-button public-secondary">
+      <Icon name="copy" small />{en ? "Copy link" : "Salin Link"}
+    </button>
   </nav>;
 }
 

@@ -17,3 +17,5 @@ next-env.d.ts
 /.restore-test.lock
 
 /public/code-tools/
+
+.agents/

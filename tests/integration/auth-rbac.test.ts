@@ -6,6 +6,10 @@ import { and, eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { generate } from "otplib";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { POST as submitRegistration } from "../../src/app/api/auth/register/route";
+import { POST as reviewRegistration } from "../../src/app/api/admin/users/registration/route";
+import { POST as otp } from "../../src/app/api/auth/otp/route";
+import { POST as directFactor } from "../../src/app/api/auth/authenticator/route";
 import { GET as listUsers, POST as inviteUser } from "../../src/app/api/admin/users/route";
 import { PATCH as patchUser } from "../../src/app/api/admin/users/[id]/route";
 import { PATCH as patchPost, DELETE as deletePost } from "../../src/app/api/admin/posts/[id]/route";
@@ -16,12 +20,18 @@ import { POST as logout } from "../../src/app/api/auth/logout/route";
 import { POST as resetPassword } from "../../src/app/api/auth/reset-password/route";
 import { GET as getProfile, PATCH as patchProfile } from "../../src/app/api/auth/profile/route";
 import { getDb, getPool } from "../../src/db/client";
-import { auditLogs, authRateLimits, authTokens, categories, importJobs, media, postRevisions, posts, publicSubmissions, series, sessions, tags, userPermissions, users } from "../../src/db/schema";
+import { auditLogs, authRateLimits, authTokens, categories, importJobs, media, otpChallenges, postRevisions, posts, publicSubmissions, registrationRequests, series, sessions, siteSettings, tags, userPermissions, users } from "../../src/db/schema";
 import type { Permission } from "../../src/lib/permissions";
-import { digest, hashPassword, newToken, openTotp } from "../../src/server/auth/crypto";
+import { digest, hashPassword, newToken, openTotp, sealTotp } from "../../src/server/auth/crypto";
+import { details } from "../../src/server/auth/http";
 import { bootstrapAdmin } from "../../src/server/services/bootstrap-admin";
 import { stopJobClient } from "../../src/worker/queues";
 import { limitKey } from "../../src/server/services/rate-limit";
+
+vi.mock("next/server", async (importOriginal) => ({
+  ...await importOriginal<typeof import("next/server")>(),
+  after: (callback: () => Promise<void>) => { void callback(); },
+}));
 
 const base = "https://blog.test";
 const fixturePassword = "A passphrase for tests";
@@ -33,7 +43,15 @@ let superCookie: string;
 let serial = 0;
 let storage: string;
 
+function challengeFor(request: Request, answer = "426751") {
+  return { answer, ticket: sealTotp(JSON.stringify({ answer: "426751", issued: Date.now() - 4000, nonce: newToken() }),
+    "auth-captcha:" + details(request).ipHash) };
+}
+
 function req(path: string, method = "GET", cookie?: string, body?: unknown, origin = base) {
+  if (path === "/login" && body && typeof body === "object") {
+    body = { ...body, captcha: challengeFor(new Request(base)) };
+  }
   return new Request(new URL(path, base), {
     method,
     headers: {
@@ -73,8 +91,9 @@ async function setPassword(handler: typeof acceptInvite, token: string, password
 }
 
 beforeAll(async () => {
-  container = await new PostgreSqlContainer("postgres:16-alpine").start();
-  vi.stubEnv("DATABASE_URL", container.getConnectionUri());
+  const external = process.env.AUTH_TEST_DATABASE_URL;
+  if (!external) container = await new PostgreSqlContainer("postgres:16-alpine").start();
+  vi.stubEnv("DATABASE_URL", external ?? container!.getConnectionUri());
   vi.stubEnv("APP_URL", base);
   vi.stubEnv("AUTH_SECRET", "a".repeat(64));
   vi.stubEnv("ENCRYPTION_KEY", "12".repeat(32));
@@ -111,12 +130,12 @@ beforeAll(async () => {
 }, 120_000);
 
 afterAll(async () => {
-  if (container) {
+  if (container || process.env.AUTH_TEST_DATABASE_URL) {
     try {
       await stopJobClient();
       await getPool().end();
     } finally {
-      await container.stop();
+      await container?.stop();
     }
   }
   if (storage) await rm(storage, { recursive: true, force: true });
@@ -186,8 +205,11 @@ const adminRoutes = import.meta.glob("../../src/app/api/admin/**/route.{ts,tsx,j
 type Handler = (request: Request, context: { params: Promise<Record<string, unknown>> }) => Promise<Response>;
 const methods = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
 
-type MatrixCase = { route: string; method: string; permission?: Permission; success: number; body?: unknown };
+type MatrixCase = { route: string; method: string; permission?: Permission; superAdmin?: boolean; success: number; body?: unknown };
 const matrix: MatrixCase[] = [
+  { route: "stats/export", method: "GET", success: 200 },
+  { route: "settings/otp", method: "PATCH", superAdmin: true, success: 200, body: { channel: "sandbox", enabled: false } },
+  { route: "settings/otp", method: "POST", superAdmin: true, success: 200, body: { action: "verify-telegram" } },
   { route: "submissions", method: "PATCH", permission: "feedback:manage", success: 200 },
   { route: "notifications", method: "GET", success: 200 },
   { route: "notifications", method: "PATCH", success: 200, body: { all: true } },
@@ -198,6 +220,8 @@ const matrix: MatrixCase[] = [
   { route: "comments", method: "GET", permission: "comment:moderate", success: 200 },
   { route: "comments", method: "PATCH", permission: "comment:moderate", success: 200,
     body: { action: "settings", autoApprove: true, words: [], domains: [] } },
+  { route: "users/registration", method: "GET", superAdmin: true, success: 200 },
+  { route: "users/registration", method: "POST", superAdmin: true, success: 200, body: { action: "invite", email: "private@example.com" } },
   { route: "users", method: "GET", permission: "user:manage", success: 200 },
   { route: "users", method: "POST", permission: "user:manage", success: 201,
     body: { email: "matrix@example.com", name: "Matrix", permissions: [] } },
@@ -273,7 +297,7 @@ describe("AC-R5 matriks permission", () => {
     expect(actual.sort()).toEqual(matrix.map(({ route, method }) => method + " " + route).sort());
   });
 
-  it.each(matrix)("$method $route memeriksa sesi dan permission", async ({ route, method, permission, success, body }) => {
+  it.each(matrix)("$method $route memeriksa sesi dan permission", async ({ route, method, permission, superAdmin, success, body }) => {
     const subject = await fixture();
     const denied = await fixture();
     const permitted = await fixture(permission ? [permission] : []);
@@ -367,7 +391,8 @@ describe("AC-R5 matriks permission", () => {
       expect(response.status).toBe(403);
       expect(await response.json()).toEqual({ error: "FORBIDDEN", required: permission });
     }
-    expect((await send(permitted.cookie)).status).toBe(success);
+    if (superAdmin) expect((await send(permitted.cookie)).status).toBe(403);
+    expect((await send(superAdmin ? superCookie : permitted.cookie)).status).toBe(success);
   });
 });
 
@@ -509,4 +534,158 @@ describe("Tester dan kebijakan sesi", () => {
     expect((await response.json()).stage).toBe("enroll");
     expect(response.headers.get("Set-Cookie")).toBeNull();
   });
+});
+
+describe("Pendaftaran dan login modern", () => {
+
+  it("membatasi pendaftaran tertutup ke email undangan dan menyimpan penolakan", async () => {
+    const admin = (body: unknown) => reviewRegistration(req("/registration", "POST", superCookie, body), undefined);
+    expect((await admin({ action: "policy", policy: { open: false } })).status).toBe(200);
+    vi.stubEnv("AUTH_TRUST_CLOUDFLARE", "true");
+    try {
+      const invited = await admin({ action: "invite", email: "private-author@example.com" });
+      expect(invited.status).toBe(200);
+      const invite = new URL((await invited.json()).link).searchParams.get("invite");
+      const applicant = {
+        firstName: "Calon", lastName: "Editor", email: "private-author@example.com",
+        password: " Test1234 ", confirmPassword: " Test1234 ", phone: "081333456789", contribution: "Editor", reason: "Menyunting artikel", fingerprint: "b".repeat(64),
+      };
+      const send = (extra: Record<string, unknown>) => {
+        const headers = { "cf-connecting-ip": "192.0.2.30", "Content-Type": "application/json", Origin: base };
+        const url = new URL("/register", base);
+        const captcha = challengeFor(new Request(url, { headers }));
+        return submitRegistration(new Request(url, { method: "POST", headers,
+          body: JSON.stringify({ ...applicant, ...extra, captcha }),
+        }), undefined);
+      };
+      for (const extra of [{}, { invite, email: "wrong@example.com" }]) {
+        await getDb().delete(authRateLimits);
+        expect((await send(extra)).status).toBe(422);
+      }
+      await getDb().delete(authRateLimits);
+      expect((await send({ invite })).status).toBe(201);
+      await getDb().delete(authRateLimits);
+      expect((await send({ invite })).status).toBe(422);
+      const [row] = await getDb().select().from(registrationRequests).where(eq(registrationRequests.email, applicant.email));
+      expect((await admin({ action: "reject", id: row.id, reason: "Belum sesuai kebutuhan" })).status).toBe(200);
+      const [rejected] = await getDb().select().from(registrationRequests).where(eq(registrationRequests.id, row.id));
+      expect(rejected).toMatchObject({ status: "rejected", userId: null, reviewReason: "Belum sesuai kebutuhan" });
+      expect((await inviteUser(req("/users", "POST", superCookie, { name: "Rejected", email: applicant.email, permissions: [] }), undefined)).status).toBe(409);
+    } finally {
+      vi.stubEnv("AUTH_TRUST_CLOUDFLARE", "false");
+      await admin({ action: "policy", policy: {} });
+      await getDb().delete(authRateLimits);
+    }
+  });
+
+  it("menolak email sementara dan perangkat/IP ganda, lalu mengizinkan OTP email akun approved", async () => {
+    const applicant = {
+      firstName: "Calon", lastName: "Penulis", email: "modern@example.com", phone: "081234567890",
+      password: " Test1234 ", confirmPassword: " Test1234 ", contribution: "Author", reason: "Menulis tutorial blog", fingerprint: "a".repeat(64),
+    };
+    const post = (path: string, values: Record<string, unknown>, answer?: string) =>
+      req(path, "POST", undefined, { ...values, captcha: challengeFor(new Request(base), answer) });
+    expect((await submitRegistration(post("/register", { ...applicant, email: "temporary@mailinator.com" }), undefined)).status).toBe(422);
+    await getDb().delete(authRateLimits);
+    expect((await submitRegistration(post("/register", applicant, "000000"), undefined)).status).toBe(422);
+    await getDb().delete(authRateLimits);
+    expect((await submitRegistration(post("/register", applicant), undefined)).status).toBe(201);
+    expect(await getDb().$count(users, eq(users.email, applicant.email))).toBe(0);
+    await getDb().delete(authRateLimits);
+    expect((await submitRegistration(post("/register", { ...applicant, email: "duplicate@example.com", phone: "081234567891" }), undefined)).status).toBe(409);
+
+    const [pending] = await getDb().select().from(registrationRequests).where(eq(registrationRequests.email, applicant.email));
+    expect(pending.status).toBe("pending");
+    expect(pending.passwordHash).toBeTruthy();
+    const signIn = () => login(req("/login", "POST", undefined, { email: applicant.email, password: applicant.password }), undefined);
+    expect((await signIn()).status).toBe(401);
+    const approval = { action: "approve", id: pending.id, role: "Author", permissions: ["post:create", "post:update:own"] };
+    expect((await reviewRegistration(req("/registration", "POST", superCookie, approval), undefined)).status).toBe(200);
+    expect((await signIn()).status).toBe(200);
+    const listed = await listUsers(req("/users", "GET", superCookie), undefined);
+    expect(listed.status).toBe(200);
+    const accounts = await listed.json();
+    expect(accounts).toEqual(expect.arrayContaining([
+      expect.objectContaining({ email: applicant.email, verified: true, registrationRole: "Author" }),
+      expect.objectContaining({ id: superId, verified: true, registrationRole: null }),
+    ]));
+    expect((await reviewRegistration(req("/registration", "POST", superCookie, approval), undefined)).status).toBe(409);
+    expect(await getDb().$count(auditLogs, eq(auditLogs.action, "registration.blocked"))).toBeGreaterThanOrEqual(3);
+
+    const sandbox = () => getHandler("settings/otp", "PATCH");
+    const toggle = (enabled: boolean) => sandbox()(req("/settings/otp", "PATCH", superCookie,
+      { channel: "sandbox", enabled }), { params: Promise.resolve({}) });
+    expect((await toggle(true)).status).toBe(200);
+    const publishedCodes = vi.spyOn(console, "info").mockImplementation(() => {});
+    try {
+      const emailOtp = { method: "emailOtp", email: applicant.email };
+      const sent = await otp(post("/otp", emailOtp), undefined);
+      expect(sent.status).toBe(200);
+      expect(await sent.json()).toEqual({ stage: "sent", retryAfterSeconds: 60 });
+      const codeFor = async (channel: string) => vi.waitFor(() => {
+        const code = publishedCodes.mock.calls.findLast((call) => call[1]?.channel === channel)?.[1]?.code as string | undefined;
+        expect(code).toMatch(/^\d{6}$/);
+        return code!;
+      });
+      const expiredCode = await codeFor("email");
+      expect((await otp(post("/otp", emailOtp), undefined)).status).toBe(429);
+      await getDb().update(otpChallenges).set({ expiresAt: sql`now() - interval '1 second'`,
+        lastSentAt: sql`now() - interval '61 seconds'` }).where(eq(otpChallenges.channel, "email"));
+      expect((await otp(post("/otp", { ...emailOtp, code: expiredCode }), undefined)).status).toBe(401);
+      publishedCodes.mockClear();
+      expect((await otp(post("/otp", emailOtp), undefined)).status).toBe(200);
+      const emailCode = await codeFor("email");
+      const verified = await otp(post("/otp", { ...emailOtp, code: emailCode }), undefined);
+      expect(verified.status).toBe(200);
+      const cookie = sessionFrom(verified);
+      expect(cookie).toBeTruthy();
+      expect((await otp(post("/otp", { ...emailOtp, code: emailCode }), undefined)).status).toBe(401);
+
+      await getDb().delete(authRateLimits);
+      const phoneOtp = { method: "phoneOtp", phone: applicant.phone };
+      expect((await otp(post("/otp", phoneOtp), undefined)).status).toBe(200);
+      const phoneCode = await codeFor("whatsapp");
+      expect(phoneCode).toBeTruthy();
+      const [challengeRow] = await getDb().select().from(otpChallenges).where(eq(otpChallenges.channel, "whatsapp"));
+      expect(challengeRow.codeHash).toMatch(/^[a-f0-9]{64}$/);
+      expect(challengeRow.codeHash).not.toBe(phoneCode);
+      const phoneVerified = await otp(post("/otp", { ...phoneOtp, code: phoneCode }), undefined);
+      expect(phoneVerified.status).toBe(200);
+      expect(sessionFrom(phoneVerified)).toBeTruthy();
+
+      await getDb().update(otpChallenges).set({ lastSentAt: sql`now() - interval '61 seconds'` })
+        .where(eq(otpChallenges.channel, "whatsapp"));
+      publishedCodes.mockClear();
+      expect((await otp(post("/otp", phoneOtp), undefined)).status).toBe(200);
+      const nextPhoneCode = await codeFor("whatsapp");
+      const wrong = nextPhoneCode === "000000" ? "000001" : "000000";
+      const attempts = await Promise.all(Array.from({ length: 5 }, () => otp(post("/otp", { ...phoneOtp, code: wrong }), undefined)));
+      expect(attempts.map(({ status }) => status)).toEqual(Array(5).fill(401));
+      expect((await otp(post("/otp", { ...phoneOtp, code: nextPhoneCode }), undefined)).status).toBe(401);
+      const [locked] = await getDb().select({ attempts: otpChallenges.attempts, consumedAt: otpChallenges.consumedAt })
+        .from(otpChallenges).where(eq(otpChallenges.attempts, 5));
+      expect(locked?.consumedAt).toBeInstanceOf(Date);
+      expect(await getDb().$count(auditLogs, eq(auditLogs.action, "auth.otp_locked"))).toBe(1);
+
+      const setup = await patchProfile(req("/profile", "PATCH", cookie, { action: "start-2fa", currentPassword: applicant.password }), undefined);
+      expect(setup.status).toBe(200);
+      const { challenge, secret, qr } = await setup.json();
+      expect(qr).toMatch(/^data:image\/png;base64,/);
+      const result = await patchProfile(req("/profile", "PATCH", cookie, {
+        action: "confirm-2fa", challenge, code: await generate({ secret }),
+      }), undefined);
+      expect(result.status).toBe(200);
+      const { recoveryCodes } = await result.json();
+      expect(recoveryCodes).toHaveLength(8);
+      const [account] = await getDb().select().from(users).where(eq(users.email, applicant.email));
+      expect(account.recoveryHashes).toHaveLength(8);
+      expect(account.recoveryHashes).not.toContain(recoveryCodes[0]);
+      const recoveryLogin = { identifier: applicant.phone, code: recoveryCodes[0] };
+      expect((await directFactor(post("/authenticator", recoveryLogin), undefined)).status).toBe(200);
+      expect((await directFactor(post("/authenticator", recoveryLogin), undefined)).status).toBe(401);
+    } finally {
+      publishedCodes.mockRestore();
+      await getDb().delete(siteSettings).where(eq(siteSettings.key, "auth.otpDelivery"));
+    }
+  }, 20_000);
 });

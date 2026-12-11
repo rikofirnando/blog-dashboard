@@ -22,9 +22,11 @@ describe.skipIf(!testDatabaseUrl)("Fondasi PostgreSQL 16", () => {
       "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename",
     );
     expect(tables.map(({ tablename }) => tablename)).toEqual([
-      "ad_banner_stats", "article_reactions", "article_visits", "audit_logs", "auth_challenges", "auth_rate_limits", "auth_tokens", "categories", "comment_likes", "comments",
-      "dashboard_notification_reads", "dashboard_notifications", "import_jobs", "media",
-      "permissions", "post_media", "post_redirects", "post_revisions", "post_tags", "posts", "public_submissions", "scheduler_rules", "scheduler_tasks",
+      "ad_banner_stats", "article_reactions", "article_visits", "audit_logs", "auth_challenges", "auth_rate_limits", "auth_tokens",
+      "better_auth_accounts", "better_auth_sessions", "better_auth_two_factors", "better_auth_verifications",
+      "categories", "comment_likes", "comments", "dashboard_notification_reads", "dashboard_notifications", "import_jobs", "media",
+      "otp_challenges", "permissions", "post_media", "post_redirects", "post_revisions", "post_tags", "posts", "public_submissions",
+      "registration_invites", "registration_requests", "scheduler_rules", "scheduler_tasks",
       "series", "sessions", "site_settings", "submission_replies", "tags", "user_permissions", "users",
     ]);
     const { rows: extensions } = await pool.query("SELECT extname FROM pg_extension");

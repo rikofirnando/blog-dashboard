@@ -219,7 +219,7 @@ function pdfDocument(post: ExportPost, body: Root) {
     const metadata = [localeDate(post), post.category].filter(Boolean).join(" · ");
     font(metadata).fontSize(11).fillColor("#465867").text(metadata).moveDown(0.3);
     const byline = (post.language === "en" ? "By: " : "Oleh: ") + (post.author || "Riko Firnando");
-    font(byline).fontSize(11).fillColor("#185480").text(byline, { link: siteUrl("/portofolio"), underline: true }).moveDown(1);
+    font(byline).fontSize(11).fillColor("#185480").text(byline, { link: "https://learnwithriko.my.id", underline: true }).moveDown(1);
     for (const child of body.children) {
       if (pdf.destroyed) return;
       await block(child);

@@ -1,8 +1,13 @@
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
-import { generateSecret, generateURI, verify } from "otplib";
+import { randomBytes } from "node:crypto";
+import { Secret, TOTP } from "otpauth";
+import QRCode from "qrcode";
+import { recoveryCode } from "@/lib/modern-auth";
+import { getBetterAuth, verifyBetterAuthTotp } from "../auth/better-auth";
+import { readAuthPolicy, requiresAuthenticator } from "./auth-policy";
 import { getDb } from "../../db/client";
 import { authChallenges, authRateLimits, authTokens, sessions, users } from "../../db/schema";
-import { checkPassword, digest, hashPassword, newToken, openTotp, sealTotp } from "../auth/crypto";
+import { checkPassword, digest, hashPassword, newToken, openTotp, privateDigest, sealTotp } from "../auth/crypto";
 import { AuthError } from "../auth/errors";
 import { issueSession, requireSession } from "../auth/session";
 import { audit, invalidateLinks, revokeAccess, securityTransaction, type RequestDetails, type Transaction } from "./security";
@@ -17,7 +22,8 @@ export async function startChallenge(
   tx: Transaction, user: User, kind: "login" | "login_enroll" | "profile_enroll", sessionId?: string,
 ) {
   const challenge = newToken();
-  const secret = kind === "login" ? undefined : generateSecret();
+  const secret = kind === "login" ? undefined : new Secret({ size: 20 }).base32;
+  const uri = secret && authenticator(user.email, secret).toString();
   await tx.delete(authChallenges).where(and(eq(authChallenges.userId, user.id), eq(authChallenges.kind, kind)));
   await tx.insert(authChallenges).values({
     tokenHash: digest(challenge), userId: user.id, kind, sessionId,
@@ -26,7 +32,7 @@ export async function startChallenge(
   });
   return {
     challenge,
-    ...(secret ? { secret, uri: generateURI({ issuer: "Blog Dashboard", label: user.email, secret }) } : {}),
+    ...(uri ? { secret, uri, qr: await QRCode.toDataURL(uri, { width: 224, margin: 2 }) } : {}),
   };
 }
 
@@ -38,7 +44,10 @@ export async function login(email: string, password: string, previous: string | 
     throw new AuthError(429, { error: "INVALID_CREDENTIALS" });
   }
   const [user] = await db.select().from(users).where(eq(users.email, email));
-  if (!await checkPassword(user?.passwordHash, password) || !user?.isActive) {
+  const passwordMatches = user?.passwordHash
+    ? await (await getBetterAuth().$context).password.verify({ hash: user.passwordHash, password })
+    : await checkPassword(null, password);
+  if (!passwordMatches || !user?.isActive) {
     await recordFailure(key);
     await audit(db, "auth.login_failed", details, user?.id ?? null);
     throw invalidCredentials();
@@ -48,7 +57,9 @@ export async function login(email: string, password: string, previous: string | 
     const [current] = await tx.select().from(users).where(eq(users.id, user.id));
     if (!current?.isActive || current.passwordHash !== user.passwordHash) throw invalidCredentials();
     await tx.update(authRateLimits).set({ failures: 0, lockedUntil: null }).where(eq(authRateLimits.key, key));
-    if (current.totpEnabled || current.isSuperAdmin || current.requireTotp) {
+    const { policy } = await readAuthPolicy(tx);
+    if (!policy.password && !current.isSuperAdmin) throw new AuthError(403, { error: "AUTH_METHOD_DISABLED" });
+    if (current.totpEnabled || await requiresAuthenticator(tx, current, policy)) {
       const kind = current.totpEnabled ? "login" : "login_enroll";
       const setup = await startChallenge(tx, current, kind);
       return { stage: kind === "login" ? "verify" as const : "enroll" as const, ...setup };
@@ -57,10 +68,41 @@ export async function login(email: string, password: string, previous: string | 
   });
 }
 
-export async function validTotpStep(user: User, sealed: string, code: string, enrolling: boolean) {
-  const result = await verify({ secret: openTotp(sealed, user.id), token: code, epochTolerance: [30, 0] });
-  if (!result.valid || !("timeStep" in result) || (!enrolling && result.timeStep <= (user.totpLastStep ?? -1))) return;
-  return result.timeStep;
+function authenticator(email: string, secret: string) {
+  return new TOTP({ issuer: "Blog Dashboard", label: email, secret, digits: 6, period: 30, algorithm: "SHA1" });
+}
+
+export function validTotpStep(user: User, sealed: string, code: string, enrolling: boolean) {
+  if (!/^\d{6}$/.test(code)) return;
+  const timestamp = Date.now();
+  const offset = authenticator(user.email, openTotp(sealed, user.id)).validate({ token: code, timestamp, window: 1 });
+  if (offset === null || offset > 0) return;
+  const step = Math.floor(timestamp / 30_000) + offset;
+  if (enrolling || step > (user.totpLastStep ?? -1)) return step;
+}
+
+const backupHash = (userId: string, code: string) => privateDigest("auth-recovery:" + userId + ":" + code);
+
+export async function newRecoveryCodes(tx: Transaction, userId: string) {
+  const codes = Array.from({ length: 8 }, () => {
+    const value = randomBytes(8).toString("hex");
+    return value.slice(0, 8) + "-" + value.slice(8);
+  });
+  await tx.update(users).set({ recoveryHashes: codes.map((code) => backupHash(userId, code)) }).where(eq(users.id, userId));
+  return codes;
+}
+
+export async function consumeFactor(tx: Transaction, user: User, sealed: string, code: string, enrolling: boolean) {
+  if (!enrolling && recoveryCode.safeParse(code).success) {
+    const hash = backupHash(user.id, code);
+    if (!user.recoveryHashes.includes(hash)) return false;
+    await tx.update(users).set({ recoveryHashes: user.recoveryHashes.filter((value) => value !== hash) }).where(eq(users.id, user.id));
+    return true;
+  }
+  const step = validTotpStep(user, sealed, code, enrolling);
+  if (step === undefined || !await verifyBetterAuthTotp(tx, user.id, openTotp(sealed, user.id), code)) return false;
+  await tx.update(users).set({ totpLastStep: step }).where(eq(users.id, user.id));
+  return true;
 }
 
 export async function completeTotp(
@@ -81,24 +123,21 @@ export async function completeTotp(
     if (!user?.isActive) throw invalidCode();
     const enrolling = record.kind !== "login";
     const sealed = enrolling ? record.pendingSecret : user.totpSecret;
-    const step = sealed && user.totpEnabled !== enrolling
-      ? await validTotpStep(user, sealed, code, enrolling)
-      : undefined;
-    if (step === undefined) {
+    if (!sealed || user.totpEnabled === enrolling || !await consumeFactor(tx, user, sealed, code, enrolling)) {
       await audit(tx, "auth.totp_failed", details, user.id);
       return;
     }
 
+    await tx.delete(authRateLimits).where(eq(authRateLimits.key, limitKey("totp", user.id)));
     await tx.delete(authChallenges).where(eq(authChallenges.tokenHash, tokenHash));
-    await tx.update(users).set({
-      totpLastStep: step,
-      ...(enrolling ? { totpSecret: sealed, totpEnabled: true } : {}),
-    }).where(eq(users.id, user.id));
+    let recoveryCodes: string[] | undefined;
     if (enrolling) {
+      await tx.update(users).set({ totpSecret: sealed, totpEnabled: true }).where(eq(users.id, user.id));
+      recoveryCodes = await newRecoveryCodes(tx, user.id);
       await revokeAccess(tx, user.id);
       await audit(tx, "auth.totp_enabled", details, user.id);
     }
-    return issueSession(tx, user.id, previous, details);
+    return { token: await issueSession(tx, user.id, previous, details), recoveryCodes };
   });
   if (!result) throw invalidCode();
   return result;
@@ -119,7 +158,7 @@ export async function redeemLink(token: string, password: string, purpose: "invi
     if (!record) throw invalidToken();
     const [user] = await tx.select().from(users).where(eq(users.id, record.userId));
     if (!user?.isActive || (purpose === "invite" && user.passwordHash)) throw invalidToken();
-    await tx.update(users).set({ passwordHash }).where(eq(users.id, user.id));
+    await tx.update(users).set({ passwordHash, emailVerified: true }).where(eq(users.id, user.id));
     await invalidateLinks(tx, user.id);
     await revokeAccess(tx, user.id);
     await audit(tx, purpose === "invite" ? "auth.invite_accepted" : "auth.password_reset", details, user.id);

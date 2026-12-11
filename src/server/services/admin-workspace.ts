@@ -1,11 +1,13 @@
 import { statfs } from "node:fs/promises";
-import { and, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { getDb } from "../../db/client";
-import { auditLogs, comments, posts, siteSettings, users } from "../../db/schema";
+import { articleReactions, articleVisits, auditLogs, categories, comments, media, posts, registrationRequests, siteSettings, users } from "../../db/schema";
 import { backupStatus } from "../../lib/backup-status";
+import { uploadsRoot } from "@/worker/storage";
 import { siteProfileInput } from "../../lib/admin-input";
-import { hasPermission, requirePermission, type Actor } from "../auth/session";
+import { hasManagementPermission, hasPermission, requirePermission, type Actor } from "../auth/session";
+import { unreadSubmissions, canManageFeedback } from "./public-submissions";
 import { audit, securityTransaction, type RequestDetails } from "./security";
 
 export async function authorOptions() {
@@ -15,25 +17,47 @@ export async function authorOptions() {
 export async function dashboard(actor: Actor) {
   const db = getDb();
   const scope = and(isNull(posts.deletedAt), hasPermission(actor, "post:read") ? undefined : eq(posts.authorId, actor.id));
-  const summary = await db.select({ status: posts.status, count: count() }).from(posts).where(scope).groupBy(posts.status);
-  const list = (status: string) => db.select({
-    id: posts.id, title: posts.title, updatedAt: posts.updatedAt, publishedAt: posts.publishedAt,
-  }).from(posts).where(and(scope, eq(posts.status, status)))
-    .orderBy(status === "scheduled" ? posts.publishedAt : desc(posts.updatedAt)).limit(6);
-  const [drafts, scheduled, pending, backup, disk] = await Promise.all([
+  const list = (status: "draft" | "scheduled") => db.select({
+    id: posts.id, title: posts.title, authorId: posts.authorId, category: categories.name,
+    updatedAt: posts.updatedAt, publishedAt: posts.publishedAt,
+  }).from(posts).leftJoin(categories, eq(posts.categoryId, categories.id)).where(and(scope, eq(posts.status, status)))
+    .orderBy(status === "scheduled" ? asc(posts.publishedAt) : desc(posts.updatedAt), asc(posts.id)).limit(5);
+  const views = db.select({ postId: articleVisits.postId,
+    count: sql<number>`sum(${articleVisits.views})`.mapWith(Number).as("view_count"),
+  }).from(articleVisits).groupBy(articleVisits.postId).as("views");
+  const reactions = db.select({ postId: articleReactions.postId, count: count().as("reaction_count") })
+    .from(articleReactions).groupBy(articleReactions.postId).as("reactions");
+  const viewCount = sql<number>`coalesce(${views.count}, 0)`.mapWith(Number);
+  const reactionCount = sql<number>`coalesce(${reactions.count}, 0)`.mapWith(Number);
+
+  const [summary, drafts, scheduled, pending, backup, disk, totals, popular, feedback, ads, approvals] = await Promise.all([
+    db.select({ status: posts.status, count: count() }).from(posts).where(scope).groupBy(posts.status),
     list("draft"), list("scheduled"),
-    hasPermission(actor, "comment:moderate") ? db.select({ count: count() }).from(comments)
-      .where(eq(comments.status, "pending")).then(([row]) => row.count) : null,
+    hasPermission(actor, "comment:moderate") ? db.$count(comments, eq(comments.status, "pending")) : null,
     actor.isSuperAdmin ? db.select({ key: siteSettings.key, value: siteSettings.value }).from(siteSettings)
       .where(inArray(siteSettings.key, ["backup.lastRun", "backup.lastCheck"]))
       .then((rows) => ({
         run: backupStatus.safeParse(rows.find((row) => row.key === "backup.lastRun")?.value).data,
         check: backupStatus.safeParse(rows.find((row) => row.key === "backup.lastCheck")?.value).data,
       })) : null,
-    actor.isSuperAdmin ? statfs(process.env.UPLOADS_DIR ?? process.cwd())
-      .then((fs) => fs.bavail * fs.bsize).catch(() => null) : null,
+    actor.isSuperAdmin ? statfs(uploadsRoot())
+      .then((fs) => ({ free: fs.bavail * fs.bsize, total: fs.blocks * fs.bsize, mediaSize: null }))
+      .catch(async () => {
+        const [entry] = await db.select({ bytes: sql<number>`coalesce(sum(${media.sizeBytes}), 0)`.mapWith(Number) })
+          .from(media).where(isNull(media.deletedAt));
+        return { free: null, total: null, mediaSize: entry.bytes };
+      }) : null,
+    db.select({ value: sql<number>`coalesce(sum(${views.count}), 0)`.mapWith(Number) })
+      .from(posts).leftJoin(views, eq(views.postId, posts.id)).where(scope),
+    db.select({ id: posts.id, title: posts.title, permalink: posts.permalink, views: viewCount, reactions: reactionCount })
+      .from(posts).leftJoin(views, eq(views.postId, posts.id)).leftJoin(reactions, eq(reactions.postId, posts.id))
+      .where(and(scope, eq(posts.status, "published")))
+      .orderBy(desc(viewCount), desc(reactionCount), asc(posts.id)).limit(5),
+    canManageFeedback(actor) ? unreadSubmissions("feedback") : null,
+    hasManagementPermission(actor, "ads:manage") ? unreadSubmissions("ad_request") : null,
+    actor.isSuperAdmin ? db.$count(registrationRequests, eq(registrationRequests.status, "pending")) : null,
   ]);
-  return { summary, drafts, scheduled, pending, backup, disk };
+  return { summary, drafts, scheduled, pending, backup, disk, views: totals[0].value, popular, feedback, ads, approvals };
 }
 
 export async function readAudit(page: number) {

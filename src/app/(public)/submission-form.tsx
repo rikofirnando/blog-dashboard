@@ -1,54 +1,99 @@
-import { bannerSlots, feedbackCategories } from "@/lib/public-submissions";
+import { Icon, type IconName } from "@/components/ui/icon";
+import { bannerSlots, feedbackCategories, submissionLimits } from "@/lib/public-submissions";
+import { PageBanner } from "./public-ui";
 import { PublicShell } from "./public-shell";
 import type { Locale } from "./shell";
 
-const field = "mt-1 block w-full rounded-lg border border-rule bg-paper px-3 py-2 text-ink focus-visible:outline-focus";
+const categoryLabels = ["Design & Appearance", "Blog Features", "Articles & Content", "Bug Report", "Other"];
+const placementLabels = { top: "Top", middle: "Middle", bottom: "Bottom", right: "Right (desktop)" };
 
-export async function SubmissionPage({ kind, locale }: { kind: "feedback" | "ad_request"; locale: Locale }) {
+function Field({ id, label, icon, children, multiline = false }: {
+  id: string; label: string; icon: IconName; children: React.ReactNode; multiline?: boolean;
+}) {
+  return <div className="public-form-field">
+    <label htmlFor={id}>{label}</label>
+    <div className="public-field-control" data-multiline={multiline || undefined}><Icon name={icon} />{children}</div>
+  </div>;
+}
+
+export function SubmissionPage({ kind, locale }: { kind: "feedback" | "ad_request"; locale: Locale }) {
   const ad = kind === "ad_request";
   const en = locale === "en";
-  const title = ad ? (en ? "Advertise with us" : "Kerja Sama Iklan") : (en ? "Send feedback" : "Kirim Feedback");
-  return PublicShell({ locale, children: <>
-    <div className="mx-auto max-w-3xl space-y-4 py-8">
-      <h1 className="font-display text-3xl font-bold">{title}</h1>
-      <form method="post" action="/api/public/submissions" data-public-submission={kind} className="grid gap-4 rounded-card border border-rule bg-card p-5 sm:p-7">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <label>{en ? "Name" : "Nama"}<input name="name" autoComplete={ad ? "organization" : "name"} required minLength={2} maxLength={120} className={field}
-            placeholder={ad ? (en ? "Advertiser / company / brand" : "Pengiklan / perusahaan / brand") : undefined} /></label>
-          <label>Email<input name="email" type="email" autoComplete="email" required maxLength={254} className={field} /></label>
-          {ad && <label>{en ? "Phone / WhatsApp" : "No. HP / WhatsApp"}<input name="phone" type="tel" autoComplete="tel" required maxLength={30} className={field} /></label>}
-          <label>{ad ? (en ? "Ad placement" : "Posisi Penayangan Iklan") : (en ? "Category" : "Kategori Masukan")}
-            <select name="category" required className={field}>
-              {ad ? Object.entries(bannerSlots).map(([key, [label, sizes]]) => <option key={key} value={key} data-banner-size={sizes}>{label}</option>)
-                : feedbackCategories.map((label) => <option key={label}>{label}</option>)}
-            </select>
-          </label>
+  const title = ad ? en ? "Advertise with us" : "Mau Iklan" : "Feedback";
+  return PublicShell({ locale, currentPath: ad ? "/mau-iklan" : "/feedback", children: <>
+    <PageBanner icon={ad ? "megaphone" : "comment"} title={title}
+      description={ad ? en ? "Reach readers interested in technology and engineering. Choose one or more placements and tell us about your campaign."
+        : "Jangkau pembaca yang tertarik pada teknologi dan engineering. Pilih posisi iklan dan ceritakan rencana kampanye Anda."
+        : en ? "Have a suggestion or found something that needs fixing? Tell us about it."
+          : "Punya saran atau menemukan sesuatu yang perlu diperbaiki? Ceritakan kepada kami."} />
+    <form method="post" action="/api/public/submissions" data-public-submission={kind} className="public-submission" aria-label={title}>
+      <div data-submission-success role="status" className="public-submission-success" hidden>
+        <span className="public-icon-tile"><Icon name="check" /></span>
+        <p>{en ? "Thank you. We received your submission." : "Terima kasih. Kiriman Anda sudah diterima."}</p>
+      </div>
+      <div className="public-form-grid">
+        <Field id="submission-name" label={en ? "Name" : "Nama"} icon="person">
+          <input id="submission-name" name="name" autoComplete={ad ? "organization" : "name"} required
+            minLength={submissionLimits.name.min} maxLength={submissionLimits.name.max}
+            placeholder={ad ? en ? "Advertiser / company / brand" : "Pengiklan / perusahaan / brand" : undefined} />
+        </Field>
+        <Field id="submission-email" label="Email" icon="mail">
+          <input id="submission-email" name="email" type="email" autoComplete="email" spellCheck={false} required maxLength={submissionLimits.email} />
+        </Field>
+        {ad && <Field id="submission-phone" label={en ? "Phone / WhatsApp" : "No. HP / WhatsApp"} icon="phone">
+          <input id="submission-phone" name="phone" type="tel" autoComplete="tel" required maxLength={submissionLimits.phone} />
+        </Field>}
+      </div>
+      {ad ? <fieldset className="public-slots">
+        <legend className="font-semibold">{en ? "Ad placement" : "Posisi Penayangan Iklan"}</legend>
+        <div className="public-slot-grid">
+          {(Object.keys(bannerSlots) as (keyof typeof bannerSlots)[]).map((key) => {
+            const [label, sizes] = bannerSlots[key];
+            return <label key={key} className="public-slot">
+              <input className="sr-only" type="checkbox" name="positions" value={key} />
+              <span className="public-slot-card" data-placement-label={en ? placementLabels[key] : label}>
+                <span className="public-slot-wireframe" data-slot={key} aria-hidden="true"><i /><i /><i /></span>
+                <span className="public-slot-name">{en ? placementLabels[key] : label}<span className="public-slot-selected" aria-hidden="true"><Icon name="check" small /></span></span>
+                <span className="public-slot-sizes">{sizes.split(" / ").map((size) => <span className="public-count" key={size}>{size}</span>)}</span>
+              </span>
+            </label>;
+          })}
         </div>
-        {ad && <section className="rounded-lg border border-rule bg-paper p-4 text-sm">
-          <h2 className="font-semibold">{en ? "Banner dimensions" : "Ukuran banner yang disarankan"}</h2>
-          <p data-slot-size aria-live="polite" className="my-2 text-lg font-semibold text-accent">{bannerSlots.top[1]}</p>
-          <table className="w-full text-left">
-            <thead><tr><th scope="col">{en ? "Placement" : "Posisi"}</th><th scope="col">{en ? "Dimensions" : "Ukuran"}</th></tr></thead>
-            <tbody>{Object.values(bannerSlots).map(([label, sizes]) => <tr key={label} className="border-t border-rule">
-              <th scope="row" className="py-1 font-medium">{label}</th><td>{sizes}</td>
-            </tr>)}</tbody>
-          </table>
-          <p className="mt-2 text-muted">.png, .jpg, .webp, .gif · {en ? "Up to 2 MB" : "Maksimal 2 MB"}</p>
-        </section>}
-        <label>{ad ? (en ? "Description" : "Deskripsi") : (en ? "Your feedback" : "Deskripsi Saran & Masukan")}
-          <textarea name="body" required minLength={10} maxLength={4000} rows={6} className={field}
-            placeholder={ad ? (en ? "Product or service, destination URL, planned dates and duration" : "Produk atau jasa, URL tujuan klik, tanggal dan durasi penayangan") : undefined} />
-        </label>
-        <label hidden aria-hidden="true">Company<input name="company" tabIndex={-1} autoComplete="off" /></label>
-        <div className="flex flex-wrap items-center gap-3">
-          <button type="submit" disabled className="rounded-lg bg-accent px-4 py-2 font-semibold text-[var(--color-on-accent)] disabled:opacity-60">
-            {ad ? (en ? "Submit request" : "Kirim Pengajuan") : title}
-          </button>
-          <p data-submission-status role="status" className="text-sm text-muted" />
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button type="button" data-slots-all className="public-button public-secondary">{en ? "Select all slots" : "Pilih Semua Slot"}</button>
+          <button type="button" data-slots-reset className="public-button public-secondary">{en ? "Clear selection" : "Reset Pilihan"}</button>
         </div>
-        <noscript>{en ? "Enable JavaScript to send this form." : "Aktifkan JavaScript untuk mengirim formulir."}</noscript>
-      </form>
-    </div>
+        <div className="mt-3 rounded-lg border border-rule bg-paper p-3" aria-live="polite">
+          <p className="font-semibold">{en ? "Selected placements" : "Posisi terpilih"}</p>
+          <p className="text-sm text-muted" data-slots-empty>{en ? "Select at least one slot." : "Pilih minimal satu slot."}</p>
+          <ul className="space-y-1" data-slots-summary />
+        </div>
+        <p className="mt-3 text-sm text-muted">.png, .jpg, .webp, .gif · {en ? "Up to 2 MB" : "Maksimal 2 MB"}</p>
+      </fieldset> : <Field id="submission-category" label={en ? "Category" : "Kategori Masukan"} icon="tag">
+        <select id="submission-category" name="category" required>
+          {feedbackCategories.map((label, index) => <option key={label} value={label}>{en ? categoryLabels[index] : label}</option>)}
+        </select>
+      </Field>}
+      <div>
+        <Field id="submission-body" label={ad ? en ? "Description" : "Deskripsi" : en ? "Your feedback" : "Deskripsi Saran & Masukan"}
+          icon="compose" multiline>
+          <textarea id="submission-body" name="body" required minLength={submissionLimits.body.min} maxLength={submissionLimits.body.max}
+            rows={6} aria-describedby="submission-counter"
+            placeholder={ad ? en ? "Product or service, destination URL, dates, and duration…" : "Produk atau jasa, URL tujuan, tanggal, dan durasi penayangan…" : undefined} />
+        </Field>
+        <p id="submission-counter" data-submission-counter className="mt-2 text-right text-sm tabular-nums text-muted">0 / {submissionLimits.body.max}</p>
+      </div>
+      <label hidden aria-hidden="true">Company<input name="company" tabIndex={-1} autoComplete="off" /></label>
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="submit" disabled className="public-button public-primary">
+          <span data-submission-idle>{ad ? en ? "Submit request" : "Kirim Pengajuan" : en ? "Send feedback" : "Kirim Feedback"}</span>
+          <span data-submission-idle><Icon name="arrow" /></span>
+          <span data-submission-loading hidden><i className="public-spinner" aria-hidden="true" />{en ? "Sending…" : "Mengirim…"}</span>
+        </button>
+        <p data-submission-status role="status" className="text-sm text-muted empty:hidden" />
+      </div>
+      <noscript>{en ? "Enable JavaScript to send this form." : "Aktifkan JavaScript untuk mengirim formulir."}</noscript>
+    </form>
     <script src="/public-submissions.js" type="module" defer />
   </> });
 }

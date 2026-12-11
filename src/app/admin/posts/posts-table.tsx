@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { StatusBadge } from "../status-badge";
 import { Icon } from "@/components/ui/icon";
 import { publicationBatchLimit } from "@/lib/scheduler-input";
 import { ScheduleDialog } from "./schedule-dialog";
@@ -164,6 +165,14 @@ export function PostsTable({ rows, authors = {}, categories = {}, trash = false,
     <RowAction icon={trash ? "restore" : "trash"} label={(trash ? "Pulihkan " : "Hapus ") + row.title}
       disabled={!canDelete || busy || waiting} onClick={() => trash ? void batch([row.id], "restore") : queueTrash([row.id])} />
   </div>;
+  const status = (row: PostListRow) => <StatusBadge tone={row.status === "published" ? "green" : row.status === "scheduled" ? "amber" : "gray"}>
+    {titles[row.status]}
+  </StatusBadge>;
+  const category = (row: PostListRow) => row.categoryId && categories[row.categoryId]
+    ? <span className="rounded-full border border-rule bg-paper px-2 py-1 text-xs text-accent">{categories[row.categoryId]}</span> : "—";
+  const metric = (value: number | undefined, icon: "preview" | "person") => <span className="inline-flex items-center gap-1.5 tabular-nums">
+    <Icon name={icon} small />{value ?? 0}
+  </span>;
   const select = <SelectAll label={view === "grid" ? "Pilih Semua" : "Select All"} checked={allSelected} partial={!!selected.length}
     disabled={busy || waiting || (!items.length && !selected.length)} onChange={() => void selectAll()} />;
   return <div className="space-y-3">
@@ -191,7 +200,7 @@ export function PostsTable({ rows, authors = {}, categories = {}, trash = false,
         </div>
         <div className="space-y-2 p-4">
           <h2 className="break-words">{titleLink(row)}</h2>
-          <p className="text-sm text-muted">{titles[row.status]} · {dateLabel(row.updatedAt)}</p>
+          <p className="flex flex-wrap items-center gap-2 text-sm text-muted">{status(row)} {category(row)} {dateLabel(row.updatedAt)}</p>
           <p className="text-sm text-muted">{row.views ?? 0} views · {row.readers ?? 0} pembaca</p>
         </div>
       </article>)}
@@ -202,12 +211,12 @@ export function PostsTable({ rows, authors = {}, categories = {}, trash = false,
         <TableHeading icon="globe">Bahasa</TableHeading><TableHeading icon="preview">Views</TableHeading><TableHeading icon="person">Pembaca</TableHeading></>}
       <TableHeading icon="calendar">Diubah</TableHeading><TableHeading icon="options">Actions</TableHeading>
     </tr></thead>
-      <tbody>{items.map((row, index) => <tr key={row.id}>
+      <tbody>{items.map((row, index) => <tr key={row.id} className="hover:bg-[var(--color-hover)]">
         {canSelect && <td>{checkbox(row)}</td>}
         {onOpen && <td className="tabular-nums">{rowOffset + index + 1}</td>}
         <td>{titleLink(row)}<span className="block break-all text-xs text-muted">/{row.permalink}</span></td>
-        <td>{titles[row.status]}</td>{!onOpen && <><td>{categories[row.categoryId ?? ""] ?? "—"}</td>
-          <td>{authors[row.authorId ?? ""] ?? "—"}</td><td>{row.language.toUpperCase()}</td><td>{row.views ?? 0}</td><td>{row.readers ?? 0}</td></>}
+        <td>{status(row)}</td>{!onOpen && <><td>{category(row)}</td>
+          <td>{authors[row.authorId ?? ""] ?? "—"}</td><td>{row.language.toUpperCase()}</td><td>{metric(row.views, "preview")}</td><td>{metric(row.readers, "person")}</td></>}
         <td className="whitespace-nowrap">{dateLabel(row.updatedAt)}</td>
         <td>{actions(row)}</td>
       </tr>)}</tbody>

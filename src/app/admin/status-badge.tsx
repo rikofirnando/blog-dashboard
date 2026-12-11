@@ -7,5 +7,5 @@ const colors: Record<Tone, string> = {
 };
 
 export function StatusBadge({ tone, children }: { tone: Tone; children: React.ReactNode }) {
-  return <span className={`inline-flex whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-semibold ${colors[tone]}`}>{children}</span>;
+  return <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-semibold ${colors[tone]}`}><span aria-hidden="true" className="size-1.5 rounded-full bg-current" />{children}</span>;
 }

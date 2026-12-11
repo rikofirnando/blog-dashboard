@@ -489,6 +489,9 @@ export async function publishDuePosts() {
 
 async function permanentlyRemove(tx: Transaction, post: Post) {
   const links = await tx.select({ id: postMedia.mediaId }).from(postMedia).where(eq(postMedia.postId, post.id));
+  await tx.update(dashboardNotifications).set({ postId: null, commentId: null,
+    targetRef: sql`coalesce(${dashboardNotifications.targetRef}, ${dashboardNotifications.commentId}::text, ${dashboardNotifications.postId}::text)` })
+    .where(eq(dashboardNotifications.postId, post.id));
   await tx.delete(posts).where(eq(posts.id, post.id));
   await refreshMediaReferences(tx, [...new Set([...links.map(({ id }) => id), ...(post.coverMediaId ? [post.coverMediaId] : [])])]);
 }

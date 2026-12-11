@@ -199,7 +199,7 @@ export async function submitComment(data: Comment, details: RequestDetails, visi
     if (spam) return status;
     await tx.insert(dashboardNotifications).values({
       kind: status === "pending" ? "pending" : "comment",
-      postId: post.id, commentId: row.id, title: post.title, actorName: name,
+      postId: post.id, commentId: row.id, targetRef: row.id, title: post.title, actorName: name,
     });
     if (status === "approved") await invalidateComments(tx, [post.id]);
     if (status === "pending" && process.env.SMTP_URL) await enqueue(tx, jobNames.commentMail, { id: row.id });
@@ -236,6 +236,13 @@ export async function moderate(token: string | undefined, data: z.infer<typeof m
       return;
     }
     if (data.action === "delete") {
+      await tx.update(dashboardNotifications).set({ commentId: null, targetRef: sql`coalesce(${dashboardNotifications.targetRef}, ${dashboardNotifications.commentId}::text)` })
+        .where(sql`${dashboardNotifications.commentId} in (
+          with recursive descendants as (
+            select id from comments where ${inArray(comments.id, data.ids)}
+            union all select child.id from comments child join descendants parent on child.parent_id = parent.id
+          ) select id from descendants
+        )`);
       const deleted = await tx.delete(comments).where(inArray(comments.id, data.ids)).returning({ id: comments.id, postId: comments.postId });
       for (const row of deleted) await audit(tx, "comment.delete", details, actor.id, row.id, {}, "comment");
       await invalidateComments(tx, deleted.map((row) => row.postId));
@@ -265,7 +272,7 @@ export async function moderate(token: string | undefined, data: z.infer<typeof m
     const [reply] = await tx.insert(comments).values({ parentId: parent.id, postId: parent.postId, authorName: Array.from(actor.name).slice(0, 80).join(""),
       authorEmail: actor.email, body: data.body, userId: actor.id, status: "approved" }).returning({ id: comments.id });
     await tx.insert(dashboardNotifications).values({
-      kind: "comment", postId: parent.postId, commentId: reply.id, title: parent.title, actorName: actor.name,
+      kind: "comment", postId: parent.postId, commentId: reply.id, targetRef: reply.id, title: parent.title, actorName: actor.name,
     });
     await audit(tx, "comment.reply", details, actor.id, reply.id, {}, "comment");
     await invalidateComments(tx, [parent.postId]);

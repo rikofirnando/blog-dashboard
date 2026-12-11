@@ -1,7 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
-import { and, asc, desc, eq, exists, inArray, isNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import { getDb } from "../../db/client";
-import { categories, media, postRedirects, posts, postTags, series, tags, users } from "../../db/schema";
+import { articleReactions, articleVisits, categories, media, postRedirects, posts, postTags, series, tags, users } from "../../db/schema";
 import { mediaUrl } from "../../lib/media-path";
 
 export const publicPost = and(eq(posts.status, "published"), isNull(posts.deletedAt), sql`${posts.publishedAt} <= now()`)!;
@@ -9,6 +9,9 @@ export const siteUrl = (path: string) => new URL(path, process.env.APP_URL || "h
 const label = sql<string[]>`ARRAY(SELECT ${tags.name} FROM ${postTags} JOIN ${tags} ON ${tags.id} = ${postTags.tagId} WHERE ${postTags.postId} = ${posts.id} ORDER BY ${tags.name})`;
 const tagLinks = sql<{ name: string; slug: string }[]>`COALESCE((SELECT jsonb_agg(jsonb_build_object('name', ${tags.name}, 'slug', ${tags.slug}) ORDER BY ${tags.name})
  FROM ${tags} JOIN ${postTags} ON ${postTags.tagId} = ${tags.id} WHERE ${postTags.postId} = ${posts.id}), '[]'::jsonb)`;
+const viewCount = sql<number | null>`(SELECT sum(${articleVisits.views}) FROM ${articleVisits} WHERE ${articleVisits.postId} = ${posts.id})`.mapWith(Number);
+const reactionCount = sql<number | null>`(SELECT nullif(count(*), 0) FROM ${articleReactions}
+  WHERE ${articleReactions.postId} = ${posts.id})`.mapWith(Number);
 const cardFields = {
   id: posts.id, title: posts.title, permalink: posts.permalink, language: posts.language, publishedAt: posts.publishedAt,
   readingMinutes: posts.readingMinutes,
@@ -29,7 +32,7 @@ export async function publicTaxonomy(kind: keyof typeof taxonomies, slug: string
   return row;
 }
 
-export type BlogFilter = { language?: "id" | "en"; category?: string; series?: string; tag?: string; search?: string; authorId?: string; page?: number; limit?: number; latest?: boolean; featured?: boolean };
+export type BlogFilter = { language?: "id" | "en"; category?: string; series?: string; tag?: string; search?: string; authorId?: string; page?: number; limit?: number; latest?: boolean; featured?: boolean; sort?: "latest" | "popular" | "reading"; metrics?: boolean };
 function filters(value: BlogFilter) {
   return [publicPost, value.featured ? eq(posts.isFeatured, true) : undefined, value.authorId ? eq(posts.authorId, value.authorId) : undefined, value.language ? eq(posts.language, value.language) : undefined,
     value.category ? eq(posts.categoryId, value.category) : undefined,
@@ -47,11 +50,16 @@ export async function browsePosts(filter: BlogFilter = {}) {
   async function fetchPage(condition?: SQL, rank?: SQL) {
     const where = and(...filters(filter), condition);
     const [rows, [{ count }]] = await Promise.all([
-      db.select({ ...fields,
+      db.select({ ...fields, views: filter.metrics ? viewCount : sql<null>`NULL`,
+        reactions: filter.metrics ? reactionCount : sql<null>`NULL`,
         highlighted: search && condition === terms ? sql<string>`ts_headline(CASE WHEN ${posts.language}='en' THEN 'english'::regconfig ELSE 'simple'::regconfig END,
           coalesce(${posts.excerpt}, ${posts.title}), ${needle}, 'StartSel=⟦, StopSel=⟧, MaxWords=28, MinWords=8')` : sql<null>`NULL`,
       }).from(posts).leftJoin(categories, eq(categories.id, posts.categoryId)).leftJoin(media, cover).where(where)
-        .orderBy(rank ?? (filter.series ? asc(posts.seriesOrder) : filter.latest ? desc(posts.publishedAt) : desc(posts.isFeatured)), desc(posts.publishedAt), asc(posts.id))
+        .orderBy(filter.sort === "popular" ? sql`${viewCount} DESC NULLS LAST`
+          : filter.sort === "reading" ? asc(posts.readingMinutes)
+          : filter.sort === "latest" ? desc(posts.publishedAt)
+          : rank ?? (filter.series ? asc(posts.seriesOrder) : filter.latest ? desc(posts.publishedAt) : desc(posts.isFeatured)),
+          desc(posts.publishedAt), asc(posts.id))
         .limit(limit).offset((page - 1) * limit),
       db.select({ count: sql<number>`count(*)::int` }).from(posts).where(where),
     ]);
@@ -64,20 +72,25 @@ export async function browsePosts(filter: BlogFilter = {}) {
 }
 
 export function publicBlogCategories() {
-  const db = getDb();
-  return db.select({ slug: categories.slug, name: categories.name }).from(categories)
-    .where(exists(db.select({ id: posts.id }).from(posts).where(and(publicPost, eq(posts.categoryId, categories.id)))))
-    .orderBy(asc(categories.name), asc(categories.slug));
+  return getDb().select({ slug: categories.slug, name: categories.name, count: sql<number>`count(*)::int` })
+    .from(categories).innerJoin(posts, and(publicPost, eq(posts.categoryId, categories.id)))
+    .groupBy(categories.id, categories.slug, categories.name).orderBy(asc(categories.name), asc(categories.slug));
+}
+
+export async function hasPublicArticleViews() {
+  const [row] = await getDb().select({ post: articleVisits.postId }).from(articleVisits)
+    .innerJoin(posts, and(publicPost, eq(posts.id, articleVisits.postId))).limit(1);
+  return Boolean(row);
 }
 
 export async function publicCategoryPreviews() {
   const db = getDb();
-  const preview = db.select(cardFields).from(posts).leftJoin(media, cover)
+  const preview = db.select({ ...cardFields, excerpt: posts.excerpt, views: viewCount.as("views"), reactions: reactionCount.as("reactions") }).from(posts).leftJoin(media, cover)
     .where(and(publicPost, eq(posts.categoryId, categories.id)))
     .orderBy(desc(posts.publishedAt), asc(posts.id)).limit(3).as("preview");
   return db.select({ id: preview.id, title: preview.title, permalink: preview.permalink, language: preview.language,
     publishedAt: preview.publishedAt, readingMinutes: preview.readingMinutes, coverAlt: preview.coverAlt,
-    coverPath: preview.coverPath, width: preview.width, height: preview.height, category: categories.name, categorySlug: categories.slug })
+    coverPath: preview.coverPath, excerpt: preview.excerpt, views: preview.views, reactions: preview.reactions, width: preview.width, height: preview.height, category: categories.name, categorySlug: categories.slug })
     .from(categories).innerJoinLateral(preview, sql`true`)
     .orderBy(asc(categories.name), asc(categories.slug), desc(preview.publishedAt), asc(preview.id));
 }
@@ -85,7 +98,7 @@ export async function publicCategoryPreviews() {
 export async function readPublicArticle(permalink: string) {
   const db = getDb();
   const [entry] = await db.select({
-    ...fields, author: users.name, authorId: users.id, html: posts.contentHtml, toc: posts.toc, seoTitle: posts.seoTitle, description: posts.metaDescription,
+    ...fields, views: viewCount, author: users.name, authorId: users.id, html: posts.contentHtml, toc: posts.toc, seoTitle: posts.seoTitle, description: posts.metaDescription,
     canonical: posts.canonicalUrl, noindex: posts.noindex, commentMode: posts.commentMode, categoryId: posts.categoryId,
     seriesId: posts.seriesId, seriesTitle: series.title, seriesSlug: series.slug, group: posts.translationGroupId,
   }).from(posts).leftJoin(categories, eq(categories.id, posts.categoryId)).leftJoin(media, cover)
@@ -111,7 +124,7 @@ export async function articleLinks(article: PublicArticle) {
   const sameCategory = article.categoryId ? eq(posts.categoryId, article.categoryId) : sql`false`;
   const [translations, related] = await Promise.all([
     article.group ? db.select(mini).from(posts).where(and(publicPost, eq(posts.translationGroupId, article.group))) : [],
-    db.select({ ...cardFields, category: categories.name, categorySlug: categories.slug }).from(posts)
+    db.select({ ...cardFields, excerpt: posts.excerpt, views: viewCount, reactions: reactionCount, category: categories.name, categorySlug: categories.slug }).from(posts)
       .leftJoin(categories, eq(categories.id, posts.categoryId)).leftJoin(media, cover)
       .where(and(publicPost, sql`${posts.id} <> ${article.id}`))
       .orderBy(sql`${sameTags} DESC`, sql`CASE WHEN ${sameCategory} THEN 1 ELSE 0 END DESC`,

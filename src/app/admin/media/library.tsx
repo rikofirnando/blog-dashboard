@@ -2,21 +2,33 @@
 import Image from "next/image";
 import Link from "next/link";
 import Script from "next/script";
-import { createElement, useEffect, useId, useRef, useState } from "react";
+import { createElement, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { audioFileAccept, documentFileAccept, imageFileAccept, videoFileAccept } from "@/lib/media-path";
 import { Icon } from "@/components/ui/icon";
+import { mediaMarkdown } from "@/lib/media-markdown";
 import { mediaSortOptions } from "@/lib/media-input";
-import { coverActionsClass, DataPopup, DeleteActions, GridSelectAll, ItemsCount, LayoutSwitch, RowAction, SelectAll, SortMenu, TableHeading } from "../data-controls";
+import { DataPopup, DeleteActions, GridSelectAll, ItemsCount, LayoutSwitch, RowAction, SelectAll, SortMenu, TableHeading } from "../data-controls";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/dialog";
 import { Table } from "@/components/ui/surface";
 import { ApiError, dateLabel, field, request } from "../client";
 import { useUndoDelete } from "../undo-delete";
 import { useConfirmDelete } from "../confirm-delete";
-import { AudioArtwork, AudioControls, AudioDuration } from "./audio-card";
+import { AudioControls, AudioDuration, durationLabel } from "./audio-card";
 import { uploadAsset, type MediaAsset } from "./upload";
 
-type LibraryItem = MediaAsset & { isCover: boolean; uploaderId: string | null; uploader: string | null; createdAt: string; deletedAt: string | null };
+import { MediaTile, mediaSize, type LibraryItem } from "./media-tile";
+
+type Summary = { kind: string; count: number; bytes: number }[];
+const mediaFitKey = "riko-media-fit";
+function subscribeFit(callback: () => void) {
+  window.addEventListener("storage", callback);
+  window.addEventListener(mediaFitKey, callback);
+  return () => { window.removeEventListener("storage", callback); window.removeEventListener(mediaFitKey, callback); };
+}
+function getFit() {
+  try { return localStorage.getItem(mediaFitKey) === "fit"; } catch { return false; }
+}
 const categories = [
   ["image", "Gambar", "image"], ["cover", "Sampul", "preview"], ["video", "Video", "video"],
   ["file", "Dokumen", "articles"], ["audio", "Audio", "audio"],
@@ -64,30 +76,6 @@ function readDimensions(url: string, kind: "image" | "video", done: (size: strin
   return release;
 }
 
-function MediaTile({ item, select, actions, open, uploadedSize }: { uploadedSize?: string; item: LibraryItem; select?: React.ReactNode; actions: React.ReactNode; open: () => void }) {
-  const [playing, setPlaying] = useState(false);
-  const fallbackVideo = item.kind === "video" && item.url && !item.posterUrl;
-  const thumbnail = item.kind === "image" ? item.url : item.posterUrl;
-  const extension = item.originalName?.match(/\.([a-z0-9]+)$/i)?.[1] ?? item.url?.split(".").at(-1);
-  return <section className="group relative overflow-hidden rounded-card border border-rule bg-card hover:border-accent">
-    {select && <div className="absolute left-2 top-2 z-10 rounded bg-card p-1">{select}</div>}
-    <div className={coverActionsClass}>{actions}</div>
-    <button type="button" onClick={open} className="block w-full text-left focus-visible:outline-focus">
-      <div className="relative aspect-video bg-paper">
-        {thumbnail ? <Image src={thumbnail} alt={item.kind === "image" ? item.altText ?? "" : ""} fill unoptimized className={item.kind === "image" ? "object-contain" : "object-cover"} />
-          : item.kind === "audio" ? <AudioArtwork playing={playing} />
-          : !fallbackVideo && <span className="grid h-full place-items-center text-sm text-muted">{item.status === "ready" ? item.kind : item.status}</span>}
-        {fallbackVideo && <video src={item.url} muted playsInline preload="metadata" aria-hidden="true" className="size-full object-contain" />}
-      </div>
-      <div className="space-y-1 p-3"><strong className="block break-all text-sm">{item.originalName ?? "Media"}</strong>
-        <p className="text-xs text-muted">{dateLabel(item.createdAt)}</p>
-        <p className="text-xs text-muted">{(item.sizeBytes / 1000).toFixed(1)} kB{extension ? " · ." + extension : ""}{["video", "image"].includes(item.kind) && <> · <MediaDimensions item={item} uploadedSize={uploadedSize} /></>}</p>
-      </div>
-    </button>
-    {item.kind === "audio" && item.url && <AudioControls key={item.url} url={item.url} playing={playing} onPlaying={setPlaying} />}
-  </section>;
-}
-
 function MediaDimensions({ item, uploadedSize }: { item: LibraryItem; uploadedSize?: string }) {
   if (item.width && item.height) return `${item.width} × ${item.height} px`;
   if (uploadedSize) return uploadedSize;
@@ -97,19 +85,36 @@ function MediaDimensions({ item, uploadedSize }: { item: LibraryItem; uploadedSi
 
 function LegacyDimensions({ url, kind }: { url: string; kind: "image" | "video" }) {
   const [dimensions, setDimensions] = useState("");
-  useEffect(() => readDimensions(url, kind, setDimensions), [url, kind]);
-  return dimensions || "—";
+  const element = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!element.current) return;
+    let cleanup: (() => void) | undefined;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        observer.disconnect();
+        cleanup = readDimensions(url, kind, setDimensions);
+      }
+    }, { rootMargin: "160px" });
+    observer.observe(element.current);
+    return () => { observer.disconnect(); cleanup?.(); };
+  }, [url, kind]);
+  return <span ref={element}>{dimensions || "—"}</span>;
 }
 
-type Detail = MediaAsset & { usage: { id: string; title: string }[]; uploaderId?: string | null };
+type Detail = MediaAsset & { usage: { id: string; title: string }[]; uploaderId?: string | null; uploader?: string | null; createdAt: string };
 
-export function Library({ upload, remove, superAdmin, actorId }:
-  { upload: boolean; remove: boolean; superAdmin: boolean; actorId: string }) {
+export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
+  { upload: boolean; remove: boolean; superAdmin: boolean; actorId: string; initialUpload: boolean }) {
+  const fit = useSyncExternalStore(subscribeFit, getFit, () => false);
+  const focusReturn = useRef<HTMLElement | null>(null);
+  const [summary, setSummary] = useState<Summary>([]);
+  const [detailPlaying, setDetailPlaying] = useState(false);
+  const [detailNotice, setDetailNotice] = useState("");
   const [q, setQuery] = useState("");
   const [kind, setKind] = useState("");
   const [orphan, setOrphan] = useState(false);
   const [sort, setSort] = useState("latest");
-  const [uploadOpen, setUploadOpen] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(initialUpload);
   const [allSelected, setAllSelected] = useState(false);
   const [hidden, setHidden] = useState<string[]>([]);
   const [page, setPage] = useState(1);
@@ -130,7 +135,7 @@ export function Library({ upload, remove, superAdmin, actorId }:
   const [detailMode, setDetailMode] = useState<"preview" | "edit">("preview");
   const [busy, setBusy] = useState(false);
   const uploading = useRef(false);
-  const filter = new URLSearchParams({ q, sort, orphan: String(orphan && !trash), trash: String(trash), page: String(page), limit: "24", total: "true" });
+  const filter = new URLSearchParams({ q, sort, orphan: String(orphan && !trash), trash: String(trash), page: String(page), limit: "24", total: "true", summary: "true" });
   if (kind) filter.set("kind", kind);
   const query = filter.toString();
   const key = refresh + ":" + query;
@@ -144,7 +149,10 @@ export function Library({ upload, remove, superAdmin, actorId }:
         const response = await fetch("/api/admin/media?" + query, { signal: controller.signal });
         if (!response.ok) throw new Error("Daftar media gagal dimuat.");
         const items = await response.json() as LibraryItem[];
-        if (!controller.signal.aborted) setResult({ key, items, total: Number(response.headers.get("X-Total-Count") ?? items.length) });
+        if (!controller.signal.aborted) {
+          setResult({ key, items, total: Number(response.headers.get("X-Total-Count") ?? items.length) });
+          setSummary(JSON.parse(response.headers.get("X-Media-Totals") ?? "[]") as Summary);
+        }
       } catch (error) {
         if (!controller.signal.aborted) setResult({ key, items: [], total: 0, error: (error as Error).message });
       }
@@ -186,27 +194,45 @@ export function Library({ upload, remove, superAdmin, actorId }:
   }
   async function open(id: string, mode: "preview" | "edit" = "preview") {
     if (locked) return;
+    if (!detail && document.activeElement instanceof HTMLElement) focusReturn.current = document.activeElement;
     setBusy(true);
     setError("");
+    setDetailNotice("");
     try {
       const result = await request<Detail>("/api/admin/media/" + id);
       setDetail(result);
       setDetailMode(mode);
+      setDetailPlaying(false);
       setFilename(result.originalName ?? "");
       setAlt(result.altText ?? "");
     } catch (reason) { setError((reason as Error).message); }
     finally { setBusy(false); }
   }
+
   async function saveInfo() {
     if (!detail) return;
     setBusy(true);
     setError("");
     try {
-      await request("/api/admin/media/" + detail.id, "PATCH", { altText: alt || null, originalName: filename.trim() });
-      setDetail(undefined);
+      const patch = { altText: alt === (detail.altText ?? "") ? undefined : alt || null,
+        originalName: detailMode === "edit" && filename.trim() !== detail.originalName ? filename.trim() : undefined };
+      const updated = await request<MediaAsset>("/api/admin/media/" + detail.id, "PATCH", patch);
+      setDetail({ ...detail, ...updated });
+      setAlt(updated.altText ?? "");
+      setDetailNotice("Info media disimpan.");
+      setDetailMode("preview");
       reload((value) => value + 1);
     } catch (reason) { setError((reason as Error).message); }
     finally { setBusy(false); }
+  }
+
+  async function copy(item: MediaAsset, markdown = false) {
+    if (!item.url) return;
+    const setNotice = detail ? setDetailNotice : setMessage;
+    try {
+      await navigator.clipboard.writeText(markdown ? mediaMarkdown(item.kind, item.url, item.originalName ?? "Media", item.altText) : item.url);
+      setNotice(markdown ? "Markdown disalin." : "URL disalin.");
+    } catch { setNotice("Gagal menyalin. Coba lagi."); }
   }
 
   async function matchingIds() {
@@ -307,13 +333,33 @@ export function Library({ upload, remove, superAdmin, actorId }:
       }} />;
   }
   const actions = (item: LibraryItem) => <div className="flex gap-0.5">
-    <RowAction icon="preview" label={"Lihat " + name(item)} disabled={locked} onClick={() => void open(item.id)} />
-    <RowAction icon="edit" label={"Edit info " + name(item)} disabled={locked || !canEdit(item)} onClick={() => void open(item.id, "edit")} />
+    <RowAction icon="preview" label={"Pratinjau " + name(item)} disabled={locked} onClick={() => void open(item.id)} />
+    <RowAction icon="copy" label={"Salin URL " + name(item)} disabled={!item.url} onClick={() => void copy(item)} />
+    <RowAction icon="code" label={"Salin Markdown " + name(item)} disabled={!item.url} onClick={() => void copy(item, true)} />
     <RowAction icon={trash ? "restore" : "trash"} label={(trash ? "Pulihkan " : "Hapus ") + name(item)} disabled={locked || !remove}
       onClick={() => trash ? void runBatch([item.id], "restore") : queue([item.id])} />
   </div>;
 
+  const tabs = [["", "Semua", "folder"], ...categories.filter(([id]) => id !== "cover")] as const;
+  const ordered = groups.flatMap((group) => group.rows);
+  const currentIndex = detail ? ordered.findIndex((item) => item.id === detail.id) : -1;
+  const previous = currentIndex > 0 ? ordered[currentIndex - 1] : undefined;
+  const next = currentIndex >= 0 ? ordered[currentIndex + 1] : undefined;
+
   return <div className="space-y-4">
+    <div role="group" aria-label="Jenis media" className="flex flex-wrap gap-2">
+      {tabs.map(([id, label, icon]) => {
+        const totals = summary.filter((entry) => !id || entry.kind === id);
+        const count = totals.reduce((sum, entry) => sum + entry.count, 0);
+        const bytes = totals.reduce((sum, entry) => sum + entry.bytes, 0);
+        return <Button key={id} variant={kind === id ? "default" : "outline"} aria-pressed={kind === id} disabled={locked}
+          onClick={() => { setKind(id); setPage(1); resetSelection(); }}><Icon name={icon} />{label}
+          <span className="text-xs opacity-90">{count} · {mediaSize(bytes)}</span></Button>;
+      })}
+      <Button variant="outline" className="sm:ml-auto" aria-pressed={fit} onClick={() => {
+        try { localStorage.setItem(mediaFitKey, fit ? "cover" : "fit"); window.dispatchEvent(new Event(mediaFitKey)); } catch {}
+      }}>{fit ? "Fit" : "Cover"}</Button>
+    </div>
     <div className="flex flex-wrap items-center justify-between gap-3">
       <label className="min-w-0 flex-1 basis-48"><span className="sr-only">Cari media</span>
         <input type="search" className={field + " mt-0 max-w-sm"} placeholder="Cari media" maxLength={100} value={q} disabled={locked}
@@ -369,9 +415,9 @@ export function Library({ upload, remove, superAdmin, actorId }:
     {removal.toast}
     {view === "grid" ? groups.filter(({ rows }) => rows.length).map(({ key, label, icon, rows }) => <section key={key} aria-label={label} className="space-y-3">
       <h2 className="flex items-center gap-2 border-b border-rule pb-2 font-display font-semibold"><Icon name={icon} />{label}<ItemsCount count={rows.length} /></h2>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
+      <div className="grid gap-3 min-[440px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
         {rows.map((item) => <MediaTile key={item.id} item={item} uploadedSize={uploadDimensions[item.id]}
-          select={checkbox(item)} actions={actions(item)} open={() => void open(item.id)} />)}
+          select={checkbox(item)} actions={actions(item)} fit={fit} open={() => void open(item.id)} />)}
       </div>
     </section>) : tableGroups.map(({ key, label, icon, rows }) => <section key={key} className="space-y-3">
       <h2 className="flex items-center gap-2 font-display font-semibold"><Icon name={icon} />{label}<ItemsCount count={rows.length} /></h2>
@@ -392,7 +438,7 @@ export function Library({ upload, remove, superAdmin, actorId }:
             onClick={() => void open(item.id)}>{name(item)}</button></td>
           <td>{dateLabel(item.createdAt)}</td><td><span className="rounded-full border border-rule bg-paper px-2 py-1 text-xs font-semibold">{label}</span></td>
           <td>{(item.sizeBytes / 1000).toFixed(1)} kB</td>
-          <td className="whitespace-nowrap">{key === "audio" ? <AudioDuration key={item.url} url={item.url} value={item.durationSec} /> :
+          <td className="whitespace-nowrap">{key === "audio" ? <AudioDuration key={item.url} value={item.durationSec} /> :
             key === "file" ? item.url && item.mimeType === "application/pdf" ? createElement("media-page-size", { key: item.url, "data-url": item.url }, "—") : "—" :
             <MediaDimensions item={item} uploadedSize={uploadDimensions[item.id]} />}</td>
           <td>{item.uploader ?? "—"}</td><td>{actions(item)}</td>
@@ -424,36 +470,55 @@ export function Library({ upload, remove, superAdmin, actorId }:
       </div>
     </Modal>
     <Modal open={!!detail} onOpenChange={(open) => { if (!open) setDetail(undefined); }} dismissible={!busy}
-      title={detailMode === "edit" ? "Edit info media" : detail?.originalName ?? "Detail media"}
-      description={detail ? `${detail.mimeType} · ${detail.status}` : "Detail media"}>
+      returnFocus={() => focusReturn.current?.focus()}
+      onKeyDown={(event) => {
+        if ((event.target as HTMLElement).closest("input,textarea,select,video,audio,[role=slider]")) return;
+        const target = event.key === "ArrowLeft" ? previous : event.key === "ArrowRight" ? next : undefined;
+        if (target) { event.preventDefault(); void open(target.id); }
+      }}
+      title={detail?.originalName ?? "Detail media"} description={detail ? `${detail.mimeType} · ${detail.status}` : "Detail media"}>
       {detail && <div className="space-y-4">
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" aria-label="Media sebelumnya" disabled={busy || !previous} onClick={() => previous && void open(previous.id)}><Icon name="previous" />Sebelumnya</Button>
+          <Button variant="outline" aria-label="Media berikutnya" disabled={busy || !next} onClick={() => next && void open(next.id)}>Berikutnya<Icon name="next" /></Button>
+        </div>
+        {detail.url && (detail.kind === "image" ? <div className="relative aspect-[4/3] max-h-[50dvh] bg-paper">
+          <Image src={detail.url} alt={detail.altText ?? ""} fill unoptimized className="object-contain" />
+        </div> : detail.kind === "video" ? <video key={detail.url} className="max-h-80 w-full rounded bg-paper"
+          src={detail.url} poster={detail.posterUrl} controls playsInline preload="metadata" />
+          : detail.kind === "audio" ? <AudioControls key={detail.url} url={detail.url} playing={detailPlaying}
+            knownDuration={Number(detail.durationSec)} onPlaying={setDetailPlaying} />
+            : <a className="text-accent underline focus-visible:outline-focus" href={detail.url} target="_blank" rel="noopener noreferrer">Buka dokumen</a>)}
+        <dl className="grid grid-cols-2 gap-2 rounded-lg border border-rule bg-paper p-3 text-sm sm:grid-cols-3">
+          <div><dt className="text-muted">Ukuran</dt><dd>{mediaSize(detail.sizeBytes)}</dd></div>
+          <div><dt className="text-muted">Diunggah</dt><dd>{dateLabel(detail.createdAt)}</dd></div>
+          <div><dt className="text-muted">Pengunggah</dt><dd>{detail.uploader || "—"}</dd></div>
+          {detail.width && detail.height ? <div><dt className="text-muted">Dimensi</dt><dd>{detail.width} × {detail.height} px</dd></div> : null}
+          {detail.durationSec && <div><dt className="text-muted">Durasi</dt><dd>{durationLabel(Number(detail.durationSec))}</dd></div>}
+        </dl>
         {error && <p role="alert">{error}</p>}
-        {detailMode === "edit" && canEdit(detail) ? <form className="space-y-3" onSubmit={(event) => {
-          event.preventDefault(); void saveInfo();
-        }}>
-          <label className="block">Nama file<input className={field} value={filename} required maxLength={255} onChange={(event) => setFilename(event.target.value)} /></label>
-          <label className="block">Alt text<input className={field} value={alt} maxLength={500} onChange={(event) => setAlt(event.target.value)} /></label>
-          <Button type="submit" disabled={busy}>Simpan info</Button>
-        </form> : <>
-          {detail.url && (detail.kind === "image" ? <div className="relative aspect-video bg-paper">
-            <Image src={detail.url} alt={detail.altText ?? ""} fill unoptimized className="object-contain" />
-          </div> : detail.kind === "video" ? <video className="max-h-80 w-full rounded bg-paper" src={detail.url} controls playsInline preload="metadata" />
-            : detail.kind === "audio" ? <audio className="w-full" src={detail.url} controls preload="metadata" />
-            : detail.mimeType === "application/pdf" ? <>
-              <Script src="/article-pdf.js" type="module" />
-              {createElement("article-pdf", { key: detail.url, "data-pdf-size": "large", "data-media-viewer": "",
-                "onpdf-close": () => setDetail(undefined),
-              },
-                <a href={detail.url} target="_blank" rel="noopener noreferrer">PDF</a>)}
-            </> : <a className="text-accent underline" href={detail.url}>Buka dokumen</a>)}
-          {detail.altText && <p className="text-sm text-muted">{detail.altText}</p>}
-          <section><h3 className="font-bold">Dipakai oleh</h3>
-            {detail.usage.length ? <ul className="space-y-1">{detail.usage.map((post) =>
-              <li key={post.id}><Link className="text-accent hover:underline" href={`/admin/posts/${post.id}`}>{post.title}</Link></li>)}</ul>
-              : <p className="text-sm text-muted">Tidak ada artikel yang bisa Anda lihat.</p>}
-          </section>
-          {trash && remove && superAdmin && <Button disabled={locked} variant="outline" onClick={() => queue([detail.id], true, false, true)}>Hapus dan lepaskan referensi</Button>}
-        </>}
+        {detailNotice && <p role="status" className="text-sm">{detailNotice}</p>}
+        {canEdit(detail) ? <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); void saveInfo(); }}>
+          {detailMode === "edit" && <label className="block">Nama file<input className={field} value={filename} required maxLength={255}
+            onChange={(event) => setFilename(event.target.value)} /></label>}
+          <label className="block">Alt Text / Keterangan<input className={field} value={alt} maxLength={250}
+            onChange={(event) => setAlt(event.target.value)} /></label>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" disabled={busy}>Simpan info</Button>
+            {detailMode !== "edit" && <Button variant="ghost" onClick={() => setDetailMode("edit")}>Ubah nama file</Button>}
+          </div>
+        </form> : detail.altText && <p className="text-sm text-muted">{detail.altText}</p>}
+        {detail.url && <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => void copy(detail)}><Icon name="copy" />Salin URL</Button>
+          <Button variant="outline" onClick={() => void copy(detail, true)}><Icon name="code" />Salin Markdown</Button>
+          <Button asChild variant="outline"><a href={detail.url} download={detail.originalName ?? "media"}><Icon name="download" />Unduh</a></Button>
+        </div>}
+        <section><h3 className="font-bold">Dipakai oleh</h3>
+          {detail.usage.length ? <ul className="space-y-1">{detail.usage.map((post) =>
+            <li key={post.id}><Link className="text-accent hover:underline" href={`/admin/posts/${post.id}`}>{post.title}</Link></li>)}</ul>
+            : <p className="text-sm text-muted">Tidak ada artikel yang bisa Anda lihat.</p>}
+        </section>
+        {trash && remove && superAdmin && <Button disabled={locked} variant="outline" onClick={() => queue([detail.id], true, false, true)}>Hapus dan lepaskan referensi</Button>}
       </div>}
     </Modal>
   </div>;

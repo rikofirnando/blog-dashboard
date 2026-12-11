@@ -3,7 +3,7 @@ import type { z } from "zod";
 import { getDb } from "@/db/client";
 import { authRateLimits, dashboardNotifications, publicSubmissions, submissionReplies } from "@/db/schema";
 import { jakartaDay } from "@/lib/public-engagement";
-import type { inboxInput, publicSubmissionInput, submissionKind } from "@/lib/public-submissions";
+import { readAdPositions, type inboxInput, type publicSubmissionInput, type submissionKind } from "@/lib/public-submissions";
 import { privateDigest } from "../auth/crypto";
 import { AuthError, forbidden } from "../auth/errors";
 import { hasManagementPermission, requireSession, type Actor } from "../auth/session";
@@ -64,12 +64,13 @@ export async function submitPublicRequest(request: Request, data: Submission, se
   const keys = [`submission:device:${device}`, `submission:session:${privateDigest(session)}`, `submission:ip:${ipHash}`];
   return getDb().transaction(async (tx) => {
     const limit = await reserveSubmission(tx, keys, data.challenge);
+    const positions = data.kind === "ad_request" ? readAdPositions(data.positions, data.category) : null;
     const [entry] = await tx.insert(publicSubmissions).values({
-      kind: data.kind, name: data.name, email: data.email, category: data.category, body: data.body,
+      kind: data.kind, name: data.name, email: data.email, category: data.kind === "feedback" ? data.category : positions![0], positions, body: data.body,
       phone: data.kind === "ad_request" ? data.phone : null,
     }).returning({ id: publicSubmissions.id });
     await tx.insert(dashboardNotifications).values({
-      kind: data.kind, submissionId: entry.id, title: data.kind === "feedback" ? data.category : "Pengajuan kerja sama iklan",
+      kind: data.kind, submissionId: entry.id, targetRef: entry.id, title: data.kind === "feedback" ? data.category : "Pengajuan kerja sama iklan",
       actorName: data.name,
     });
     for (const channel of await deliveryChannels(tx)) await enqueue(tx, jobNames.submissionNotify, { id: entry.id, channel });

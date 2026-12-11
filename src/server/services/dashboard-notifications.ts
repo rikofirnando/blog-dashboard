@@ -1,13 +1,17 @@
-import { and, count, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, ilike, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { z } from "zod";
-import { getDb } from "../../db/client";
-import { comments, dashboardNotificationReads as reads, dashboardNotifications as notices, posts, schedulerTasks } from "../../db/schema";
-import type { notificationQuery, notificationReadInput } from "../../lib/dashboard-notifications";
+import { getDb } from "@/db/client";
+import { comments, dashboardNotificationReads as reads, dashboardNotifications as notices, posts, publicSubmissions, registrationRequests, schedulerTasks } from "@/db/schema";
+import type { notificationQuery, notificationReadInput } from "@/lib/dashboard-notifications";
+import { PAGE_SIZE, paginate } from "@/lib/pagination";
+import { readAdPositions } from "@/lib/public-submissions";
 import { canManageFeedback, submissionHref } from "./public-submissions";
 import { hasManagementPermission, hasPermission, type Actor } from "../auth/session";
+import { audit, type RequestDetails } from "./security";
 
 function scope(actor: Actor) {
   return or(
+    actor.isSuperAdmin ? inArray(notices.kind, ["registration", "security"]) : undefined,
     canManageFeedback(actor) ? eq(notices.kind, "feedback") : undefined,
     hasManagementPermission(actor, "ads:manage") ? eq(notices.kind, "ad_request") : undefined,
     hasPermission(actor, "comment:moderate") ? inArray(notices.kind, ["comment", "pending"]) : undefined,
@@ -16,50 +20,82 @@ function scope(actor: Actor) {
   );
 }
 
-const pageSize = 30;
-
-export async function readNotifications(actor: Actor, query: z.infer<typeof notificationQuery>) {
-  const db = getDb();
-  const joinRead = and(eq(reads.userId, actor.id), eq(reads.notificationId, notices.id));
-  const visible = scope(actor);
-  const unread = isNull(reads.notificationId);
-  const [rows, [total]] = await Promise.all([
-    db.select({
-      id: sql<string>`${notices.id}::text`, kind: notices.kind, title: notices.title,
-      submissionId: notices.submissionId, commentId: notices.commentId, postId: notices.postId, permalink: posts.permalink, postStatus: posts.status, deletedAt: posts.deletedAt, rule: notices.rule, actorName: notices.actorName, snippet: sql<string | null>`left(${comments.body}, 160)`,
-      taskId: sql<string | null>`(select ${schedulerTasks.id} from ${schedulerTasks}
-        where ${schedulerTasks.postId} = ${notices.postId}
-          and ${notices.kind} in ('scheduled', 'published')
-          and (${notices.kind} = 'scheduled' or (${schedulerTasks.target} = 'publish' and ${schedulerTasks.status} = 'published'))
-        order by (${schedulerTasks.dueAt} = ${notices.airingAt}) desc nulls last, ${schedulerTasks.dueAt} desc
-        limit 1)`,
-      airingAt: notices.airingAt, createdAt: notices.createdAt, unread: sql<boolean>`${unread}`,
-    }).from(notices).leftJoin(posts, eq(posts.id, notices.postId)).leftJoin(reads, joinRead)
-      .leftJoin(comments, eq(comments.id, notices.commentId))
-      .where(and(visible, query.unread === "true" ? unread : undefined, query.before ? lt(notices.id, BigInt(query.before)) : undefined))
-      .orderBy(desc(notices.id)).limit(pageSize + 1),
-    db.select({ value: count() }).from(notices).leftJoin(posts, eq(posts.id, notices.postId)).leftJoin(reads, joinRead)
-      .where(and(visible, unread)),
-  ]);
-  const schedulerAccess = hasManagementPermission(actor, "scheduler:manage") && hasPermission(actor, "post:publish");
-  const items = rows.slice(0, pageSize).map(({ submissionId, commentId, postId, permalink, postStatus, deletedAt, taskId, ...row }) => ({
-    ...row,
-    href: submissionId && (row.kind === "feedback" || row.kind === "ad_request") ? submissionHref(row.kind, submissionId) : commentId ? `/admin/comments?status=all&focus=${commentId}#comment-${commentId}` :
-      row.kind === "comment" || row.kind === "pending" ? "/admin/comments?status=all" :
-        schedulerAccess && taskId && !deletedAt ? `/admin/scheduler?focus=${postId}&task=${taskId}#scheduler-queue` :
-          postStatus === "published" && !deletedAt ? `/p/${permalink}` : `/admin/posts/${postId}`,
-  }));
-  return { items, unread: total.value, next: rows.length > pageSize ? items.at(-1)!.id : null };
+function readJoin(actor: Actor) {
+  return and(eq(reads.userId, actor.id), eq(reads.notificationId, notices.id));
 }
 
-export async function markNotificationsRead(actor: Actor, input: z.infer<typeof notificationReadInput>) {
+export async function unreadNotifications(actor: Actor) {
+  const [total] = await getDb().select({ value: count() }).from(notices)
+    .leftJoin(posts, eq(posts.id, notices.postId)).leftJoin(reads, readJoin(actor))
+    .where(and(scope(actor), isNull(reads.notificationId)));
+  return total.value;
+}
+
+export async function readNotifications(actor: Actor, query: z.infer<typeof notificationQuery>, paged = false) {
   const db = getDb();
+  const unread = isNull(reads.notificationId);
+  const phrase = query.q ? "%" + query.q.replace(/[\\%_]/g, "\\$&") + "%" : undefined;
+  const selected = and(scope(actor), isNull(reads.hiddenAt), query.unread === "true" ? unread : undefined,
+    query.before ? lt(notices.id, BigInt(query.before)) : undefined,
+    query.type === "comment" ? inArray(notices.kind, ["comment", "pending"]) : query.type ? eq(notices.kind, query.type) : undefined,
+    phrase ? or(ilike(notices.title, phrase), ilike(notices.actorName, phrase), ilike(notices.rule, phrase), ilike(comments.body, phrase)) : undefined);
+  const [unreadCount, [total]] = await Promise.all([
+    unreadNotifications(actor),
+    paged ? db.select({ value: count() }).from(notices).leftJoin(posts, eq(posts.id, notices.postId))
+      .leftJoin(reads, readJoin(actor)).leftJoin(comments, eq(comments.id, notices.commentId)).where(selected) : [{ value: 0 }],
+  ]);
+  const { current } = paginate(total.value, query.page);
+  const pageSize = paged ? PAGE_SIZE : 30;
+  const rows = await db.select({
+    id: sql<string>`${notices.id}::text`, kind: notices.kind, title: notices.title, targetRef: notices.targetRef,
+    submissionId: notices.submissionId, commentId: notices.commentId, postId: notices.postId, permalink: posts.permalink,
+    postStatus: posts.status, deletedAt: posts.deletedAt, rule: notices.rule, actorName: notices.actorName,
+    snippet: sql<string | null>`left(${comments.body}, 160)`, positions: publicSubmissions.positions, category: publicSubmissions.category,
+    registrationId: registrationRequests.id,
+    taskId: sql<string | null>`(select ${schedulerTasks.id} from ${schedulerTasks}
+      where ${schedulerTasks.postId} = ${notices.postId}
+        and ${notices.kind} in ('scheduled', 'published')
+        and (${notices.kind} = 'scheduled' or (${schedulerTasks.target} = 'publish' and ${schedulerTasks.status} = 'published'))
+      order by (${schedulerTasks.dueAt} = ${notices.airingAt}) desc nulls last, ${schedulerTasks.dueAt} desc
+      limit 1)`,
+    airingAt: notices.airingAt, createdAt: notices.createdAt, unread: sql<boolean>`${unread}`,
+  }).from(notices).leftJoin(posts, eq(posts.id, notices.postId)).leftJoin(reads, readJoin(actor))
+    .leftJoin(comments, eq(comments.id, notices.commentId)).leftJoin(publicSubmissions, eq(publicSubmissions.id, notices.submissionId))
+    .leftJoin(registrationRequests, and(eq(notices.kind, "registration"), sql`${registrationRequests.id}::text = ${notices.targetRef}`))
+    .where(selected).orderBy(desc(notices.id)).limit(pageSize + Number(!paged)).offset((current - 1) * pageSize);
+  const schedulerAccess = hasManagementPermission(actor, "scheduler:manage") && hasPermission(actor, "post:publish");
+  const items = rows.slice(0, pageSize).map(({ submissionId, commentId, postId, permalink, postStatus, deletedAt, taskId, category, positions, registrationId, targetRef, ...row }) => {
+    const { kind } = row;
+    let href = "";
+    if (kind === "security") href = "/admin/audit";
+    else if (kind === "registration") href = registrationId
+      ? `/admin/users?tab=approval&focus=${registrationId}#registration-${registrationId}` : targetRef ? "" : "/admin/users?tab=approval";
+    else if (kind === "ad_request" || kind === "feedback") href = submissionId ? submissionHref(kind, submissionId) : "";
+    else if (kind === "comment" || kind === "pending") href = commentId
+      ? `/admin/comments?status=all&focus=${commentId}#comment-${commentId}` : targetRef ? "" : "/admin/comments?status=all";
+    else if (postId && !deletedAt) href = schedulerAccess && taskId ? `/admin/scheduler?focus=${postId}&task=${taskId}#scheduler-queue`
+      : postStatus === "published" ? `/p/${permalink}` : `/admin/posts/${postId}`;
+    return { ...row, href: href || "/admin/notifications?missing=true", missing: !href,
+      positions: kind === "ad_request" ? readAdPositions(positions, category ?? undefined) : undefined };
+  });
+  return { items, unread: unreadCount, next: rows.length > pageSize ? items.at(-1)!.id : null, total: total.value, page: current };
+}
+
+export async function markNotificationsRead(actor: Actor, input: z.infer<typeof notificationReadInput>, details: RequestDetails = { ipHash: "", userAgent: null }) {
+  const db = getDb();
+  if ("hideRead" in input) {
+    await db.transaction(async (tx) => {
+      const visible = tx.select({ id: notices.id }).from(notices).leftJoin(posts, eq(posts.id, notices.postId)).where(scope(actor));
+      const rows = await tx.update(reads).set({ hiddenAt: new Date() }).where(and(eq(reads.userId, actor.id),
+        isNull(reads.hiddenAt), inArray(reads.notificationId, visible))).returning({ id: reads.notificationId });
+      await audit(tx, "notifications.hide_read", details, actor.id, null, { count: rows.length });
+    });
+    return;
+  }
   await db.insert(reads).select(
-    db.select({
-      userId: sql<string>`${actor.id}::uuid`.as("user_id"),
-      notificationId: notices.id,
-    }).from(notices).leftJoin(posts, eq(posts.id, notices.postId))
-      .leftJoin(reads, and(eq(reads.userId, actor.id), eq(reads.notificationId, notices.id)))
+    db.select({ userId: sql<string>`${actor.id}::uuid`.as("user_id"), notificationId: notices.id,
+      hiddenAt: sql<Date | null>`null::timestamptz`.as("hidden_at") })
+      .from(notices).leftJoin(posts, eq(posts.id, notices.postId)).leftJoin(reads, readJoin(actor))
       .where(and(scope(actor), isNull(reads.notificationId), "id" in input ? eq(notices.id, BigInt(input.id)) : undefined)),
   ).onConflictDoNothing();
 }

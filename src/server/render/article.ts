@@ -1,4 +1,4 @@
-import { slugify } from "../../lib/slugs";
+import { headingSlug } from "../../lib/slugs";
 import type { JSONContent } from "@tiptap/core";
 import type { Node as ProseNode } from "@tiptap/pm/model";
 import { renderToHTMLString } from "@tiptap/static-renderer/pm/html-string";
@@ -77,7 +77,7 @@ export async function renderArticle(
     const children = node.content?.map(build);
     if (node.type === "heading") {
       const text = articleSchema.nodeFromJSON(node).textContent.trim();
-      const stem = slugify(text).slice(0, 80) || "bagian";
+      const stem = headingSlug(text);
       let id = stem;
       for (let index = 2; used.has(id); index++) id = stem + "-" + index;
       used.add(id);

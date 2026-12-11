@@ -3,13 +3,15 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { Button } from "./button";
 
-export function Modal({ title, titleAside, description, open, onOpenChange, children, dismissible = true, wide = false, fitContent = false }:
-  { title: string; titleAside?: React.ReactNode; description: string; open: boolean; onOpenChange: (open: boolean) => void; children: React.ReactNode; dismissible?: boolean; wide?: boolean; fitContent?: boolean }) {
+export function Modal({ title, titleAside, description, open, onOpenChange, children, dismissible = true, wide = false, fitContent = false, returnFocus, onKeyDown }:
+  { title: string; titleAside?: React.ReactNode; description: string; open: boolean; onOpenChange: (open: boolean) => void; children: React.ReactNode; dismissible?: boolean; wide?: boolean; fitContent?: boolean; returnFocus?: () => void; onKeyDown?: React.KeyboardEventHandler<HTMLDivElement> }) {
   const heading = <Dialog.Title className="font-display text-xl font-bold">{title}</Dialog.Title>;
   return <Dialog.Root open={open} onOpenChange={onOpenChange}>
     <Dialog.Portal>
       <Dialog.Overlay className="fixed inset-0 z-40 bg-slate-950/60" />
-      <Dialog.Content onEscapeKeyDown={(event) => { if (!dismissible) event.preventDefault(); }}
+      <Dialog.Content onKeyDown={onKeyDown} onCloseAutoFocus={(event) => {
+        if (returnFocus) { event.preventDefault(); returnFocus(); }
+      }} onEscapeKeyDown={(event) => { if (!dismissible) event.preventDefault(); }}
         onInteractOutside={(event) => { if (!dismissible) event.preventDefault(); }} className={`fixed inset-0 z-50 m-auto h-fit w-[calc(100%-2rem)] rounded-card border border-rule bg-card p-5 shadow-xl sm:p-7 ${fitContent ? "max-w-3xl" : wide ? "max-h-[96dvh] max-w-[90rem] overflow-y-auto" : "max-h-[85vh] max-w-3xl overflow-y-auto"}`}>
         <div className="flex items-start justify-between gap-4">
           <div>{titleAside ? <div className="flex items-center gap-1">{heading}{titleAside}</div> : heading}

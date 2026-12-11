@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { Pagination } from "@/components/ui/pagination";
+import { PAGE_SIZE, paginate } from "@/lib/pagination";
 import { Button } from "@/components/ui/button";
 import { postListInput } from "@/lib/article-input";
 import { hasPermission } from "@/server/auth/session";
@@ -13,9 +15,11 @@ import { PostsTable } from "./posts-table";
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const actor = await adminActor();
   const params = Object.fromEntries(Object.entries(await searchParams).filter((entry): entry is [string, string] => typeof entry[1] === "string" && !!entry[1]));
-  const parsed = postListInput.safeParse(params);
+  const parsed = postListInput.safeParse({ ...params, page: 1, limit: PAGE_SIZE });
   const filter = parsed.success ? parsed.data : postListInput.parse({});
-  const [rows, cats, authors, total] = await Promise.all([listPosts(actor, filter), listTaxonomy("categories", undefined, 100), authorOptions(), countPosts(actor, filter)]);
+  const [cats, authors, total] = await Promise.all([listTaxonomy("categories", undefined, 100), authorOptions(), countPosts(actor, filter)]);
+  const { current } = paginate(total, params.page);
+  const rows = await listPosts(actor, { ...filter, page: current, limit: PAGE_SIZE });
   const query = new URLSearchParams(params);
   query.delete("view");
   const filters = query.toString();
@@ -47,9 +51,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       categories={Object.fromEntries(cats.map((row) => [row.id, "name" in row ? row.name : ""]))}
       canDelete={hasPermission(actor, "post:delete")} canPublish={hasPermission(actor, "post:publish")} trash={trash} view={view} actorId={actor.id}
       editAny={hasPermission(actor, "post:update:any")} editOwn={hasPermission(actor, "post:update:own")} />
-    <div className="flex gap-2">
-      {filter.page > 1 && <Button asChild variant="outline"><Link href={pageLink(filter.page - 1)}>Sebelumnya</Link></Button>}
-      {total > filter.page * filter.limit && <Button asChild variant="outline"><Link href={pageLink(filter.page + 1)}>Berikutnya</Link></Button>}
-    </div>
+    <Pagination total={total} page={current} itemLabel="artikel" href={pageLink} />
   </Workspace>;
 }

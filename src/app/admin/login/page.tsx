@@ -1,8 +1,5 @@
-import { LoginForm } from "./login-form";
+import { redirect } from "next/navigation";
 
-export default function LoginPage() {
-  return <>
-    <h1 className="font-display text-3xl font-bold">Masuk ke Blog Dashboard</h1>
-    <LoginForm />
-  </>;
+export default function AdminLoginPage() {
+  redirect("/login");
 }

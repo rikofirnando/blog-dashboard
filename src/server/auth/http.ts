@@ -63,7 +63,9 @@ export function validateOrigin(request: Request) {
 export function details(request: Request) {
   const forwarded = process.env.AUTH_TRUST_CLOUDFLARE === "true"
     ? request.headers.get("cf-connecting-ip")
-    : null;
+    : process.env.AUTH_TRUST_FORWARDED_FOR === "true"
+      ? request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim()
+      : null;
   const ip = forwarded && isIP(forwarded) ? forwarded : "unknown";
   return { ipHash: privateDigest(`ip:${ip}`), userAgent: request.headers.get("user-agent")?.slice(0, 512) ?? null };
 }

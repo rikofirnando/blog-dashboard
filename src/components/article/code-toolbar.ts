@@ -1,3 +1,4 @@
+import { copyText } from "../../../public/public-copy.js";
 import { codeLanguage, codeLanguageLabel, codeLanguages, knownCodeLanguage, type CodeToolChange } from "../../lib/code-language";
 
 const paths = {
@@ -39,43 +40,48 @@ class CodeToolbar extends HTMLElement {
     if (this.childElementCount) return;
     const pre = this.#pre;
     const editable = this.hasAttribute("data-code-editor");
-    const copyLabel = editable ? "Salin kode" : "Copy";
-    const copied = "Disalin";
+    const en = this.closest("article[lang]")?.getAttribute("lang") === "en";
+    const copyLabel = editable ? "Salin kode" : en ? "Copy" : "Salin";
+    const copied = en && !editable ? "Copied" : "Tersalin";
+    const failed = en && !editable ? "Could not copy code" : "Kode gagal disalin";
     const copy = control(copyLabel, "copy");
+    const resetCopy = () => {
+      delete copy.dataset.copied;
+      copy.title = copyLabel;
+      copy.setAttribute("aria-label", copyLabel);
+      copy.replaceChildren(glyph("copy"));
+      if (!editable) copy.append(document.createTextNode(copyLabel));
+    };
+    resetCopy();
     const status = document.createElement("span");
     status.className = "sr-only";
     status.setAttribute("role", "status");
+    status.setAttribute("aria-live", "polite");
     let copyTimer: ReturnType<typeof setTimeout>;
     copy.addEventListener("click", async () => {
+      const value = pre?.querySelector("code")?.textContent ?? "";
       try {
-        await navigator.clipboard.writeText(pre?.querySelector("code")?.textContent ?? "");
+        if (editable) await navigator.clipboard.writeText(value);
+        else await copyText(value);
         copy.title = copied;
         copy.setAttribute("aria-label", copied);
-        copy.replaceChildren(glyph("check"));
-        if (editable) copy.append(document.createTextNode(copied));
-        else copy.dataset.copied = "";
+        copy.replaceChildren(glyph("check"), document.createTextNode(copied));
+        if (!editable) copy.dataset.copied = "";
         status.textContent = copied;
       } catch {
-        copy.title = "Kode gagal disalin";
-        copy.setAttribute("aria-label", copy.title);
-        status.textContent = copy.title;
+        copy.title = failed;
+        status.textContent = failed;
       }
       clearTimeout(copyTimer);
-      copyTimer = setTimeout(() => {
-        delete copy.dataset.copied;
-        copy.title = copyLabel;
-        copy.setAttribute("aria-label", copyLabel);
-        copy.replaceChildren(glyph("copy"));
-        status.textContent = "";
-      }, 1800);
+      copyTimer = setTimeout(() => { resetCopy(); status.textContent = ""; }, 2000);
     });
     this.setAttribute("translate", "no");
     this.setAttribute("role", "group");
-    this.setAttribute("aria-label", "Kontrol blok kode");
+    this.setAttribute("aria-label", en && !editable ? "Code block controls" : "Kontrol blok kode");
     if (!editable) {
       const language = document.createElement("span");
       language.className = "article-code-language";
-      language.textContent = this.#language === "text" ? "Plain Text" : codeLanguageLabel(this.#language);
+      language.textContent = this.#language === "text" ? en ? "Plain text" : "Teks biasa" : codeLanguageLabel(this.#language);
       this.append(language, copy, status);
       return;
     }
@@ -242,7 +248,7 @@ function installPublicTools(root: ParentNode) {
     block.dataset.codeReadOnly = "";
     pre.setAttribute("translate", "no");
     pre.before(block);
-    block.append(pre, toolbar);
+    block.append(toolbar, pre);
   }
 }
 

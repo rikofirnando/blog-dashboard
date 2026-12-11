@@ -1,3 +1,5 @@
+import { copyText, publicToast } from "./public-copy.js";
+
 (() => {
   const article = document.querySelector("[data-article-presentation]");
   if (!article) return;
@@ -31,21 +33,46 @@
     const value = Math.round(progress * 100);
     if (meter && meter.value !== value) { meter.value = value; percent.textContent = value + "%"; }
     if (bar) bar.style.transform = `scaleX(${progress})`;
+    updateCurrent();
+  }
+
+  function updateCurrent() {
     const atBottom = scrollY > 0 && Math.ceil(scrollY + innerHeight) >= document.documentElement.scrollHeight;
-    const current = index.findLast(([heading]) => {
-      const rect = heading.getBoundingClientRect();
-      return atBottom ? rect.top < innerHeight : rect.top <= (parseFloat(getComputedStyle(heading).scrollMarginTop) || 0) + 2;
-    }) ?? index[0];
-    const next = current?.[1];
+    let lo = 0;
+    let hi = index.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      const heading = index[mid][0];
+      const limit = atBottom ? innerHeight : (parseFloat(getComputedStyle(heading).scrollMarginTop) || 0) + 2;
+      if (heading.getBoundingClientRect().top <= limit) lo = mid + 1;
+      else hi = mid;
+    }
+    const next = index[Math.max(0, lo - 1)]?.[1];
     if (next === activeLink) return;
     activeLink?.removeAttribute("aria-current");
     activeLink = next;
     activeLink?.setAttribute("aria-current", "location");
     centerActiveLink();
   }
+  let intersection;
+  function watchHeadings() {
+    intersection?.disconnect();
+    if (!index.length || !("IntersectionObserver" in window)) return;
+    const offset = Math.min(innerHeight - 2, Math.max(0, Math.round((header?.getBoundingClientRect().height ?? 0) + 14)));
+    intersection = new IntersectionObserver(updateCurrent, { rootMargin: `-${offset}px 0px -${innerHeight - offset - 2}px 0px` });
+    for (const [heading] of index) intersection.observe(heading);
+    updateCurrent();
+  }
   function schedule() { if (!frame) frame = requestAnimationFrame(update); }
   addEventListener("scroll", schedule, { passive: true });
-  addEventListener("resize", () => { schedule(); centerActiveLink(); }, { passive: true });
+  const wide = matchMedia("(min-width: 1024px)");
+  const details = toc?.closest("details");
+  const syncToc = () => { if (details) details.open = wide.matches; };
+  wide.addEventListener("change", syncToc);
+  syncToc();
+  addEventListener("resize", () => { schedule(); watchHeadings(); centerActiveLink(); }, { passive: true });
+  if (header) new ResizeObserver(watchHeadings).observe(header);
+  watchHeadings();
   toc?.closest("details")?.addEventListener("toggle", () => centerActiveLink());
   new ResizeObserver(schedule).observe(body);
   for (const [heading, link] of index) {
@@ -55,7 +82,9 @@
       if (location.hash !== link.hash) history.pushState(null, "", link.hash);
       heading.setAttribute("tabindex", "-1");
       heading.focus({ preventScroll: true });
+      if (details && !wide.matches) details.open = false;
       heading.scrollIntoView({ block: "start", behavior: reducedMotion.matches ? "instant" : "smooth" });
+      updateCurrent();
     });
   }
   update();
@@ -67,6 +96,25 @@
     control.className = "article-control";
     control.addEventListener("click", handler);
     return control;
+  }
+  for (const heading of body.querySelectorAll("h2[id], h3[id]")) {
+    const label = en ? "Copy link to " : "Salin tautan ke ";
+    const anchor = button(label + heading.textContent.trim(), async () => {
+      const address = new URL(location.href);
+      address.hash = encodeURIComponent(heading.id);
+      try {
+        await copyText(address.href);
+        publicToast(en ? "Link copied" : "Tautan disalin");
+      } catch {
+        history.replaceState(null, "", address.hash);
+        publicToast(en ? "Copy the link from the address bar" : "Salin tautan dari bilah alamat");
+      }
+    });
+    anchor.setAttribute("aria-label", anchor.textContent);
+    anchor.title = anchor.textContent;
+    anchor.textContent = "#";
+    anchor.className = "article-heading-copy";
+    heading.append(anchor);
   }
   for (const player of article.querySelectorAll("iframe[data-player]")) {
     const control = button(en ? "Play video" : "Putar video", () => {

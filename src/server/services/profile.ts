@@ -1,4 +1,4 @@
-import { and, count, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import sharp from "sharp";
 import type { z } from "zod";
 import { profilePhotoMaxBytes, type profileArticleQuery, type profileInput } from "../../lib/auth-input";
@@ -7,15 +7,16 @@ import { categories, posts, schedulerTasks, sessions, users } from "../../db/sch
 import { checkPassword, hashPassword } from "../auth/crypto";
 import { AuthError, conflict } from "../auth/errors";
 import { requireSession } from "../auth/session";
-import { completeTotp, invalidCredentials, startChallenge, validTotpStep } from "./authentication";
+import { completeTotp, newRecoveryCodes, invalidCredentials, startChallenge, validTotpStep } from "./authentication";
 import { audit, invalidateLinks, revokeAccess, securityTransaction, type RequestDetails } from "./security";
+import { readAuthPolicy, requiresAuthenticator } from "./auth-policy";
 import { limitKey, reserveAttempt } from "./rate-limit";
 
 export async function profileDetails(id: string) {
   const [profile] = await getDb().select({
     bio: users.bio, linkedin: users.linkedin, socialUrl: users.socialUrl, skills: users.skills,
     phone: users.phone, instagram: users.instagram, twitter: users.twitter, website: users.website,
-    avatarUrl: users.avatarUrl, createdAt: users.createdAt,
+    avatarUrl: users.avatarUrl, hasPassword: sql<boolean>`${users.passwordHash} is not null`, createdAt: users.createdAt,
   }).from(users).where(eq(users.id, id));
   return profile;
 }
@@ -62,14 +63,23 @@ async function processPhoto(photo: string) {
 export async function mutateProfile(token: string | undefined, data: z.infer<typeof profileInput>, details: RequestDetails) {
   const actor = await requireSession(token);
   if (data.action === "confirm-2fa") {
-    return { token: await completeTotp(data.challenge, data.code, token, details, true) };
+    return completeTotp(data.challenge, data.code, token, details, true);
   }
-  if ("currentPassword" in data && !await reserveAttempt(limitKey("profile", actor.id))) throw invalidCredentials();
+  if (["password", "start-2fa", "disable-2fa", "recovery-codes"].includes(data.action) &&
+      !await reserveAttempt(limitKey("profile", actor.id))) throw invalidCredentials();
   const photo = data.action === "update" && data.photo ? await processPhoto(data.photo) : undefined;
   return securityTransaction(async (tx) => {
     await requireSession(token, tx);
     const [user] = await tx.select().from(users).where(eq(users.id, actor.id));
-    if ("currentPassword" in data && !await checkPassword(user.passwordHash, data.currentPassword)) throw invalidCredentials();
+    if (data.action === "password" || data.action === "start-2fa" || data.action === "disable-2fa") {
+      if (user.passwordHash) {
+        if (!data.currentPassword || !await checkPassword(user.passwordHash, data.currentPassword)) throw invalidCredentials();
+      } else {
+        const [fresh] = await tx.select({ id: sessions.id }).from(sessions)
+          .where(and(eq(sessions.id, actor.sessionId), gt(sessions.createdAt, sql`now() - interval '10 minutes'`)));
+        if (!fresh) throw invalidCredentials();
+      }
+    }
 
     switch (data.action) {
       case "update":
@@ -96,12 +106,19 @@ export async function mutateProfile(token: string | undefined, data: z.infer<typ
       case "start-2fa":
         if (user.totpEnabled) throw conflict("TOTP_ALREADY_ENABLED");
         return startChallenge(tx, user, "profile_enroll", actor.sessionId);
+      case "recovery-codes": {
+        const step = user.totpSecret ? validTotpStep(user, user.totpSecret, data.code, false) : undefined;
+        if (!user.totpEnabled || step === undefined) throw invalidCredentials();
+        await tx.update(users).set({ totpLastStep: step }).where(eq(users.id, user.id));
+        await audit(tx, "profile.recovery-codes", details, actor.id);
+        return { recoveryCodes: await newRecoveryCodes(tx, actor.id) };
+      }
       case "disable-2fa":
-        if (user.isSuperAdmin || user.requireTotp) throw conflict("TOTP_REQUIRED");
+        if (await requiresAuthenticator(tx, user, (await readAuthPolicy(tx)).policy)) throw conflict("TOTP_REQUIRED");
         if (!user.totpSecret || await validTotpStep(user, user.totpSecret, data.code, false) === undefined) {
           throw invalidCredentials();
         }
-        await tx.update(users).set({ totpEnabled: false, totpSecret: null, totpLastStep: null }).where(eq(users.id, actor.id));
+        await tx.update(users).set({ totpEnabled: false, totpSecret: null, totpLastStep: null, recoveryHashes: [] }).where(eq(users.id, actor.id));
         await revokeAccess(tx, actor.id);
         break;
     }

@@ -30,11 +30,11 @@ export function PostFilters({ children, q, sort, view, trash, canCreate }:
     };
   }, []);
 
-  function update(changes: Record<string, string>, resetPage = true) {
+  function update(changes: Record<string, string>) {
     clearTimeout(timer.current);
     const query = new URLSearchParams(window.location.search);
     const previous = query.toString();
-    if (resetPage) query.delete("page");
+    query.delete("page");
     for (const [key, value] of Object.entries(changes)) {
       if (value.trim()) query.set(key, value.trim());
       else query.delete(key);
@@ -51,11 +51,12 @@ export function PostFilters({ children, q, sort, view, trash, canCreate }:
   }
 
   return <div className="flex flex-wrap items-center justify-between gap-3">
-    <form method="get" action="/admin/posts" className="min-w-0 flex-1 basis-48" onSubmit={(event) => {
+    <form method="get" action="/admin/posts" className="relative min-w-0 flex-1 basis-48" onSubmit={(event) => {
       event.preventDefault();
       update({ q: search.current?.value ?? "" });
     }}>
-      <input ref={search} type="search" className={field + " mt-0 max-w-sm"} name="q" aria-label="Cari artikel" maxLength={100}
+      <span className="pointer-events-none absolute inset-y-0 left-3 grid place-items-center text-muted"><Icon name="search" /></span>
+      <input ref={search} type="search" className={field + " mt-0 max-w-sm pl-10"} name="q" aria-label="Cari artikel" maxLength={100}
         defaultValue={q} placeholder="Judul atau permalink" onChange={(event) => {
           clearTimeout(timer.current);
           if (!(event.nativeEvent instanceof InputEvent && event.nativeEvent.isComposing)) {
@@ -71,7 +72,7 @@ export function PostFilters({ children, q, sort, view, trash, canCreate }:
     <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
       <LayoutSwitch value={view} onChange={(layout) => {
         const value = search.current?.value ?? "";
-        update({ view: layout, q: value }, value.trim() !== (q ?? ""));
+        update({ view: layout, q: value });
       }} />
       <DataPopup label="Filter" icon="filter">{(close) => <form className="space-y-3" onSubmit={(event) => apply(event, close)}>
         {children}
@@ -84,7 +85,8 @@ export function PostFilters({ children, q, sort, view, trash, canCreate }:
         </div>
       </form>}</DataPopup>
       <SortMenu value={sort} options={sortOptions} onChange={(value) => update({ sort: value, q: search.current?.value ?? "" })} />
-      <Button asChild variant="outline"><Link href={trash ? "/admin/posts" : "?trash=true"}>{trash ? "Daftar artikel" : "Trash"}</Link></Button>
+      <Button variant="outline" onClick={() => update({ trash: trash ? "" : "true", q: search.current?.value ?? "" })}>
+        <Icon name={trash ? "articles" : "trash"} />{trash ? "Daftar artikel" : "Trash"}</Button>
       {canCreate && <Button asChild><Link href="/admin/posts/new"><Icon name="plus" />Tulis artikel</Link></Button>}
     </div>
   </div>;

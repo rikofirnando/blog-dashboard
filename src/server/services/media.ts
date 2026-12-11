@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { open, stat } from "node:fs/promises";
-import { and, asc, desc, eq, ilike, isNull, isNotNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, isNull, isNotNull, lte, or, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { getDb } from "../../db/client";
 import { media, postMedia, posts, users } from "../../db/schema";
@@ -43,6 +43,11 @@ export async function countMedia(filter: z.infer<typeof mediaListInput>) {
   return getDb().$count(media, mediaFilter(filter));
 }
 
+export function mediaTotals(trash: boolean) {
+  return getDb().select({ kind: media.kind, count: count(), bytes: sql<number>`coalesce(sum(${media.sizeBytes}), 0)`.mapWith(Number) })
+    .from(media).where(trash ? isNotNull(media.deletedAt) : isNull(media.deletedAt)).groupBy(media.kind);
+}
+
 export async function listMedia(filter: z.infer<typeof mediaListInput>) {
   const order = {
     latest: desc(media.createdAt), oldest: asc(media.createdAt),
@@ -57,15 +62,17 @@ export async function listMedia(filter: z.infer<typeof mediaListInput>) {
 
 export async function getMedia(actor: Actor, id: string) {
   const db = getDb();
-  const [row] = await db.select().from(media).where(eq(media.id, id));
-  if (!row) throw missing();
+  const [entry] = await db.select({ row: media, uploader: users.name }).from(media)
+    .leftJoin(users, eq(media.uploaderId, users.id)).where(eq(media.id, id));
+  if (!entry) throw missing();
+  const { row, uploader } = entry;
   const usage = await db.select({ id: posts.id, title: posts.title }).from(posts).where(and(
     hasPermission(actor, "post:read") ? undefined : eq(posts.authorId, actor.id),
     sql`(EXISTS (SELECT 1 FROM ${postMedia} WHERE ${postMedia.postId} = ${posts.id}
       AND ${postMedia.mediaId} = ${id}) OR ${posts.coverMediaId} = ${id})`,
   ));
   if (row.deletedAt && !usage.length && !hasPermission(actor, "media:delete")) throw missing();
-  return { ...mediaDto(row), usage };
+  return { ...mediaDto(row), usage, uploader };
 }
 
 const uploadTimestamp = new Intl.DateTimeFormat("sv-SE", {

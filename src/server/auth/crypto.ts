@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from "node:crypto";
+import { verifyPassword } from "better-auth/crypto";
 import { hash, verify } from "@node-rs/argon2";
 
 export const newToken = () => randomBytes(32).toString("base64url");
@@ -44,5 +45,5 @@ export async function checkPassword(passwordHash: string | null | undefined, pas
     await verify(await dummyHash, password);
     return false;
   }
-  return verify(passwordHash, password);
+  return passwordHash.startsWith("$argon2") ? verify(passwordHash, password) : verifyPassword({ hash: passwordHash, password });
 }

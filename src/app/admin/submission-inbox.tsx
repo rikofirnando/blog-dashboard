@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/dialog";
 import { Card } from "@/components/ui/surface";
-import { bannerSlots, slotInput } from "@/lib/public-submissions";
+import { bannerSlots, readAdPositions } from "@/lib/public-submissions";
 import type { inboxEntries } from "@/server/services/public-submissions";
 import { dateLabel, field, request } from "./client";
 import { StatusBadge } from "./status-badge";
@@ -54,20 +54,20 @@ export function SubmissionInbox({ inbox, page, ad = false, focus, onBanner }: {
     {message && !reply && <p role="status">{message}</p>}
     {!visible.length && <Card><p className="text-muted">{ad ? "Belum ada pengajuan." : "Belum ada masukan."}</p></Card>}
     {visible.map((entry) => {
-      const placement = slotInput.safeParse(entry.category);
-      const slot = ad && placement.success ? bannerSlots[placement.data] : null;
+      const slots = ad ? readAdPositions(entry.positions, entry.category) : [];
       return <Card key={entry.id} id={"submission-" + entry.id} className={`scroll-mt-24 space-y-3 break-words ${entry.id === focus ? "border-accent" : ""}`}>
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div><h3 className="font-bold">{entry.name}</h3><p className="text-sm text-muted">{entry.email}{entry.phone && " · +" + entry.phone}</p></div>
           <StatusBadge tone={entry.status === "new" ? "amber" : entry.status === "rejected" ? "red" : "gray"}>{ad && entry.status === "replied" ? "Dibalas" : labels[entry.status]}</StatusBadge>
         </div>
-        <p className="text-sm font-medium text-accent">{slot ? slot.join(" · ") : entry.category}</p>
+        {slots.length > 0 ? <ul aria-label="Posisi iklan" className="flex flex-wrap gap-2">{slots.map((slot) => <li key={slot}>
+          <StatusBadge tone="gray">{bannerSlots[slot].join(" · ")}</StatusBadge></li>)}</ul> : <p className="text-sm font-medium text-accent">{entry.category}</p>}
         <p className="whitespace-pre-wrap">{entry.body}</p>
         <p className="text-xs text-muted"><time dateTime={entry.createdAt}>{dateLabel(entry.createdAt)} WIB</time></p>
         <div className="flex flex-wrap items-end gap-2 border-t border-rule pt-3">
           <Button variant="outline" onClick={() => { setLink(""); setMessage(""); setReply({ entry, channel: "email", id: crypto.randomUUID() }); }}>Balas via Email</Button>
           {ad && entry.phone && <Button variant="outline" onClick={() => { setLink(""); setMessage(""); setReply({ entry, channel: "whatsapp", id: crypto.randomUUID() }); }}>Balas via WhatsApp</Button>}
-          {slot && onBanner && <Button variant="outline" onClick={() => onBanner(entry)}>Jadikan Banner</Button>}
+          {slots.length > 0 && onBanner && <Button variant="outline" onClick={() => onBanner(entry)}>Jadikan Banner</Button>}
           <label className="text-xs">Ubah status<span className="sr-only"> {entry.name}</span>
             <select className={field} disabled={busy} value={entry.status} onChange={(event) => void update({ action: "status", id: entry.id, status: event.target.value })}>
               {filters.map((status) => <option key={status} value={status}>{ad && status === "replied" ? "Dibalas" : labels[status]}</option>)}

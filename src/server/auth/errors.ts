@@ -1,5 +1,5 @@
 export class AuthError extends Error {
-  constructor(public status: number, public body: { error: string; required?: string; retryAfter?: number; message?: string }) {
+  constructor(public status: number, public body: { error: string; required?: string; retryAfter?: number; retryAfterSeconds?: number; message?: string }) {
     super(body.error);
   }
 }

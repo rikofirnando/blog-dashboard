@@ -9,6 +9,7 @@ export const jobNames = {
   publish: "post.publish",
   invalidate: "public.invalidate",
   submissionNotify: "submission.notify",
+  registrationNotify: "registration.notify",
   commentMail: "comment.notify",
   notion: "notion.import",
   scheduler: "scheduler.execute",

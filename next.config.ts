@@ -17,12 +17,18 @@ const config: NextConfig = {
   turbopack: { root: process.cwd() },
   poweredByHeader: false,
   serverExternalPackages: ["@node-rs/argon2", "pdfkit"],
+  async redirects() {
+    return [
+      { source: "/portfolio", destination: "/about", permanent: true },
+      { source: "/portofolio", destination: "/about", permanent: true },
+    ];
+  },
   async rewrites() {
     return [{ source: "/:permalink([a-z0-9-]+).html", destination: "/p/:permalink" }];
   },
   async headers() {
     return [
-      ...["/admin/:path*", "/api/admin/:path*", "/api/auth/:path*"].map((source) => ({ source, headers: adminHeaders })),
+      ...["/login", "/register", "/admin/:path*", "/api/admin/:path*", "/api/auth/:path*"].map((source) => ({ source, headers: adminHeaders })),
       { source: "/preview/:path*", headers: [
         { key: "Cache-Control", value: "private, no-store" },
         { key: "Referrer-Policy", value: "no-referrer" },

@@ -184,3 +184,17 @@ Isi `TURNSTILE_SITE_KEY` dan `TURNSTILE_SECRET_KEY` untuk memakai Turnstile. For
 - Periksa 18 template **Scheduler**, termasuk tanggal 30 dan 31. Edit template dan coba rule biasa dengan target Keduanya. Buka notifikasi dari lonceng dan halaman penuh. Periksa badge baca dan fokus pada baris Scheduler atau komentar.
 - Buka dokumen PDF di **Media**. Uji indikator halaman, reset zoom, Fit Width, layar penuh, dan tombol tutup dalam kedua tema.
 - Periksa metrik dan aksi **Moderasi komentar** serta **Iklan**. Uji banner utama dan fallback, CTR, kuota, dan batas sesi. Pastikan iklan hilang di bawah 1024 px. Pada desktop, tutup iklan kanan dengan lima klik berjarak satu detik pada pengaturan bawaan dan periksa ekspansi kolom baca.
+
+
+### Pendaftaran dan login penulis
+
+Jalankan migrasi sebelum memperbarui app dan worker. Build standalone memakai Webpack karena proses PostCSS Turbopack membutuhkan port internal yang dapat diblokir oleh lingkungan build. Buka `/register`, isi CAPTCHA, lalu periksa lonceng dan tab **Permintaan Pendaftaran**. Setujui akun dengan preset Author untuk akses draf, atau pilih izin lain. Akun yang ditolak tetap tercatat pada tabel persetujuan dan Audit.
+
+- **Pengguna → Aturan Registrasi & Keamanan** menyediakan pengaturan pendaftaran, CAPTCHA, metode masuk, daftar domain, dan undangan sekali pakai. Whitelist menerima alamat atau domain yang diizinkan untuk mendaftar. Bukti kepemilikan alamat tetap diperoleh melalui OTP email atau tautan pengaturan kata sandi. CAPTCHA gambar aktif secara default.
+- Konfigurasikan `AUTH_TRUST_CLOUDFLARE=true` hanya saat origin menerima trafik dari proxy Cloudflare tepercaya. Untuk proxy lain yang menambahkan IP asli di akhir `X-Forwarded-For`, gunakan `AUTH_TRUST_FORWARDED_FOR=true`. Tanpa proxy tepercaya, IP dianggap tidak diketahui dan berbagi batas pendaftaran.
+- Di **Pengaturan → Kanal OTP**, Super Admin dapat mengatur SMTP (port 465 TLS atau 587 STARTTLS), gateway WAHA/Evolution/webhook, dan token bot Telegram. Simpan pengaturan sebelum melakukan uji koneksi. SMTP dapat memakai `SMTP_URL` dan `SMTP_FROM` dari env. Gateway lama tetap tersedia lewat `AUTH_PHONE_OTP_WEBHOOK` dan `AUTH_PHONE_OTP_TOKEN`.
+- Chat ID pribadi Telegram dapat diisi saat registrasi atau ditautkan oleh Super Admin di menu Pengguna. Penerima menekan **Start** di bot. Verifikasi email diperlukan sebelum login WhatsApp atau Telegram.
+- Kredensial kanal terenkripsi memakai `SETTINGS_ENCRYPTION_KEY` opsional (minimal 32 byte) atau kunci turunan dari `AUTH_SECRET`. Pertahankan sumber kunci saat redeploy. Jika sumber kunci diganti, simpan kembali kata sandi, API key, dan token.
+- Mulai dengan `npm run db:migrate` untuk basis data development. Container app menjalankan migrasi saat startup. Mode Sandbox OTP bawaan mati. Aktifkan hanya di lingkungan pengujian tertutup. Kode sandbox hanya muncul di log server. Tombol **Kirim Email Uji** bisa memunculkan tautan Ethereal untuk Super Admin saat SMTP belum diatur.
+- Notifikasi admin memakai kanal di Pengaturan. Persetujuan dikirim lewat SMTP dan melalui WhatsApp jika `AUTH_WHATSAPP_APPROVAL_TEMPLATE` dan kredensial WhatsApp tersedia. Template menerima satu parameter berupa URL login.
+- Di **Profil saya**, pindai QR dan verifikasi kode pada bagian **Keamanan 2FA Authenticator**. Simpan delapan kode pemulihan dari panel. Super Admin tetap memakai kata sandi dan faktor kedua. Login dengan Authenticator saja tersedia bagi akun yang tidak mewajibkan dua faktor.

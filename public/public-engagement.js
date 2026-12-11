@@ -19,7 +19,9 @@ if (panel) {
       selected = state.selected;
       for (const button of buttons) {
         button.setAttribute("aria-pressed", String(button.dataset.reaction === selected));
-        button.querySelector("[data-count]").textContent = state.counts[button.dataset.reaction] ?? 0;
+        const count = button.querySelector("[data-count]");
+        count.textContent = state.counts[button.dataset.reaction] ?? 0;
+        count.hidden = false;
       }
     } catch {
       status.textContent = panel.closest("[lang]")?.lang === "en" ? "Reactions are unavailable." : "Reaksi belum dapat dimuat.";
@@ -28,8 +30,11 @@ if (panel) {
     }
   }
 
-  for (const button of buttons) button.addEventListener("click", () =>
-    update("react", selected === button.dataset.reaction ? null : button.dataset.reaction));
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  for (const button of buttons) button.addEventListener("click", () => {
+    if (!reduced.matches) button.firstElementChild.animate([{ transform: "scale(1)" }, { transform: "scale(1.35)" }, { transform: "scale(1)" }], { duration: 220 });
+    void update("react", selected === button.dataset.reaction ? null : button.dataset.reaction);
+  });
   addEventListener("pageshow", (event) => { if (event.persisted) void update("view"); });
   void update("view");
 }

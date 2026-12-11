@@ -9,6 +9,7 @@ export const mediaSortOptions = [
 export const mediaListInput = z.object({
   pdf: z.literal("true").optional(),
   total: z.literal("true").optional(),
+  summary: z.literal("true").optional(),
   limit: z.coerce.number().int().min(1).max(100).default(20),
   page: z.coerce.number().int().min(1).max(10_000).default(1),
   sort: z.enum(mediaSortOptions.map(([value]) => value)).default("latest"),
@@ -18,7 +19,7 @@ export const mediaListInput = z.object({
   orphan: z.enum(["true", "false"]).default("false"),
 });
 export const mediaDeleteInput = z.object({ force: z.enum(["true", "false"]).default("false") });
-export const mediaUpdateInput = z.object({ altText: z.string().trim().max(500).nullable().optional(), originalName: uploadName.optional() });
+export const mediaUpdateInput = z.object({ altText: z.string().trim().max(250).nullable().optional(), originalName: uploadName.optional() });
 export const tusLength = z.number().int().min(1).max(uploadLimit);
 export const tusUploadKey = z.string().regex(/^[a-f0-9-]{36}--[a-f0-9-]{36}$/);
 export const resumeUploadInput = z.object({ uploadId: tusUploadKey });

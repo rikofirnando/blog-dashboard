@@ -37,7 +37,9 @@ export function publicDocument(body: ReactNode, head: PublicHead, status = 200, 
       </>}
       {/* eslint-disable-next-line @next/next/no-sync-scripts -- Apply the saved theme before painting. */}
       <script src="/public-theme.js" />
+      <link rel="preload" as="font" href="/fonts/geist.woff2" type="font/woff2" crossOrigin="anonymous" />
       <link rel="stylesheet" href="/public-blog.css" />
+      <link rel="stylesheet" href="/fonts/ocean-blue.css" />
     </head>
     <body className="bg-paper font-sans text-ink antialiased">
       {body}

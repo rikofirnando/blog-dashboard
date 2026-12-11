@@ -65,7 +65,7 @@ export function DashboardHeader({ user, access, title, actions, children }: {
   const [logoutError, setLogoutError] = useState("");
   const [loggingOut, setLoggingOut] = useState(false);
   const { feed, error, mark } = useNotifications();
-  const unread = feed?.unread ?? 0;
+  const unread = feed?.unread ?? access.notificationCount;
   const notifications = english ? "Notifications" : "Notifikasi";
   const profile = english ? "Profile" : "Profil";
   const language = english ? "Language" : "Bahasa";
@@ -95,7 +95,7 @@ export function DashboardHeader({ user, access, title, actions, children }: {
   return <div lang={english ? "en" : "id"} className="dashboard-workspace grid min-w-0 lg:grid-cols-[13rem_minmax(0,1fr)] lg:items-start xl:grid-cols-[14rem_minmax(0,1fr)]">
     <aside aria-label="Sidebar" className="hidden min-w-0 flex-col gap-4 border-r border-rule bg-card p-3 lg:sticky lg:top-0 lg:flex lg:h-dvh">
       <div className="px-2 pt-2">{brand}</div>
-      <div className="min-h-0 flex-1 overflow-y-auto"><AdminNavigation access={access} english={english} /></div>
+      <div className="min-h-0 flex-1 overflow-y-auto"><AdminNavigation unread={unread} access={access} english={english} /></div>
       <div className="border-t border-rule pt-3">
         <Button variant="ghost" className="w-full justify-start text-[var(--color-danger)]" disabled={loggingOut} onClick={() => void logout()}>
           <Icon name="logout" />{signOut}
@@ -118,7 +118,7 @@ export function DashboardHeader({ user, access, title, actions, children }: {
                 <Dialog.Close asChild><Button variant="ghost" aria-label={english ? "Close navigation" : "Tutup navigasi"}>×</Button></Dialog.Close>
               </div>
               <Dialog.Description className="sr-only">{english ? "Administration" : "Administrasi"}</Dialog.Description>
-              <div className="min-h-0 flex-1 overflow-auto"><AdminNavigation access={access} english={english} onNavigate={() => setDrawer(false)} /></div>
+              <div className="min-h-0 flex-1 overflow-auto"><AdminNavigation unread={unread} access={access} english={english} onNavigate={() => setDrawer(false)} /></div>
               <Button variant="ghost" className="mt-4 w-full justify-start border-t border-rule text-[var(--color-danger)]"
                 disabled={loggingOut} onClick={() => void logout()}><Icon name="logout" />{signOut}</Button>
               {logoutError && <p role="alert" className="px-2 text-sm">{logoutError}</p>}

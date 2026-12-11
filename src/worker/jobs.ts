@@ -1,4 +1,4 @@
-import { channels, notifySubmission } from "../server/services/submission-delivery";
+import { channels, notifyRegistration, notifySubmission } from "../server/services/submission-delivery";
 import { purgeInput } from "../lib/public-input";
 import { refreshPublicCache } from "./public-cache-job";
 import { notifyPendingComment } from "../server/services/comment-notify";
@@ -26,6 +26,10 @@ export async function registerJobs(boss: PgBoss) {
   await boss.work(jobNames.submissionNotify, async ([job]) => {
     const { id, channel } = z.object({ id: z.uuid(), channel: z.enum(channels) }).parse(job.data);
     await notifySubmission(id, channel);
+  });
+  await boss.work(jobNames.registrationNotify, async ([job]) => {
+    const { id, channel, approved } = z.object({ id: z.uuid(), channel: z.enum(channels), approved: z.boolean().optional() }).parse(job.data);
+    await notifyRegistration(id, channel, approved);
   });
   await boss.work(jobNames.commentMail, async ([job]) => {
     await notifyPendingComment(item.parse(job.data).id);

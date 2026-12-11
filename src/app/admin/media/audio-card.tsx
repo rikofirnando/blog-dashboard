@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 
@@ -23,13 +23,8 @@ function clock(value: number) {
   return [...(hours ? [hours] : []), ...parts].map((part) => String(part).padStart(2, "0")).join(":");
 }
 
-export function AudioDuration({ url, value }: { url?: string; value?: number | string | null }) {
-  const [metadata, setMetadata] = useState(0);
-  const stored = seconds(Number(value));
-  return <>
-    {url && !stored && <audio src={url} preload="metadata" onLoadedMetadata={(event) => setMetadata(event.currentTarget.duration)} />}
-    {durationLabel(stored || metadata)}
-  </>;
+export function AudioDuration({ value }: { value?: number | string | null }) {
+  return durationLabel(Number(value));
 }
 
 export function AudioArtwork({ playing }: { playing: boolean }) {
@@ -45,17 +40,35 @@ export function AudioArtwork({ playing }: { playing: boolean }) {
 
 const control = "size-9 min-h-0 min-w-0 rounded-full p-0";
 
-export function AudioControls({ url, playing, onPlaying }: { url: string; playing: boolean; onPlaying: (value: boolean) => void }) {
+let activeAudio: HTMLAudioElement | undefined;
+
+export function AudioControls({ url, playing, onPlaying, knownDuration }: {
+  url: string; playing: boolean; onPlaying: (value: boolean) => void; knownDuration?: number;
+}) {
   const player = useRef<HTMLAudioElement>(null);
   const [duration, setDuration] = useState(0);
   const [current, setCurrent] = useState(0);
   const [muted, setMuted] = useState(false);
   const [error, setError] = useState(false);
+  useEffect(() => {
+    const audio = player.current;
+    return () => {
+      if (audio && activeAudio === audio) {
+        audio.pause();
+        activeAudio = undefined;
+      }
+    };
+  }, []);
   const label = playing ? "Jeda audio" : "Putar audio";
   const mute = muted ? "Bunyikan audio" : "Bisukan audio";
 
   return <div className="space-y-2 border-t border-rule px-3 py-3">
-    <audio src={url} ref={player} preload="metadata" onPlay={() => onPlaying(true)} onPause={() => onPlaying(false)}
+    <audio src={url} ref={player} preload="none" onPlay={(event) => {
+      const audio = event.currentTarget;
+      if (activeAudio && activeAudio !== audio) activeAudio.pause();
+      activeAudio = audio;
+      onPlaying(true);
+    }} onPause={() => onPlaying(false)}
       onEnded={() => onPlaying(false)} onTimeUpdate={(event) => setCurrent(event.currentTarget.currentTime)}
       onDurationChange={(event) => setDuration(seconds(event.currentTarget.duration))}
       onVolumeChange={(event) => setMuted(event.currentTarget.muted)} />
@@ -85,7 +98,7 @@ export function AudioControls({ url, playing, onPlaying }: { url: string; playin
       <Button variant="ghost" className={control} aria-label={mute} title={mute} onClick={() => {
         if (player.current) player.current.muted = !player.current.muted;
       }}><Icon name={muted ? "mute" : "volume"} /></Button>
-      <span className="ml-auto whitespace-nowrap text-xs tabular-nums text-muted">{clock(current)} / {clock(duration)}</span>
+      <span className="ml-auto whitespace-nowrap text-xs tabular-nums text-muted">{clock(current)} / {clock(duration || knownDuration || 0)}</span>
     </div>
     {error && <p role="alert" className="text-xs text-muted">Audio tidak dapat diputar.</p>}
   </div>;

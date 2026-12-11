@@ -1,3 +1,5 @@
+import { copyText, publicToast } from "./public-copy.js";
+
 (() => {
   const dialog = document.querySelector("[data-article-share]");
   if (!dialog) return;
@@ -20,7 +22,7 @@
   async function copy(value = url, refocus = true) {
     const current = session;
     try {
-      await navigator.clipboard.writeText(value);
+      await copyText(value);
       if (current !== session) return;
       fallback.hidden = true;
       feedback.textContent = en ? "Copied" : "Disalin";
@@ -35,7 +37,7 @@
 
   function storyImage() {
     const ctx = preview.getContext("2d");
-    const theme = getComputedStyle(document.documentElement);
+    const theme = getComputedStyle(dialog);
     const color = (name) => theme.getPropertyValue("--color-" + name).trim();
     ctx.fillStyle = color("paper");
     ctx.fillRect(0, 0, 1080, 1920);
@@ -44,7 +46,7 @@
     ctx.fillStyle = color("accent");
     ctx.fillRect(144, 410, 80, 8);
     ctx.font = "600 40px system-ui";
-    ctx.fillText("Blog Dashboard", 144, 378);
+    ctx.fillText("Learn with Riko", 144, 378);
     ctx.fillStyle = color("ink");
     const glyphs = Array.from(title);
     let size = 86;
@@ -87,6 +89,15 @@
     dialog.showModal();
   }));
 
+  document.querySelectorAll("[data-share-quick-copy]").forEach((trigger) => trigger.addEventListener("click", async () => {
+    try {
+      await copyText(url);
+      publicToast(en ? "Link copied" : "Tautan disalin");
+    } catch {
+      publicToast(en ? "Copy the link from the address bar" : "Salin tautan dari bilah alamat");
+    }
+  }));
+
   dialog.querySelectorAll("[data-manual]").forEach((link) => link.addEventListener("click", () => void copy(title + "\n" + url, false)));
   dialog.querySelector("[data-share-copy]").addEventListener("click", () => void copy());
   if (navigator.share) {
@@ -95,7 +106,7 @@
   }
   dialog.querySelector("[data-story-open]").addEventListener("click", () => {
     const current = session;
-    const theme = getComputedStyle(document.documentElement).getPropertyValue("--color-paper");
+    const theme = getComputedStyle(dialog).getPropertyValue("--color-paper");
     options.hidden = true;
     story.hidden = false;
     void copy();

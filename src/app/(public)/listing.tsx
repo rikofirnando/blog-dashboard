@@ -1,99 +1,107 @@
+import { Icon } from "@/components/ui/icon";
 import { publicDocument, publicPage } from "@/server/render/public-document";
 import { slug } from "@/lib/article-input";
-import { searchHighlights } from "@/lib/search-highlight";
 import { featuredArchive, pageNumber, publicSearch } from "@/lib/public-input";
-import { articleCover, siteUrl, taxonomies, type BlogFilter } from "@/server/services/public-blog";
-import { browsePosts } from "@/server/services/public-blog";
-import { cachedBrowse, cachedTaxonomy } from "@/server/services/public-cache";
-import { formatDate, Shell, type Locale } from "./shell";
-import { ArticleCards, coverLinkClass, Highlights } from "./article-cards";
+import { browsePosts, siteUrl, taxonomies, type BlogFilter } from "@/server/services/public-blog";
+import { cachedBlogCategories, cachedBrowse, cachedPublicViewAvailability, cachedTaxonomy } from "@/server/services/public-cache";
+import { Shell, type Locale } from "./shell";
+import { ArticleCards } from "./article-cards";
+import { EmptyState, PageBanner, SearchBar } from "./public-ui";
 import { PublicShell } from "./public-shell";
 
 type Query = Record<string, string | string[] | undefined>;
 export const listingQuery = (request: Request): Query => Object.fromEntries(new URL(request.url).searchParams);
-function missing() {
-  return publicDocument(<Shell><h1 className="py-12 text-3xl font-bold">Halaman tidak ditemukan</h1></Shell>,
-    { title: "Halaman tidak ditemukan · Blog Dashboard", robots: "noindex" }, 404, "no-store");
+
+function missing(locale: Locale) {
+  const title = locale === "en" ? "Page not found" : "Halaman tidak ditemukan";
+  return publicDocument(<Shell locale={locale}><h1 className="public-title py-12">{title}</h1></Shell>,
+    { title, language: locale, robots: "noindex" }, 404, "no-store");
 }
 
 type ListingInput = { query: Query; section?: string; keyName?: string };
 export function Listing(input: ListingInput) {
   return publicPage(() => renderListing(input));
 }
+
 async function renderListing({ query, section, keyName }: ListingInput) {
   const page = pageNumber.parse(query.page);
-  const locale: Locale = section === "en" || (section === "search" && query.lang === "en") ? "en" : "id";
+  const locale: Locale = section === "en" || query.lang === "en" ? "en" : "id";
   const en = locale === "en";
   const archive = section === "articles" || section === "category";
   const featured = section === "articles" && featuredArchive.parse(query.featured) === "true";
   const searchPage = section === "search";
-  const cards = archive || searchPage;
-  const limit = cards ? 12 : 10;
-  const search = section === "search" ? publicSearch.parse(query.q) : "";
-  const filter: BlogFilter = { page, limit, ...(archive && { latest: true }), ...(featured && { featured: true }), ...(section === "en" && { language: "en" }),
-    ...(section === "search" && search && { search, ...(en && { language: "en" }) }) };
-  let title = section === "search" ? en ? "Search articles" : "Cari artikel" : en ? "Articles in English" : featured ? "Unggulan" : "Semua Artikel";
-  let pathname = section === "search" ? "/search" : section === "en" ? "/lang/en" : "/articles";
-  if (keyName && section) {
-    if (!Object.hasOwn(taxonomies, section) || !slug.safeParse(keyName).success) return missing();
-    const kind = section as keyof typeof taxonomies;
-    const taxonomy = await cachedTaxonomy(kind, keyName);
-    if (!taxonomy) return missing();
-    title = taxonomy.title;
-    pathname = "/" + kind + "/" + keyName;
-    filter[kind] = taxonomy.id;
-  }
-  const { rows, count } = section === "search" ? search ? await browsePosts(filter) : { rows: [], count: 0 } : await cachedBrowse(filter);
-  const pageUrl = (number: number) => {
-    const params = new URLSearchParams({
-      ...(search && { q: search }), ...(section === "search" && en && { lang: "en" }),
-      ...(featured && { featured: "true" }), ...(number > 1 && { page: String(number) }),
-    });
-    return params.size ? pathname + "?" + params : pathname;
+  const limit = archive || searchPage ? 12 : 10;
+  const search = archive || searchPage ? publicSearch.parse(query.q) : "";
+  const [categories, hasViews, taxonomy] = await Promise.all([
+    cachedBlogCategories().catch(() => []),
+    archive ? cachedPublicViewAvailability().catch(() => false) : false,
+    keyName && section && Object.hasOwn(taxonomies, section) && slug.safeParse(keyName).success
+      ? cachedTaxonomy(section as keyof typeof taxonomies, keyName) : null,
+  ]);
+  if (keyName && !taxonomy) return missing(locale);
+
+  const sort = archive && (query.sort === "latest" || query.sort === "reading" || (query.sort === "popular" && hasViews))
+    ? query.sort : undefined;
+  const filter: BlogFilter = { page, limit, metrics: archive || searchPage,
+    ...(archive && { latest: true }), ...(featured && { featured: true }), ...(sort && { sort }),
+    ...(section === "en" && { language: "en" }), ...(search && { search }),
+    ...(searchPage && search && en && { language: "en" }),
   };
+  if (taxonomy) filter[section as keyof typeof taxonomies] = taxonomy.id;
+
+  const title = taxonomy?.title ?? (searchPage ? en ? "Search articles" : "Cari artikel"
+    : section === "category" ? en ? "Categories" : "Kategori"
+    : section === "en" ? "Articles in English" : featured ? en ? "Featured articles" : "Artikel Unggulan" : en ? "All articles" : "Semua Artikel");
+  const pathname = taxonomy ? "/" + section + "/" + keyName : searchPage ? "/search" : section === "en" ? "/lang/en" : section === "category" ? "/category" : "/articles";
+  const { rows, count } = searchPage ? search ? await browsePosts(filter) : { rows: [], count: 0 }
+    : search ? await browsePosts(filter) : await cachedBrowse(filter);
   const pages = Math.ceil(count / limit);
-  if (archive && page > 1 && page > pages) return missing();
-  return publicDocument(await PublicShell({ locale, adPage: searchPage ? "other" : "archive", children: <>
-    <div className="flex flex-wrap items-end justify-between gap-6 py-9">
-      <h1 className="font-display text-4xl font-bold tracking-tight">{title}</h1>
-      <form action="/search" className="flex flex-wrap items-end gap-2">
-        <label className="text-sm font-semibold">{en ? "Search articles" : "Cari artikel"}
-          <input name="q" type="search" maxLength={100} defaultValue={search} required
-            className="mt-1 block rounded-lg border border-rule bg-card p-2" /></label>
-        {en && <input name="lang" type="hidden" value="en" />}
-        <button className="rounded-lg bg-accent px-4 py-2 font-semibold text-[var(--color-on-accent)]">{en ? "Search" : "Cari"}</button>
-      </form>
+  if (archive && page > 1 && page > pages) return missing(locale);
+
+  const common: Record<string, string> = en && section !== "en" ? { lang: "en" } : {};
+  const scope: Record<string, string> = { ...common, ...(featured && { featured: "true" }) };
+  const criteria = { ...scope, ...(search && { q: search }), ...(sort && { sort }) };
+  const href = (path: string, params: Record<string, string>) => {
+    const encoded = new URLSearchParams(params);
+    return encoded.size ? path + "?" + encoded : path;
+  };
+  const pageUrl = (number: number) => href(pathname, { ...criteria, ...(number > 1 && { page: String(number) }) });
+  const number = new Intl.NumberFormat(en ? "en-GB" : "id-ID").format(count);
+
+  return publicDocument(await PublicShell({ locale, currentPath: pathname, categories, adPage: searchPage ? "other" : "archive", children: <>
+    <PageBanner title={title} icon={section === "category" ? "folder" : searchPage ? "search" : "articles"}
+      description={taxonomy ? en ? "Browse the articles in this collection." : "Jelajahi artikel dalam koleksi ini."
+        : en ? "Browse practical guides and notes, or find a specific topic." : "Jelajahi panduan praktis dan catatan teknis, atau cari topik tertentu."}
+      badge={searchPage && !search ? undefined : number + (en ? count === 1 ? " article" : " articles" : " artikel")} />
+    <div className="public-list-toolbar">
+      <SearchBar locale={locale} value={search} action={archive ? pathname : "/search"} params={{ ...(archive ? scope : common), ...(sort && { sort }) }} />
+      {archive && <form action={pathname} className="public-sort">
+        {Object.entries({ ...scope, ...(search && { q: search }) }).map(([key, value]) => <input key={key} type="hidden" name={key} value={value} />)}
+        <label className="sr-only" htmlFor="article-sort">{en ? "Sort articles" : "Urutkan artikel"}</label>
+        <Icon name="sort" />
+        <select id="article-sort" name="sort" defaultValue={sort ?? ""} data-public-sort>
+          {search && <option value="">{en ? "Relevance" : "Relevansi"}</option>}
+          <option value="latest">{en ? "Latest" : "Terbaru"}</option>
+          {hasViews && <option value="popular">{en ? "Most popular" : "Terpopuler"}</option>}
+          <option value="reading">{en ? "Reading time" : "Waktu Baca"}</option>
+        </select>
+        <noscript><button type="submit" className="public-button public-secondary">{en ? "Apply" : "Terapkan"}</button></noscript>
+      </form>}
+      {archive && categories.length > 0 && <nav className="public-category-filters" aria-label={en ? "Filter by category" : "Filter menurut kategori"}>
+        <a className="public-pill" aria-current={(section === "articles" && !featured) || pathname === "/category" ? "page" : undefined}
+          href={href("/articles", { ...common, ...(search && { q: search }), ...(sort && { sort }) })}>{en ? "All categories" : "Semua Kategori"}</a>
+        {categories.map(({ slug, name }) => <a key={slug} className="public-pill" aria-current={section === "category" && keyName === slug ? "page" : undefined}
+          href={href("/category/" + slug, { ...common, ...(search && { q: search }), ...(sort && { sort }) })}>{name}</a>)}
+      </nav>}
     </div>
-    {!rows.length && <p className="py-6 text-muted">{section === "search" && !search
-      ? en ? "Enter a search term." : "Masukkan kata kunci."
-      : en ? "No articles found." : "Artikel tidak ditemukan."}</p>}
-    {cards ? <ArticleCards rows={rows} locale={locale} search={search} /> : <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-      {rows.map((row) => {
-        const image = articleCover(row);
-        return <article key={row.id} lang={row.language} className="overflow-hidden rounded-card border border-rule bg-card">
-          {image && <a className={coverLinkClass} href={"/p/" + row.permalink} aria-label={(en ? "Open article: " : "Buka artikel: ") + row.title}><picture><img className="aspect-video w-full object-cover" src={image.url} alt={image.alt}
-            width={image.width ?? 1200} height={image.height ?? 630} loading="lazy" /></picture></a>}
-          <div className="space-y-3 p-5">
-            {row.featured && <p className="text-sm font-semibold text-accent">{en ? "Featured" : "Unggulan"}</p>}
-            <h2 className="font-display text-xl font-bold"><a className="hover:underline" href={"/p/" + row.permalink}>{search ? <Highlights value={searchHighlights(row.title, search)} /> : row.title}</a></h2>
-            <p className="text-sm text-muted"><Highlights value={row.highlighted?.includes("⟦") ? row.highlighted : searchHighlights(row.excerpt || row.highlighted || "", search)} /></p>
-            <div className="flex flex-wrap gap-x-3 gap-y-2 text-sm text-accent">
-              {row.categorySlug && <a className="underline" href={"/category/" + row.categorySlug}>{row.category}</a>}
-              {row.tagLinks.map((tag) => <a key={tag.slug} className="underline" href={"/tag/" + tag.slug}>{tag.name}</a>)}
-            </div>
-            <p className="text-sm text-muted">{formatDate(row.publishedAt, locale)} · {row.readingMinutes} {en ? "min read" : "menit baca"}</p>
-          </div>
-        </article>;
-      })}
-    </div>}
-    {cards ? pages > 1 && page <= pages && <ArchivePagination page={page} pages={pages} pageUrl={pageUrl} locale={locale} /> : count > limit && <nav className="mt-8 flex items-center gap-4" aria-label={en ? "Pagination" : "Halaman hasil"}>
-      {page > 1 && <a className="text-accent underline" href={pageUrl(page - 1)}>{en ? "Previous" : "Sebelumnya"}</a>}
-      <span aria-current="page">{page} / {pages}</span>
-      {page < pages && <a className="text-accent underline" href={pageUrl(page + 1)}>{en ? "Next" : "Berikutnya"}</a>}
-    </nav>}
+    {rows.length ? <ArticleCards rows={rows} locale={locale} search={search} showTags={!archive && !searchPage} />
+      : <EmptyState title={searchPage && !search ? en ? "Enter a search term" : "Masukkan kata kunci"
+        : en ? "No articles found" : "Artikel tidak ditemukan"}
+        description={search ? en ? "Try a shorter keyword or another category." : "Coba kata kunci yang lebih singkat atau kategori lain." : undefined} />}
+    {pages > 1 && page <= pages && <ArchivePagination page={page} pages={pages} pageUrl={pageUrl} locale={locale} />}
   </> }), { title, language: locale, canonical: siteUrl(pageUrl(page)),
-    robots: section === "search" ? "noindex, follow" : undefined,
-  }, 200, section === "search" || query.page !== undefined || featured ? "no-store" : undefined);
+    robots: searchPage || search ? "noindex, follow" : undefined,
+  }, 200, searchPage || search || sort || query.page !== undefined || featured ? "no-store" : undefined);
 }
 
 function ArchivePagination({ page, pages, pageUrl, locale }: { page: number; pages: number; pageUrl: (page: number) => string; locale: Locale }) {

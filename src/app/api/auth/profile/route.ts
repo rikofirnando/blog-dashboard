@@ -19,7 +19,7 @@ export const PATCH = api(async (request) => {
   await requireSession(token);
   validateOrigin(request);
   const result = await mutateProfile(token, await input(request, profileInput, Math.ceil(profilePhotoMaxBytes / 3) * 4 + 16_384), details(request));
-  if ("token" in result) return json({ ok: true }, 200, result.token);
+  if ("token" in result) return json({ ok: true, recoveryCodes: result.recoveryCodes }, 200, result.token);
   if ("logout" in result && result.logout) return json(result, 200, "");
   return json(result);
 });

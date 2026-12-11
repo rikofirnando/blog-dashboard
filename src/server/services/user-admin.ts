@@ -3,7 +3,7 @@ import { and, count, desc, eq, gt, ne, sql } from "drizzle-orm";
 import nodemailer from "nodemailer";
 import type { z } from "zod";
 import { getDb } from "../../db/client";
-import { auditLogs, authTokens, sessions, userPermissions, users } from "../../db/schema";
+import { auditLogs, authTokens, registrationRequests, sessions, userPermissions, users } from "../../db/schema";
 import type { createUserInput, mutateUserInput } from "../../lib/auth-input";
 import { permissionCodes, type Permission } from "../../lib/permissions";
 import { digest, newToken } from "../auth/crypto";
@@ -11,16 +11,29 @@ import { AuthError, conflict, forbidden } from "../auth/errors";
 import { requirePermission, type Actor } from "../auth/session";
 import { audit, invalidateLinks, revokeAccess, securityTransaction, type RequestDetails, type Transaction } from "./security";
 
-const publicUser = {
-  id: users.id, email: users.email, name: users.name, isActive: users.isActive,
-  isDummy: users.isDummy, requireTotp: users.requireTotp, sessionLimit: users.sessionLimit,
-  verified: sql<boolean>`${users.passwordHash} is not null`,
-  isSuperAdmin: users.isSuperAdmin, totpEnabled: users.totpEnabled, lastLoginAt: users.lastLoginAt,
-};
+function publicUsers(db: ReturnType<typeof getDb>, superAdmin = false) {
+  const approvedRegistration = db.select({ id: registrationRequests.id, role: registrationRequests.role })
+    .from(registrationRequests)
+    .where(and(eq(registrationRequests.userId, users.id), eq(registrationRequests.status, "approved")))
+    .orderBy(desc(registrationRequests.reviewedAt), registrationRequests.id)
+    .limit(1)
+    .as("approved_registration");
+
+  return db.select({
+    id: users.id, email: users.email, name: users.name, isActive: users.isActive,
+    isDummy: users.isDummy, requireTotp: users.requireTotp, sessionLimit: users.sessionLimit,
+    verified: sql<boolean>`${users.passwordHash} is not null
+      or ${users.emailVerified} or ${approvedRegistration.id} is not null`,
+    registrationRole: approvedRegistration.role,
+    telegramChatId: superAdmin ? users.telegramChatId : sql<string | null>`null`,
+    phoneNumber: users.phoneNumber, phoneNumberVerified: users.phoneNumberVerified,
+    isSuperAdmin: users.isSuperAdmin, totpEnabled: users.totpEnabled, lastLoginAt: users.lastLoginAt,
+  }).from(users).leftJoinLateral(approvedRegistration, sql`true`);
+}
 
 export async function listUsers(actor: Actor) {
   const db = getDb();
-  const list = await db.select(publicUser).from(users).orderBy(users.name, users.id);
+  const list = await publicUsers(db, actor.isSuperAdmin).orderBy(users.name, users.id);
   const grants = await db.select({ userId: userPermissions.userId, code: userPermissions.permission }).from(userPermissions);
   const byUser = Map.groupBy(grants, ({ userId }) => userId);
   return list.map((user) => {
@@ -43,7 +56,7 @@ export async function listSessions(userId: string) {
 }
 
 export async function userDetails(userId: string) {
-  const [account] = await getDb().select(publicUser).from(users).where(eq(users.id, userId));
+  const [account] = await publicUsers(getDb()).where(eq(users.id, userId));
   if (!account) throw new AuthError(404, { error: "USER_NOT_FOUND" });
   const log = await getDb().select({
     createdAt: auditLogs.createdAt, ipHash: auditLogs.ipHash,
@@ -114,6 +127,9 @@ export async function inviteUser(token: string | undefined, data: z.infer<typeof
   const invitation = await securityTransaction(async (tx) => {
     const actor = await requirePermission("user:manage", token, tx);
     if (superAdmin && !actor.isSuperAdmin) throw forbidden("user:manage");
+    const [application] = await tx.select({ status: registrationRequests.status }).from(registrationRequests)
+      .where(eq(registrationRequests.email, email));
+    if (application && application.status !== "approved") throw conflict("REGISTRATION_REVIEW_REQUIRED");
     const [user] = await tx.insert(users).values({
       name: data.name, email, isDummy: dummy, isSuperAdmin: superAdmin, requireTotp: data.requireTotp,
       sessionLimit: data.sessionLimit,
@@ -133,6 +149,8 @@ export async function mutateUser(
     const actor = await requirePermission("user:manage", token, tx);
     const [target] = await tx.select().from(users).where(eq(users.id, userId));
     if (!target) throw new AuthError(404, { error: "USER_NOT_FOUND" });
+    const primary = target.isSuperAdmin && target.email.toLowerCase() === process.env.SEED_ADMIN_EMAIL?.toLowerCase();
+    if (primary && actor.id !== userId) throw forbidden("user:manage");
 
     if (!actor.isSuperAdmin) {
       const grants = await tx.select({ code: userPermissions.permission })
@@ -157,6 +175,19 @@ export async function mutateUser(
     }
     if (data.action === "update") {
       if (data.superAdmin !== undefined && !actor.isSuperAdmin) throw forbidden("user:manage");
+      const phoneChanged = data.authPhone !== undefined && data.authPhone !== target.phoneNumber;
+      const telegramChanged = data.telegramChatId !== undefined && data.telegramChatId !== target.telegramChatId;
+      if (telegramChanged) {
+        if (!actor.isSuperAdmin || target.isDummy || (target.isSuperAdmin && target.id !== actor.id)) throw forbidden("user:manage");
+        if (data.telegramChatId && await tx.$count(users, eq(users.telegramChatId, data.telegramChatId))) throw conflict("TELEGRAM_ALREADY_LINKED");
+      }
+      if (phoneChanged) {
+        if (!actor.isSuperAdmin || target.isDummy) throw forbidden("user:manage");
+        if (data.authPhone) {
+          const [used] = await tx.select({ id: users.id }).from(users).where(eq(users.phoneNumber, data.authPhone));
+          if (used) throw conflict("REGISTRATION_EXISTS");
+        }
+      }
       const active = data.active ?? target.isActive;
       const superAdmin = data.superAdmin ?? target.isSuperAdmin;
       const requireTotp = data.requireTotp ?? target.requireTotp;
@@ -171,9 +202,11 @@ export async function mutateUser(
         }
       }
       if (actor.id === userId && ((!active && !target.isSuperAdmin) || (requireTotp && !target.totpEnabled))) throw conflict("USE_PROFILE");
-      await tx.update(users).set({ name: data.name ?? target.name, isActive: active, isSuperAdmin: superAdmin, requireTotp, sessionLimit })
+      await tx.update(users).set({ name: data.name ?? target.name, isActive: active, isSuperAdmin: superAdmin, requireTotp, sessionLimit,
+        ...(phoneChanged ? { phoneNumber: data.authPhone, phoneNumberVerified: false } : {}),
+        ...(telegramChanged ? { telegramChatId: data.telegramChatId } : {}) })
         .where(eq(users.id, userId));
-      if (!active || superAdmin !== target.isSuperAdmin || requireTotp !== target.requireTotp ||
+      if (phoneChanged || telegramChanged || !active || superAdmin !== target.isSuperAdmin || requireTotp !== target.requireTotp ||
         sessionLimit !== target.sessionLimit) await revokeAccess(tx, userId);
       if (!active) await invalidateLinks(tx, userId);
       if (data.permissions) await replacePermissions(tx, actor, userId, data.permissions, details);
@@ -182,8 +215,15 @@ export async function mutateUser(
     }
 
     if (actor.id === userId) throw conflict("USE_PROFILE");
+    if (data.action === "reset-sessions" || data.action === "delete-account") {
+      if (!actor.isSuperAdmin || target.isSuperAdmin) throw forbidden("user:manage");
+      await revokeAccess(tx, userId);
+      await audit(tx, `user.${data.action}`, details, actor.id, userId);
+      if (data.action === "delete-account") await tx.delete(users).where(eq(users.id, userId));
+      return;
+    }
     if (data.action === "reset-2fa") {
-      await tx.update(users).set({ totpEnabled: false, totpSecret: null, totpLastStep: null }).where(eq(users.id, userId));
+      await tx.update(users).set({ totpEnabled: false, totpSecret: null, totpLastStep: null, recoveryHashes: [] }).where(eq(users.id, userId));
       await revokeAccess(tx, userId);
       await audit(tx, "user.totp_reset", details, actor.id, userId);
       return;

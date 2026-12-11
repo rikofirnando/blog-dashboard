@@ -9,6 +9,8 @@
   const home = section.querySelector("[data-comment-form-home]");
   const output = section.querySelector("[data-comment-list]");
   const feedback = form?.querySelector("[data-comment-status]");
+  const commentCount = section.querySelector("[data-comment-count]");
+  const numbers = new Intl.NumberFormat(locale);
   const result = section.querySelector("[data-comment-result]");
   const open = section.querySelector("[data-comment-open]");
   const post = section.dataset.comments;
@@ -112,17 +114,18 @@
     const row = node("div", "", "comment-row flex items-start gap-2 pt-3");
     const name = displayName(comment);
     const initials = name.trim().split(/\s+/).slice(0, 2).map((word) => Array.from(word)[0]).join("").toUpperCase();
-    const avatar = node("span", initials, "relative z-[1] grid size-8 shrink-0 place-items-center rounded-full border border-rule bg-card text-xs font-bold text-accent");
+    const avatar = node("span", initials, "comment-avatar");
+    avatar.dataset.tone = (initials.codePointAt(0) || 0) % 3;
     avatar.setAttribute("aria-hidden", "true");
     const content = node("div", "", "min-w-0 flex-1");
-    const bubble = node("div", "", "w-fit max-w-full rounded-2xl border border-rule bg-card px-3 py-2");
+    const bubble = node("div", "", "comment-bubble w-full max-w-full rounded-2xl border border-rule bg-card px-4 py-3");
     const heading = node("p", "", "flex flex-wrap items-baseline gap-x-2 break-words");
     const website = comment.website && URL.parse(comment.website);
     const linked = website && ["https:", "http:"].includes(website.protocol);
     const author = node(linked ? "a" : "span", name, "break-all text-sm font-semibold");
     if (linked) { author.href = website.href; author.rel = "ugc nofollow"; author.classList.add("text-accent", "underline"); }
     heading.append(author);
-    if (comment.writer) heading.append(node("span", copy.author, "text-xs font-medium text-accent"));
+    if (comment.anonymous || comment.writer) heading.append(node("span", comment.writer ? copy.author : copy.anonymous, "public-count"));
     heading.append(time(comment.createdAt));
     const text = node("p", "", "mt-1 whitespace-pre-wrap break-words text-sm");
     if (parent) text.append(node("span", "@" + displayName(parent) + " ", "font-semibold text-accent"));
@@ -158,6 +161,8 @@
         children.get(row.parentId).push(row);
       }
       const roots = children.get(null) ?? [];
+      commentCount.textContent = numbers.format(data.length);
+      commentCount.hidden = false;
       output.replaceChildren(...(roots.length ? roots.map((row) => item(row, children, null, 0)) : [node("p", copy.empty, "text-muted")]));
     } catch { output.replaceChildren(node("p", copy.error, "text-muted")); }
   }

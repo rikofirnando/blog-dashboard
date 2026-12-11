@@ -2,113 +2,101 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Icon } from "@/components/ui/icon";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import type { NotificationFeed } from "@/lib/dashboard-notifications";
+import { Icon } from "@/components/ui/icon";
+import type { DashboardNotification } from "@/lib/dashboard-notifications";
+import { field, request } from "../client";
+import { useConfirmDelete } from "../confirm-delete";
 import { NotificationItem } from "./item";
-import { notificationPage, useNotifications } from "./state";
+import { useNotifications } from "./state";
 
-export function NotificationList() {
-  const { feed, error, mark } = useNotifications();
-  const [unread, setUnread] = useState(false);
-  const [marking, setMarking] = useState(false);
-  const [reset, setReset] = useState(0);
-
-  async function markRead(id?: string) {
-    setMarking(true);
-    const succeeded = await mark(id, Boolean(id));
-    if (succeeded && !id) setReset((value) => value + 1);
-    setMarking(false);
-    return succeeded;
-  }
-
-  return <section aria-label="Daftar notifikasi" className="space-y-4">
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div role="group" aria-label="Filter notifikasi" className="inline-flex gap-0.5 rounded-full border border-rule bg-paper p-0.5">
-        {[false, true].map((value) => <Button key={String(value)} variant="ghost" aria-pressed={unread === value}
-          className={`rounded-full ${unread === value ? "bg-card text-accent shadow-sm" : "text-muted"}`} onClick={() => setUnread(value)}>
-          {value ? "Belum dibaca" : "Semua"}
-        </Button>)}
-      </div>
-      <Button variant="outline" className="rounded-full" disabled={!feed?.unread || marking} onClick={() => void markRead()}>
-        Tandai semua sudah dibaca
-      </Button>
-    </div>
-    {error && <p role="alert" className="text-muted">{error}</p>}
-    <Entries key={`${unread}-${reset}`} unread={unread} feed={feed} marking={marking} markRead={markRead} />
-  </section>;
-}
-
-function Entries({ unread, feed, marking, markRead }: {
-  unread: boolean; feed?: NotificationFeed; marking: boolean; markRead: (id: string) => Promise<boolean>;
+export function NotificationList({ items, filters, missing }: {
+  items: DashboardNotification[]; filters: { unread: string; type?: string; q?: string }; missing: boolean;
 }) {
   const router = useRouter();
-  const [filtered, setFiltered] = useState<NotificationFeed>();
-  const [older, setOlder] = useState<NotificationFeed>();
-  const [marked, setMarked] = useState<Set<string>>(() => new Set());
+  const { feed, mark, refresh } = useNotifications();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const latest = unread ? filtered : feed;
-  const unseen = feed?.unread;
+  const [message, setMessage] = useState(missing ? "Detail notifikasi ini sudah tidak tersedia." : "");
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const { confirmDelete, confirmation } = useConfirmDelete();
+  useEffect(() => () => clearTimeout(timer.current), []);
 
-  useEffect(() => {
-    if (!unread) return;
-    const controller = new AbortController();
-    notificationPage(true, undefined, controller.signal).then(setFiltered).catch(() => {
-      if (!controller.signal.aborted) setError("Notifikasi gagal dimuat.");
-    });
-    return () => controller.abort();
-  }, [unread, unseen]);
+  function filter(key: string, value: string) {
+    clearTimeout(timer.current);
+    const params = new URLSearchParams(window.location.search);
+    params.delete("page");
+    if (value) params.set(key, value);
+    else params.delete(key);
+    router.replace("/admin/notifications?" + params, { scroll: false });
+  }
 
-  async function loadMore() {
-    const cursor = (older ?? latest)?.next;
-    if (!cursor) return;
+  async function update(item?: DashboardNotification, open = false, hide = false) {
     setBusy(true);
-    setError("");
+    setMessage("");
     try {
-      const result = await notificationPage(unread, cursor);
-      setOlder({ ...result, items: [...(older?.items ?? []), ...result.items] });
+      if (hide) {
+        await request("/api/admin/notifications", "PATCH", { hideRead: true });
+        await refresh();
+        setMessage("Notifikasi yang sudah dibaca disembunyikan.");
+      } else if ((!item || item.unread) && !await mark(item?.id, item?.unread)) throw new Error();
+      if (open && item) {
+        if (item.missing) setMessage("Detail notifikasi ini sudah tidak tersedia.");
+        else router.push(item.href);
+      }
+      router.refresh();
     } catch {
-      setError("Notifikasi gagal dimuat.");
+      setMessage("Notifikasi gagal diperbarui. Coba lagi.");
     } finally {
       setBusy(false);
     }
   }
 
-  async function markItem(id: string) {
-    setMarked((current) => new Set([...current, id]));
-    if (await markRead(id)) return true;
-    setMarked((current) => {
-      const next = new Set(current);
-      next.delete(id);
-      return next;
-    });
-    return false;
-  }
-
-  const items = [...new Map([...(older?.items ?? []), ...(latest?.items ?? [])].map((item) => [item.id, item])).values()]
-    .filter((item) => !unread || !marked.has(item.id))
-    .map((item) => marked.has(item.id) ? { ...item, unread: false } : item)
-    .sort((a, b) => BigInt(a.id) < BigInt(b.id) ? 1 : -1);
-  return <>
-    {error && <p role="alert" className="text-muted">{error}</p>}
-    {latest ? items.length ? <ul className="divide-y divide-rule overflow-hidden rounded-card border border-rule bg-card">
-      {items.map((item) => <li key={item.id} className={`flex flex-col items-start gap-1 p-2 sm:flex-row sm:items-center ${item.unread ? "bg-[color-mix(in_srgb,var(--color-accent)_8%,var(--color-card))]" : ""}`}>
-        <Link href={item.href} prefetch={false} onClick={(event) => {
-          if (!item.unread || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-          event.preventDefault();
-          if (!marking) void markItem(item.id).then(() => router.push(item.href));
-        }} className="min-w-0 w-full flex-1 rounded-lg p-2 text-left hover:bg-[var(--color-hover)] focus-visible:outline-focus">
-          <NotificationItem item={item} />
-        </Link>
-        {item.unread ? <Button variant="outline" className="ml-[3.75rem] shrink-0 rounded-full text-xs text-accent sm:ml-0"
-          disabled={marking} onClick={(event) => { event.stopPropagation(); void markItem(item.id); }}><Icon name="check" />Tandai dibaca</Button>
-          : <span className="ml-[3.75rem] shrink-0 px-3 py-1 text-xs text-muted sm:ml-0">Sudah dibaca</span>}
+  const type = filters.unread === "true" ? "unread" : filters.type ?? "";
+  return <section aria-label="Daftar notifikasi" className="space-y-3">
+    <div className="flex flex-wrap items-end gap-2">
+      <label className="min-w-0 flex-1 basis-48 text-sm">Cari notifikasi
+        <input type="search" name="q" className={field} defaultValue={filters.q} maxLength={100} onChange={(event) => {
+          clearTimeout(timer.current);
+          const value = event.currentTarget.value.trim();
+          timer.current = setTimeout(() => filter("q", value), 300);
+        }} />
+      </label>
+      <label className="text-sm">Filter<select className={field} value={type} onChange={(event) => {
+        clearTimeout(timer.current);
+        const value = event.currentTarget.value;
+        const params = new URLSearchParams(window.location.search);
+        params.delete("page");
+        params.delete("type");
+        params.delete("unread");
+        if (value === "unread") params.set("unread", "true");
+        else if (value) params.set("type", value);
+        router.replace("/admin/notifications?" + params, { scroll: false });
+      }}>
+        <option value="">Semua</option><option value="unread">Belum Dibaca</option>
+        <option value="registration">Pendaftaran Akun</option><option value="feedback">Feedback</option>
+        <option value="ad_request">Pengajuan Iklan</option><option value="comment">Komentar</option>
+        <option value="security">Keamanan &amp; Audit</option>
+      </select></label>
+      <Button variant="outline" disabled={busy || !(feed?.unread ?? items.some((item) => item.unread))} onClick={() => void update()}>
+        <Icon name="check" />Tandai Semua Dibaca</Button>
+      <Button variant="outline" disabled={busy} onClick={() => confirmDelete({
+        description: "Sembunyikan seluruh notifikasi yang sudah Anda baca?",
+        onConfirm: () => void update(undefined, false, true),
+      })}><Icon name="trash" />Hapus yang Sudah Dibaca</Button>
+    </div>
+    {message && <p role="status" className="text-sm text-muted">{message}</p>}
+    {items.length ? <ul className="divide-y divide-rule overflow-hidden rounded-card border border-rule bg-card">
+      {items.map((item) => <li key={item.id} className="flex flex-wrap items-center gap-1 p-2 sm:flex-nowrap">
+        <Link href={item.href} prefetch={false} className="min-w-0 flex-1 rounded-lg p-2 hover:bg-[var(--color-hover)] focus-visible:outline-focus"
+          onClick={(event) => {
+            if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            if (!busy) void update(item, true);
+          }}><NotificationItem item={item} /></Link>
+        {item.unread && <Button variant="outline" disabled={busy} onClick={() => void update(item)}>Tandai dibaca</Button>}
       </li>)}
-    </ul> : <p className="rounded-card border border-rule bg-card p-6 text-muted">
-      {unread ? "Tidak ada notifikasi yang belum dibaca." : "Belum ada notifikasi."}
-    </p> : !error && <p role="status" className="text-muted">Memuat notifikasi…</p>}
-    {(older ?? latest)?.next && <Button variant="outline" disabled={busy || marking} onClick={() => void loadMore()}>Muat lagi</Button>}
-  </>;
+    </ul> : <p className="rounded-card border border-rule bg-card p-4 text-muted">Tidak ada notifikasi untuk filter ini.</p>}
+    {confirmation}
+  </section>;
 }

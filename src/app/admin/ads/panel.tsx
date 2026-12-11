@@ -3,7 +3,7 @@
 import Image from "next/image";
 
 import { SubmissionInbox, type InboxRow } from "../submission-inbox";
-import { bannerSlots, slotInput } from "@/lib/public-submissions";
+import { bannerSlots, readAdPositions } from "@/lib/public-submissions";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { adDevices, adSlots, adStatus, adTargets, type AdBanner, type AdSettings, type AdStats } from "@/lib/ads-input";
@@ -216,7 +216,7 @@ export function AdsPanel({ initial, canUpload, serverNow, stats, categories, pre
     </div>
     {showRequests && <SubmissionInbox inbox={requests} page={requestPage} ad focus={focus} onBanner={(entry: InboxRow) => {
       setFeedback("");
-      setEditing({ name: entry.name, position: slotInput.parse(entry.category) });
+      setEditing({ name: entry.name, position: readAdPositions(entry.positions, entry.category)[0] });
     }} />}
     <div hidden={showRequests} className="space-y-4">
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">

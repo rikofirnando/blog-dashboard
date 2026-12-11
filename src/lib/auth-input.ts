@@ -4,12 +4,14 @@ import { permissionCodes } from "./permissions";
 
 export const userId = z.uuid();
 export const email = z.email().max(254).transform((value) => value.toLowerCase());
+export const telegramChatId = z.string().trim().regex(/^[1-9]\d{0,19}$/);
+export const authPhone = z.string().max(32).trim()
+  .transform((value) => value.replace(/[\s().-]/g, "").replace(/^0/, "+62").replace(/^(?!\+)/, "+"))
+  .pipe(z.string().regex(/^\+[1-9]\d{7,14}$/));
 export const password = z.string().min(12).max(128);
 export const suppliedPassword = z.string().min(1).max(128);
 export const opaqueToken = z.base64url().length(43);
 export const totpCode = z.string().regex(/^\d{6}$/);
-export const credentials = z.object({ email, password: suppliedPassword });
-export const verifyTotp = z.object({ challenge: opaqueToken, code: totpCode });
 export const redeemToken = z.object({ token: opaqueToken, password });
 const grants = z.array(z.enum(permissionCodes)).max(permissionCodes.length)
   .transform((values) => [...new Set(values)]);
@@ -25,9 +27,9 @@ export const createUserInput = z.union([
 export const mutateUserInput = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("update"), name: name.optional(), active: z.boolean().optional(),
-    superAdmin: z.boolean().optional(), permissions: grants.optional(), ...userPolicy,
+    superAdmin: z.boolean().optional(), permissions: grants.optional(), authPhone: authPhone.nullable().optional(), telegramChatId: telegramChatId.nullable().optional(), ...userPolicy,
   }),
-  z.object({ action: z.enum(["reset-password", "reset-2fa", "delete-dummy", "simulate-dummy"]) }),
+  z.object({ action: z.enum(["reset-password", "reset-2fa", "delete-dummy", "simulate-dummy", "reset-sessions", "delete-account"]) }),
 ]);
 const linkedin = z.string().trim().max(2048).refine((value) => {
   if (!value) return true;
@@ -69,9 +71,10 @@ export const profileInput = z.discriminatedUnion("action", [
     photo: z.base64().max(Math.ceil(profilePhotoMaxBytes / 3) * 4).optional(),
     skills: z.array(z.string().trim().min(1).max(40)).max(20).transform((values) => [...new Set(values)]).optional(),
   }),
-  z.object({ action: z.literal("password"), currentPassword: suppliedPassword, password }),
-  z.object({ action: z.literal("start-2fa"), currentPassword: suppliedPassword }),
+  z.object({ action: z.literal("password"), currentPassword: suppliedPassword.optional(), password }),
+  z.object({ action: z.literal("start-2fa"), currentPassword: suppliedPassword.optional() }),
   z.object({ action: z.literal("confirm-2fa"), challenge: opaqueToken, code: totpCode }),
+  z.object({ action: z.literal("recovery-codes"), code: totpCode }),
   z.object({ action: z.literal("disable-2fa"), currentPassword: suppliedPassword, code: totpCode }),
   z.object({ action: z.literal("revoke-session"), id: userId }),
 ]);

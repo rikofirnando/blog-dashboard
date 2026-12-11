@@ -1,6 +1,8 @@
 import { createServer } from "node:http";
 import { PgBoss } from "pg-boss";
-import { createPool } from "../db/client";
+import { lt, sql } from "drizzle-orm";
+import { otpChallenges } from "../db/schema";
+import { createPool, getDb } from "../db/client";
 import { databaseUrl } from "../lib/env";
 import { emptyExpiredTrash, publishDuePosts } from "../server/services/posts";
 import { purgeNotionUploads } from "../server/services/notion-import";
@@ -20,7 +22,8 @@ async function main() {
   let maintenance: Promise<void> | undefined;
   function maintain() {
     if (maintenance) return;
-    maintenance = Promise.allSettled([publishDuePosts(), emptyExpiredTrash(), sweepTus(), purgeNotionUploads()])
+    maintenance = Promise.allSettled([publishDuePosts(), emptyExpiredTrash(), sweepTus(), purgeNotionUploads(),
+      getDb().delete(otpChallenges).where(lt(otpChallenges.expiresAt, sql`now() - interval '1 day'`))])
       .then((results) => {
         if (results.some((result) => result.status === "rejected")) console.error("Pekerjaan pemeliharaan belum selesai.");
       }).finally(() => { maintenance = undefined; });

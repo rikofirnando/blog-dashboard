@@ -354,7 +354,7 @@ Halaman `/admin/users` dapat diakses oleh pemegang `user:manage` (secara default
 - Kotak penulis, tanggal terbit, dan tanggal "diperbarui" (jika berbeda signifikan).
 - Navigasi seri (jika ada) dan **artikel terkait** (maksimal tiga kartu berdasarkan tag/kategori, kemudian artikel terbaru jika diperlukan). Tombol Semua Artikel berada di bawah grid.
 - Bar Share di bawah penulis dan di akhir isi artikel memuat Facebook, Instagram, Threads, X, LinkedIn, Discord, WhatsApp, dan Telegram. Mode Postingan membuka share intent atau menyalin judul serta tautan untuk Instagram dan Discord. Mode Story membuat gambar PNG vertikal dan menyalin tautan artikel.
-- Header publik melekat saat digulir. Navigasi memuat Artikel, Kategori, Tentang, Portofolio, Feedback, Mau Iklan, dan pencarian inline. Footer memuat profil blog, navigasi, feed, dan privasi. Tombol Kembali ke atas tampil sesudah pembaca menggulir halaman. Ikon Terjemahkan di kiri toggle tema membuka pemilih GTranslate, tombol Teks Asli, dan akses ke Google Translate.
+- Header publik melekat saat digulir. Navigasi memuat Artikel, Kategori, Tentang, Feedback, Mau Iklan, dan pencarian inline. Footer memuat profil blog, navigasi, feed, dan privasi. Tombol Kembali ke atas tampil sesudah pembaca menggulir halaman. Ikon Terjemahkan di kiri toggle tema membuka pemilih GTranslate, tombol Teks Asli, dan akses ke Google Translate.
 - Banner iklan lokal dapat tampil di atas, tengah, bawah, dan sisi kanan artikel. Pengaturan meliputi sakelar global, slot dan banner, durasi, interval, serta jumlah klik penutup per halaman (default lima, jeda minimal satu detik antar-klik). Semua slot tanpa bingkai hanya ditayangkan mulai 1024 px. Slot kanan melekat di bawah navbar, dan kolom artikel meluas saat slot sudah ditutup tanpa mengubah lebar bingkai halaman. Status penutup direset saat membuka ulang halaman.
 - Bagian komentar sesuai `comment_mode` (§3.7) muncul tepat di bawah bar Share akhir, sebelum artikel terkait.
 - **SEO:** `<title>`, meta description, canonical, OpenGraph, Twitter Card, `hreflang`, JSON-LD `BlogPosting` + `BreadcrumbList`.
@@ -437,7 +437,7 @@ GET /api/public/posts?limit=3&lang=id
 1. **Build-time:** GitHub Action di repo portofolio (jadwal tiap 6 jam + `repository_dispatch` yang dipicu blog saat publish) mengambil `/api/public/posts` dan menyimpannya sebagai `latest-posts.json` statis di GitHub Pages. Jika fetch gagal, file lama tetap dipakai.
 2. **Runtime:** section "Tulisan Terbaru" membaca `latest-posts.json` (selalu tersedia), lalu opsional me-refresh dari API dengan timeout 3 detik. Jika keduanya gagal, section disembunyikan dengan rapi (tidak menampilkan error).
 
-**Lainnya:** tambahkan link "Blog" di navigasi portofolio, dan link kembali ke portofolio di header/footer blog.
+**Lainnya:** Tambahkan link “Blog” di navigasi portofolio. Halaman Tentang menautkan situs utama dan rute portofolio lama mengalihkan secara permanen ke Tentang.
 
 ---
 
@@ -895,3 +895,14 @@ Setiap fase dianggap selesai jika **Definition of Done (DoD)** terpenuhi: kode l
 - Sketsa menyimpan dimensi, objek, gambar, dan atribut gambar hasil ekspor agar bisa diedit ulang. URL gambar memakai izin CORS dari sumber gambar.
 - Pengguna dapat menerima preset peran, izin granular, kebijakan 2FA, dan batas sesi. Tester menggunakan tautan aktivasi sekali pakai dengan alamat `.test`. Simulasi menampilkan izin efektif tanpa berpindah akun. Akses audit tetap khusus Super Admin.
 - Verifikasi manual mencakup mengganti grafik dan memilih periode, mengubah atau menghapus reaksi, memberi feedback dan pengajuan iklan, membuka detail lewat lonceng, menyiapkan banner dari pengajuan, serta menyisipkan dan membuka ulang sketsa berukuran kustom.
+
+- Tampilan publik memakai token Ocean Blue di kedua tema. Verifikasi manual dalam ID dan EN mencakup navigasi dan pencarian di ponsel, filter dan urutan arsip, fokus keyboard, formulir feedback dan slot iklan, serta artikel dengan callout, wikilink, kode, tabel, daftar isi, reaksi, dan komentar.
+
+
+### Pembaruan autentikasi dan dashboard
+
+- Registrasi memakai kata sandi dan konfirmasi. Akun aktif dibuat sesudah persetujuan Super Admin. OTP email, WhatsApp, dan Telegram berbagi challenge lima menit, batas percobaan dan pengiriman, serta audit.
+- Super Admin mengatur dan menguji kanal OTP. Rahasia dienkripsi, dan mode Sandbox OTP hanya untuk lingkungan pengujian tertutup.
+- Pengajuan iklan menerima satu hingga empat posisi. Dashboard dan notifikasi menampilkan posisi beserta data lama yang dibackfill.
+- Artikel, notifikasi, serta detail Stats memakai pagination pada query. Notifikasi mempertahankan status baca dan sembunyi per akun. Stats mendukung CSV berfilter dan grafik aktivitas serta komposisi kategori.
+- Pustaka Media menyediakan jumlah dan ukuran per tipe, pratinjau dengan navigasi keyboard, alt text, dan salin Markdown.

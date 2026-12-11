@@ -8,6 +8,7 @@ import { previewToken, type previewInput, type PreviewArticle } from "../../lib/
 import { hasPermission, requireSession } from "../auth/session";
 import { AuthError } from "../auth/errors";
 import { renderArticle } from "../render/article";
+import { presentArticleHtml } from "../render/article-presentation";
 import { normalizeArticle } from "../render/normalize";
 import { emailBody } from "../render/email";
 import { getPost } from "./posts";
@@ -61,7 +62,7 @@ export async function projectPreview(data: z.infer<typeof previewInput>): Promis
   const title = data.title || (data.language === "id" ? "Tanpa judul" : "Untitled");
   const cover = coverUrl && coverRow ? { url: coverUrl, alt: data.coverAlt ?? "", width: coverRow.width, height: coverRow.height } : undefined;
   return {
-    title, language: data.language, html: rendered.contentHtml, readingMinutes: rendered.readingMinutes, cover,
+    title, language: data.language, html: presentArticleHtml(rendered.contentHtml, data.uiLanguage ?? data.language), readingMinutes: rendered.readingMinutes, cover,
     emailHtml: emailBody(rendered.contentHtml, url, data.uiLanguage ?? data.language, coverUrl),
     emailDarkHtml: emailBody(rendered.contentHtml, url, data.uiLanguage ?? data.language, coverUrl, true),
     seoTitle: data.seoTitle || title, category: category?.name, description: data.metaDescription || rendered.excerpt, url,
