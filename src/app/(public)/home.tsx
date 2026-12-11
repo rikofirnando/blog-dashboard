@@ -26,15 +26,15 @@ export function Home(request: Request) {
     ]);
     const byCategory = Map.groupBy(categoryRows, (row) => row.categorySlug);
     return publicDocument(<Shell locale={locale} currentPath="/" categories={categories}><div className="public-home">
-      <section className="public-hero public-motif">
+      <section className="public-hero public-motif" aria-labelledby="home-title" data-testid="home-hero-section">
         <div className="public-hero-copy">
           <p className="public-pill"><Icon name="codeBlock" />{en ? "Technical Notes • Networking • Cloud & DevOps" : "Catatan Teknis • Jaringan • Cloud & DevOps"}</p>
-          <h1>{en ? "Learn technology by building it" : "Belajar teknologi lewat praktik"}</h1>
+          <h1 id="home-title">{en ? "Learn technology by building it" : "Belajar teknologi lewat praktik"}</h1>
           <p className="public-intro">{en ? "Hands-on guides and field notes on networks, self-hosting, and building for the web." : "Panduan praktis dan catatan lapangan tentang jaringan, self-hosting, dan pengembangan web."}</p>
-          <SearchBar locale={locale} params={lang} />
-          {categories.length > 0 && <div className="public-quick-categories">
+          <SearchBar locale={locale} params={lang} testId="home-articles-search" />
+          {categories.length > 0 && <nav className="public-quick-categories" aria-label={en ? "Explore by category" : "Jelajahi per kategori"}>
             {categories.slice(0, 6).map(({ slug, name }) => <a className="public-pill" key={slug} href={"/category/" + slug + (en ? "?lang=en" : "")}><Icon name="tag" small />{name}</a>)}
-          </div>}
+          </nav>}
         </div>
         <div className="public-hero-art" aria-hidden="true">
           <svg viewBox="0 0 400 360" fill="none" focusable="false">
@@ -49,7 +49,7 @@ export function Home(request: Request) {
         <SectionHeader id="latest-posts" icon="articles" title={en ? "Latest articles" : "Postingan Terbaru"} href={"/articles" + (en ? "?lang=en" : "")} locale={locale} />
         {latest.rows.length ? <ArticleCards rows={latest.rows} heading="h3" locale={locale} /> : <EmptyState title={en ? "No articles yet" : "Belum ada artikel"} />}
       </section>
-      {featured.rows.length > 0 && <section aria-labelledby="featured-posts">
+      {featured.rows.length > 0 && <section className="public-featured" aria-labelledby="featured-posts">
         <SectionHeader id="featured-posts" icon="star" title={en ? "Featured" : "Unggulan"} href={"/articles?featured=true" + (en ? "&lang=en" : "")} locale={locale} />
         <ArticleCards rows={featured.rows} heading="h3" locale={locale} />
       </section>}

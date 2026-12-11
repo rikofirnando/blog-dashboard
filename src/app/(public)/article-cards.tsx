@@ -30,7 +30,7 @@ export function ArticleCards({ rows, locale = "id", heading: Heading = "h2", sea
       return <article key={row.id} lang={row.language} className="public-post-card">
         <a className="public-card-cover" href={href} aria-label={(en ? "Open article: " : "Buka artikel: ") + row.title}>
           {image ? <img src={image.url} alt={image.alt} width={image.width ?? 1200} height={image.height ?? 675} loading="lazy" decoding="async" />
-            : <div className="public-cover-pattern public-motif" aria-hidden="true"><Icon name={row.categorySlug ? "folder" : "codeBlock"} /></div>}
+            : <div className="public-cover-pattern public-motif" data-cover={row.categorySlug ? "category" : "general"} aria-hidden="true"><Icon name={row.categorySlug ? "folder" : "codeBlock"} /></div>}
           {row.readingMinutes > 0 && <span className="public-cover-time"><Icon name="clock" small />{reading}</span>}
         </a>
         <div className="public-post-content">
@@ -39,14 +39,14 @@ export function ArticleCards({ rows, locale = "id", heading: Heading = "h2", sea
             {row.featured && <span className="public-pill"><Icon name="star" small />{en ? "Featured" : "Unggulan"}</span>}
           </div>}
           <Heading><a href={href}>{search ? <Highlights value={searchHighlights(row.title, search)} /> : row.title}</a></Heading>
-          {excerpt && <p className="line-clamp-2 text-sm leading-relaxed text-muted"><Highlights value={excerpt} /></p>}
+          {excerpt && <p className="public-post-excerpt line-clamp-2 break-words text-sm leading-relaxed text-muted"><Highlights value={excerpt} /></p>}
           {showTags && row.tagLinks?.length ? <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-accent">
             {row.tagLinks.map((tag) => <a key={tag.slug} className="hover:underline" href={"/tag/" + tag.slug}>{tag.name}</a>)}
           </div> : null}
           <div className="public-post-footer">
-            <div className="flex min-w-0 flex-wrap gap-x-3 gap-y-1">
+            <div className="public-post-metadata">
               {row.publishedAt && <time dateTime={new Date(row.publishedAt).toISOString()}>{formatDate(row.publishedAt, locale)}</time>}
-              {row.readingMinutes > 0 && <span>{reading}</span>}
+              {row.readingMinutes > 0 && <span><Icon name="clock" small />{reading}</span>}
               {row.reactions != null && <span className="inline-flex items-center gap-1" title={en ? "Reactions" : "Reaksi"}>
                 <Icon name="heart" small /><span className="sr-only">{en ? "Reactions" : "Reaksi"} </span>{numbers.format(row.reactions)}</span>}
               {row.views != null && <span className="inline-flex items-center gap-1" title={en ? "Views" : "Tayangan"}>

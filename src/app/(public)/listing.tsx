@@ -73,13 +73,13 @@ async function renderListing({ query, section, keyName }: ListingInput) {
       description={taxonomy ? en ? "Browse the articles in this collection." : "Jelajahi artikel dalam koleksi ini."
         : en ? "Browse practical guides and notes, or find a specific topic." : "Jelajahi panduan praktis dan catatan teknis, atau cari topik tertentu."}
       badge={searchPage && !search ? undefined : number + (en ? count === 1 ? " article" : " articles" : " artikel")} />
-    <div className="public-list-toolbar">
-      <SearchBar locale={locale} value={search} action={archive ? pathname : "/search"} params={{ ...(archive ? scope : common), ...(sort && { sort }) }} />
+    <div className="public-list-toolbar" data-testid="archive-articles-toolbar">
+      <SearchBar locale={locale} value={search} testId="archive-articles-search" action={archive ? pathname : "/search"} params={{ ...(archive ? scope : common), ...(sort && { sort }) }} />
       {archive && <form action={pathname} className="public-sort">
         {Object.entries({ ...scope, ...(search && { q: search }) }).map(([key, value]) => <input key={key} type="hidden" name={key} value={value} />)}
         <label className="sr-only" htmlFor="article-sort">{en ? "Sort articles" : "Urutkan artikel"}</label>
         <Icon name="sort" />
-        <select id="article-sort" name="sort" defaultValue={sort ?? ""} data-public-sort>
+        <select id="article-sort" name="sort" data-testid="archive-articles-sort" defaultValue={sort ?? (search ? "" : "latest")} data-public-sort>
           {search && <option value="">{en ? "Relevance" : "Relevansi"}</option>}
           <option value="latest">{en ? "Latest" : "Terbaru"}</option>
           {hasViews && <option value="popular">{en ? "Most popular" : "Terpopuler"}</option>}
@@ -89,7 +89,7 @@ async function renderListing({ query, section, keyName }: ListingInput) {
       </form>}
       {archive && categories.length > 0 && <nav className="public-category-filters" aria-label={en ? "Filter by category" : "Filter menurut kategori"}>
         <a className="public-pill" aria-current={(section === "articles" && !featured) || pathname === "/category" ? "page" : undefined}
-          href={href("/articles", { ...common, ...(search && { q: search }), ...(sort && { sort }) })}>{en ? "All categories" : "Semua Kategori"}</a>
+          href={href("/articles", { ...common, ...(search && { q: search }), ...(sort && { sort }) })}><Icon name="folder" small />{en ? "All categories" : "Semua Kategori"}</a>
         {categories.map(({ slug, name }) => <a key={slug} className="public-pill" aria-current={section === "category" && keyName === slug ? "page" : undefined}
           href={href("/category/" + slug, { ...common, ...(search && { q: search }), ...(sort && { sort }) })}>{name}</a>)}
       </nav>}
@@ -97,7 +97,10 @@ async function renderListing({ query, section, keyName }: ListingInput) {
     {rows.length ? <ArticleCards rows={rows} locale={locale} search={search} showTags={!archive && !searchPage} />
       : <EmptyState title={searchPage && !search ? en ? "Enter a search term" : "Masukkan kata kunci"
         : en ? "No articles found" : "Artikel tidak ditemukan"}
-        description={search ? en ? "Try a shorter keyword or another category." : "Coba kata kunci yang lebih singkat atau kategori lain." : undefined} />}
+        description={search ? en ? "Try a shorter keyword or another category." : "Coba kata kunci yang lebih singkat atau kategori lain."
+          : archive ? en ? "Explore another category or browse the full archive." : "Jelajahi kategori lain atau buka arsip lengkap." : undefined}
+        reset={search || taxonomy ? { href: href(taxonomy && search ? pathname : "/articles", scope),
+          label: taxonomy && search ? en ? "Clear search" : "Hapus pencarian" : en ? "Browse all articles" : "Jelajahi Semua Artikel" } : undefined} />}
     {pages > 1 && page <= pages && <ArchivePagination page={page} pages={pages} pageUrl={pageUrl} locale={locale} />}
   </> }), { title, language: locale, canonical: siteUrl(pageUrl(page)),
     robots: searchPage || search ? "noindex, follow" : undefined,

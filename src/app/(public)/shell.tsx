@@ -24,16 +24,16 @@ export function Shell({ locale = "id", categories = [], currentPath = "", childr
     aria-current={href === currentPath ? "page" : undefined}>{label}</a>;
   return <div lang={locale} className="public-shell">
     <a className="public-skip sr-only focus:not-sr-only" href="#main">{en ? "Skip to content" : "Lewati ke konten"}</a>
-    <header data-public-header className="public-header">
+    <header data-public-header data-testid="public-site-header" className="public-header">
       <div className="public-container public-header-inner">
         <a className="public-brand" href={localized("/")} aria-current={currentPath === "/" ? "page" : undefined}>
           <span className="public-brand-icon"><Icon name="network" /></span><span>Learn with Riko<span className="public-brand-blog">Blog</span></span>
         </a>
         <details data-mobile-menu className="public-mobile-menu">
-          <summary className="public-nav-control" aria-label={en ? "Navigation menu" : "Menu navigasi"}><Icon name="menu" /></summary>
+          <summary className="public-nav-control" aria-controls="public-main-navigation" aria-label={en ? "Navigation menu" : "Menu navigasi"}><Icon name="menu" /></summary>
         </details>
-        <nav aria-label={en ? "Main navigation" : "Navigasi utama"} className="public-main-nav">
-          <div className="public-drawer-search"><SearchBar locale={locale} params={en ? { lang: "en" } : undefined} /></div>
+        <nav id="public-main-navigation" aria-label={en ? "Main navigation" : "Navigasi utama"} className="public-main-nav">
+          <div className="public-drawer-search"><SearchBar locale={locale} testId="public-drawer-search" params={en ? { lang: "en" } : undefined} /></div>
           {navLink(links[0][0], en ? links[0][2] : links[0][1])}
           <details data-public-disclosure className="public-category-menu">
             <summary className="public-nav-control" data-section-active={currentPath.startsWith("/category") || undefined}>
@@ -52,7 +52,7 @@ export function Shell({ locale = "id", categories = [], currentPath = "", childr
           {links.slice(2).map(([href, id, label]) => <div key={href}>{navLink(href, en ? label : id)}</div>)}
         </nav>
         <div className="public-header-tools">
-          <div className="public-header-search"><SearchBar locale={locale} compact params={en ? { lang: "en" } : undefined} /></div>
+          <div className="public-header-search"><SearchBar locale={locale} compact testId="public-header-search" params={en ? { lang: "en" } : undefined} /></div>
           <details data-public-disclosure data-public-translate translate="no" className="notranslate relative">
             <summary className={themeButtonClass + " public-translate-trigger"} aria-label={en ? "Translate" : "Terjemahkan"}>
               <Icon name="globe" />
@@ -83,7 +83,7 @@ export function Shell({ locale = "id", categories = [], currentPath = "", childr
     <button type="button" data-scroll-top className="public-scroll-top fixed z-40 grid size-11 place-items-center rounded-full border border-rule bg-card text-accent shadow-md"
       aria-label={en ? "Back to top" : "Kembali ke atas"}><Icon name="up" /></button>
     <main id="main" tabIndex={-1} className="public-container">{children}</main>
-    <footer className="public-footer">
+    <footer className="public-footer" data-testid="public-site-footer">
       <div className="public-container public-footer-grid">
         <div className="space-y-3">
           <a href={localized("/")} className="public-brand"><span className="public-brand-icon"><Icon name="network" /></span>Learn with Riko</a>
@@ -104,7 +104,7 @@ export function Shell({ locale = "id", categories = [], currentPath = "", childr
       <div className="public-container public-footer-bottom">
         <p>© {new Date().getFullYear()} Learn with Riko</p>
         <div className="flex flex-wrap gap-2">
-          <a className="public-button public-secondary" href={localized("/feedback")}><Icon name="comment" small />{en ? "Send feedback" : "Kirim Feedback"}</a>
+          <a className="public-button public-primary" href={localized("/feedback")}><Icon name="comment" small />{en ? "Send feedback" : "Kirim Feedback"}</a>
           <a className="public-button public-secondary" href={localized("/mau-iklan")}><Icon name="megaphone" small />{en ? "Advertise" : "Pasang Iklan"}</a>
         </div>
       </div>

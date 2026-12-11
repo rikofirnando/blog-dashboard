@@ -20,17 +20,14 @@ export function SubmissionPage({ kind, locale }: { kind: "feedback" | "ad_reques
   const ad = kind === "ad_request";
   const en = locale === "en";
   const title = ad ? en ? "Advertise with us" : "Mau Iklan" : "Feedback";
-  return PublicShell({ locale, currentPath: ad ? "/mau-iklan" : "/feedback", children: <>
+  const page = ad ? "advertise" : "feedback";
+  return PublicShell({ locale, currentPath: ad ? "/mau-iklan" : "/feedback", children: <div className="public-contact-layout">
     <PageBanner icon={ad ? "megaphone" : "comment"} title={title}
       description={ad ? en ? "Reach readers interested in technology and engineering. Choose one or more placements and tell us about your campaign."
         : "Jangkau pembaca yang tertarik pada teknologi dan engineering. Pilih posisi iklan dan ceritakan rencana kampanye Anda."
         : en ? "Have a suggestion or found something that needs fixing? Tell us about it."
           : "Punya saran atau menemukan sesuatu yang perlu diperbaiki? Ceritakan kepada kami."} />
-    <form method="post" action="/api/public/submissions" data-public-submission={kind} className="public-submission" aria-label={title}>
-      <div data-submission-success role="status" className="public-submission-success" hidden>
-        <span className="public-icon-tile"><Icon name="check" /></span>
-        <p>{en ? "Thank you. We received your submission." : "Terima kasih. Kiriman Anda sudah diterima."}</p>
-      </div>
+    <form method="post" action="/api/public/submissions" data-public-submission={kind} data-testid={page + "-contact-form"} className="public-submission" aria-label={title}>
       <div className="public-form-grid">
         <Field id="submission-name" label={en ? "Name" : "Nama"} icon="person">
           <input id="submission-name" name="name" autoComplete={ad ? "organization" : "name"} required
@@ -44,7 +41,7 @@ export function SubmissionPage({ kind, locale }: { kind: "feedback" | "ad_reques
           <input id="submission-phone" name="phone" type="tel" autoComplete="tel" required maxLength={submissionLimits.phone} />
         </Field>}
       </div>
-      {ad ? <fieldset className="public-slots">
+      {ad ? <fieldset className="public-slots" data-testid="advertise-placements-fieldset">
         <legend className="font-semibold">{en ? "Ad placement" : "Posisi Penayangan Iklan"}</legend>
         <div className="public-slot-grid">
           {(Object.keys(bannerSlots) as (keyof typeof bannerSlots)[]).map((key) => {
@@ -70,9 +67,9 @@ export function SubmissionPage({ kind, locale }: { kind: "feedback" | "ad_reques
         </div>
         <p className="mt-3 text-sm text-muted">.png, .jpg, .webp, .gif · {en ? "Up to 2 MB" : "Maksimal 2 MB"}</p>
       </fieldset> : <Field id="submission-category" label={en ? "Category" : "Kategori Masukan"} icon="tag">
-        <select id="submission-category" name="category" required>
+        <select id="submission-category" name="category" required data-testid="feedback-category-select">
           {feedbackCategories.map((label, index) => <option key={label} value={label}>{en ? categoryLabels[index] : label}</option>)}
-        </select>
+        </select><span className="public-field-chevron"><Icon name="chevron" small /></span>
       </Field>}
       <div>
         <Field id="submission-body" label={ad ? en ? "Description" : "Deskripsi" : en ? "Your feedback" : "Deskripsi Saran & Masukan"}
@@ -84,16 +81,22 @@ export function SubmissionPage({ kind, locale }: { kind: "feedback" | "ad_reques
         <p id="submission-counter" data-submission-counter className="mt-2 text-right text-sm tabular-nums text-muted">0 / {submissionLimits.body.max}</p>
       </div>
       <label hidden aria-hidden="true">Company<input name="company" tabIndex={-1} autoComplete="off" /></label>
-      <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" disabled className="public-button public-primary">
+      <div className="public-submission-actions">
+        <button type="submit" disabled className="public-button public-primary" data-testid={page + "-submit-button"}>
           <span data-submission-idle>{ad ? en ? "Submit request" : "Kirim Pengajuan" : en ? "Send feedback" : "Kirim Feedback"}</span>
           <span data-submission-idle><Icon name="arrow" /></span>
           <span data-submission-loading hidden><i className="public-spinner" aria-hidden="true" />{en ? "Sending…" : "Mengirim…"}</span>
         </button>
         <p data-submission-status role="status" className="text-sm text-muted empty:hidden" />
       </div>
+      <div role="status" aria-atomic="true" className="public-submission-result">
+        <div data-submission-success className="public-submission-success" hidden>
+          <span className="public-icon-tile"><Icon name="check" /></span>
+          <p>{en ? "Thank you. We received your submission." : "Terima kasih. Kiriman Anda sudah diterima."}</p>
+        </div>
+      </div>
       <noscript>{en ? "Enable JavaScript to send this form." : "Aktifkan JavaScript untuk mengirim formulir."}</noscript>
     </form>
     <script src="/public-submissions.js" type="module" defer />
-  </> });
+  </div> });
 }

@@ -339,7 +339,7 @@ Halaman `/admin/users` dapat diakses oleh pemegang `user:manage` (secara default
 
 #### 3.6.1 Indeks Blog (`/`)
 - Hero ocean-blue menyediakan pencarian artikel. Beranda menampilkan 12 postingan terbaru, lalu panel Unggulan dan panel kategori terpublikasi dengan maksimal tiga kartu per panel.
-- Kartu beranda dan arsip menampilkan sampul 16:9 atau sampul tipografi, tanggal, estimasi baca, judul, dan kategori yang dapat diklik.
+- Kartu beranda dan arsip menampilkan sampul 16:9 atau ilustrasi geometris jika sampul belum tersedia, tanggal, estimasi baca, judul, dan kategori yang dapat diklik.
 - Filter: `/category/[slug]`, `/tag/[slug]`, `/series/[slug]`, `/lang/en`. Semua filter berupa URL sungguhan agar bisa diindeks dan dibagikan.
 - Arsip `/articles` dan `/category/[slug]` menampilkan 12 kartu per halaman dengan pagination bernomor di tengah.
 - **Pencarian:** `/search?q=` memakai PostgreSQL full-text search (`tsvector` dengan bobot judul > tag > isi; config `simple` + `unaccent` untuk ID, `english` untuk EN), dengan highlight kata yang cocok. Fallback ke `pg_trgm` untuk toleransi salah ketik.
@@ -896,7 +896,7 @@ Setiap fase dianggap selesai jika **Definition of Done (DoD)** terpenuhi: kode l
 - Pengguna dapat menerima preset peran, izin granular, kebijakan 2FA, dan batas sesi. Tester menggunakan tautan aktivasi sekali pakai dengan alamat `.test`. Simulasi menampilkan izin efektif tanpa berpindah akun. Akses audit tetap khusus Super Admin.
 - Verifikasi manual mencakup mengganti grafik dan memilih periode, mengubah atau menghapus reaksi, memberi feedback dan pengajuan iklan, membuka detail lewat lonceng, menyiapkan banner dari pengajuan, serta menyisipkan dan membuka ulang sketsa berukuran kustom.
 
-- Tampilan publik memakai token Ocean Blue di kedua tema. Verifikasi manual dalam ID dan EN mencakup navigasi dan pencarian di ponsel, filter dan urutan arsip, fokus keyboard, formulir feedback dan slot iklan, serta artikel dengan callout, wikilink, kode, tabel, daftar isi, reaksi, dan komentar.
+- Tampilan publik memakai varian token Ocean Blue di kedua tema dan font Geist lokal. Beranda memakai hero berpola jaringan, arsip menggabungkan pencarian dengan filter dan urutan, dan Mau Iklan memakai kartu slot dengan ukuran serta posisi dari konfigurasi. Verifikasi manual dalam ID dan EN mencakup navigasi dan pencarian di ponsel, filter dan urutan arsip, fokus keyboard, formulir feedback dan slot iklan, serta artikel dengan callout, wikilink, kode, tabel, daftar isi, reaksi, dan komentar.
 
 
 ### Pembaruan autentikasi dan dashboard
