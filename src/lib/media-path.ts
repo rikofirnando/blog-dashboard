@@ -27,6 +27,20 @@ export function mediaUrl(path: string) {
   return mediaAssetPattern.test(path) ? "/uploads/" + path : undefined;
 }
 
+export const readingImageSizes = "(min-width: 1024px) 760px, calc(100vw - 2rem)";
+export const cardImageSizes = "(min-width: 1024px) 400px, (min-width: 640px) 50vw, calc(100vw - 2rem)";
+
+export function responsiveImageSources(path: string, variants: unknown, width: number | null) {
+  const original = mediaUrl(path);
+  if (!width || !original || !variants || typeof variants !== "object") return;
+  const sources = Object.entries(variants).flatMap(([size, variant]) => {
+    const url = ["480", "960", "1600"].includes(size) && Number(size) < width
+      && typeof variant === "string" && variant !== path && mediaUrl(variant);
+    return url ? [url + " " + size + "w"] : [];
+  });
+  if (sources.length) return [...sources, original + " " + width + "w"].join(", ");
+}
+
 export function mediaIdFromPath(path: string) {
   return mediaAssetPattern.test(path) ? path.split("/")[2].slice(0, 36) : undefined;
 }
