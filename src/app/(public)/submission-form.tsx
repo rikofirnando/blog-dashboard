@@ -47,7 +47,7 @@ export function SubmissionPage({ kind, locale }: { kind: "feedback" | "ad_reques
           {(Object.keys(bannerSlots) as (keyof typeof bannerSlots)[]).map((key) => {
             const [label, sizes] = bannerSlots[key];
             return <label key={key} className="public-slot">
-              <input className="sr-only" type="checkbox" name="positions" value={key} />
+              <input className="sr-only" type="checkbox" name="positions" value={key} data-testid={`advertise-${key}-checkbox`} />
               <span className="public-slot-card" data-placement-label={en ? placementLabels[key] : label}>
                 <span className="public-slot-wireframe" data-slot={key} aria-hidden="true"><i /><i /><i /></span>
                 <span className="public-slot-name">{en ? placementLabels[key] : label}<span className="public-slot-selected" aria-hidden="true"><Icon name="check" small /></span></span>
@@ -57,10 +57,10 @@ export function SubmissionPage({ kind, locale }: { kind: "feedback" | "ad_reques
           })}
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
-          <button type="button" data-slots-all className="public-button public-secondary">{en ? "Select all slots" : "Pilih Semua Slot"}</button>
-          <button type="button" data-slots-reset className="public-button public-secondary">{en ? "Clear selection" : "Reset Pilihan"}</button>
+          <button type="button" data-slots-all data-testid="advertise-select-all-button" className="public-button public-secondary">{en ? "Select all slots" : "Pilih Semua Slot"}</button>
+          <button type="button" data-slots-reset data-testid="advertise-reset-button" className="public-button public-secondary">{en ? "Clear selection" : "Reset Pilihan"}</button>
         </div>
-        <div className="mt-3 rounded-lg border border-rule bg-paper p-3" aria-live="polite">
+        <div className="mt-3 rounded-lg border border-rule bg-paper p-3" aria-live="polite" aria-atomic="true" data-testid="advertise-placements-summary">
           <p className="font-semibold">{en ? "Selected placements" : "Posisi terpilih"}</p>
           <p className="text-sm text-muted" data-slots-empty>{en ? "Select at least one slot." : "Pilih minimal satu slot."}</p>
           <ul className="space-y-1" data-slots-summary />

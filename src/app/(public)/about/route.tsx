@@ -5,6 +5,7 @@ import { creatorSocials } from "@/lib/admin-input";
 import { profilePhoto } from "@/lib/auth-input";
 import { publicLanguage } from "@/lib/public-input";
 import { publicDocument, publicPage } from "@/server/render/public-document";
+import { siteUrl } from "@/lib/public-seo";
 import { getSiteProfile } from "@/server/services/admin-workspace";
 import { cachedBlogCategories } from "@/server/services/public-cache";
 import { blogCreator } from "@/server/services/public-blog";
@@ -65,7 +66,8 @@ export function GET(request: Request) {
             </a></li>)}</ul>}
         </section>
       </div>
-    </> }), { title: title + " · " + site.title, description: site.description || undefined, language: locale, avatarUrl: avatar },
+    </> }), { title, description: site.about || site.description, language: locale, avatarUrl: avatar,
+      canonical: siteUrl(en ? "/about?lang=en" : "/about") },
     200, "no-cache");
   });
 }

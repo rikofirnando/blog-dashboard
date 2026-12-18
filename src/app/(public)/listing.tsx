@@ -1,22 +1,17 @@
 import { Icon } from "@/components/ui/icon";
-import { publicDocument, publicPage } from "@/server/render/public-document";
+import { publicDocument, publicNotFound, publicPage } from "@/server/render/public-document";
 import { slug } from "@/lib/article-input";
 import { featuredArchive, pageNumber, publicSearch } from "@/lib/public-input";
-import { browsePosts, siteUrl, taxonomies, type BlogFilter } from "@/server/services/public-blog";
+import { collectionIsIndexable, metadataText, siteUrl } from "@/lib/public-seo";
+import { browsePosts, taxonomies, type BlogFilter } from "@/server/services/public-blog";
 import { cachedBlogCategories, cachedBrowse, cachedPublicViewAvailability, cachedTaxonomy } from "@/server/services/public-cache";
-import { Shell, type Locale } from "./shell";
+import type { Locale } from "./shell";
 import { ArticleCards } from "./article-cards";
 import { EmptyState, PageBanner, SearchBar } from "./public-ui";
 import { PublicShell } from "./public-shell";
 
 type Query = Record<string, string | string[] | undefined>;
 export const listingQuery = (request: Request): Query => Object.fromEntries(new URL(request.url).searchParams);
-
-function missing(locale: Locale) {
-  const title = locale === "en" ? "Page not found" : "Halaman tidak ditemukan";
-  return publicDocument(<Shell locale={locale}><h1 className="public-title py-12">{title}</h1></Shell>,
-    { title, language: locale, robots: "noindex" }, 404, "no-store");
-}
 
 type ListingInput = { query: Query; section?: string; keyName?: string };
 export function Listing(input: ListingInput) {
@@ -38,7 +33,7 @@ async function renderListing({ query, section, keyName }: ListingInput) {
     keyName && section && Object.hasOwn(taxonomies, section) && slug.safeParse(keyName).success
       ? cachedTaxonomy(section as keyof typeof taxonomies, keyName) : null,
   ]);
-  if (keyName && !taxonomy) return missing(locale);
+  if (keyName && !taxonomy) return publicNotFound(locale);
 
   const sort = archive && (query.sort === "latest" || query.sort === "reading" || (query.sort === "popular" && hasViews))
     ? query.sort : undefined;
@@ -56,7 +51,7 @@ async function renderListing({ query, section, keyName }: ListingInput) {
   const { rows, count } = searchPage ? search ? await browsePosts(filter) : { rows: [], count: 0 }
     : search ? await browsePosts(filter) : await cachedBrowse(filter);
   const pages = Math.ceil(count / limit);
-  if (archive && page > 1 && page > pages) return missing(locale);
+  if (page > 1 && page > pages) return publicNotFound(locale);
 
   const common: Record<string, string> = en && section !== "en" ? { lang: "en" } : {};
   const scope: Record<string, string> = { ...common, ...(featured && { featured: "true" }) };
@@ -67,6 +62,14 @@ async function renderListing({ query, section, keyName }: ListingInput) {
   };
   const pageUrl = (number: number) => href(pathname, { ...criteria, ...(number > 1 && { page: String(number) }) });
   const number = new Intl.NumberFormat(en ? "en-GB" : "id-ID").format(count);
+  const pageTitle = [title, search, page > 1 ? (en ? "Page " : "Halaman ") + page : undefined].filter(Boolean).join(" · ");
+  const taxonomyDescription = metadataText(taxonomy?.description);
+  const description = [taxonomyDescription ?? pageTitle, taxonomyDescription && page > 1 ? (en ? "Page " : "Halaman ") + page : undefined]
+    .filter(Boolean).join(" · ");
+  const noindex = searchPage || !!search || featured || (!!sort && sort !== "latest") || pathname === "/category"
+    || ((taxonomy || section === "en") && !collectionIsIndexable(section, count));
+  const canonical = siteUrl(sort === "latest" && !search
+    ? href(pathname, { ...scope, ...(page > 1 && { page: String(page) }) }) : pageUrl(page));
 
   return publicDocument(await PublicShell({ locale, currentPath: pathname, categories, adPage: searchPage ? "other" : "archive", children: <>
     <PageBanner title={title} icon={section === "category" ? "folder" : searchPage ? "search" : "articles"}
@@ -102,8 +105,8 @@ async function renderListing({ query, section, keyName }: ListingInput) {
         reset={search || taxonomy ? { href: href(taxonomy && search ? pathname : "/articles", scope),
           label: taxonomy && search ? en ? "Clear search" : "Hapus pencarian" : en ? "Browse all articles" : "Jelajahi Semua Artikel" } : undefined} />}
     {pages > 1 && page <= pages && <ArchivePagination page={page} pages={pages} pageUrl={pageUrl} locale={locale} />}
-  </> }), { title, language: locale, canonical: siteUrl(pageUrl(page)),
-    robots: searchPage || search ? "noindex, follow" : undefined,
+  </> }), { title: pageTitle, language: locale, canonical, description,
+    robots: noindex ? "noindex, follow" : undefined,
   }, 200, searchPage || search || sort || query.page !== undefined || featured ? "no-store" : undefined);
 }
 

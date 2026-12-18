@@ -1,14 +1,15 @@
 import { presentArticleHtml } from "@/server/render/article-presentation";
 import { reactionOptions } from "@/lib/public-engagement";
-import { publicDocument, publicPage } from "@/server/render/public-document";
+import { publicDocument, publicNotFound, publicPage } from "@/server/render/public-document";
 import { ArticleShareBar, ArticleShareDialog } from "@/components/article/share";
 import { Icon } from "@/components/ui/icon";
 import { ArticleCards } from "../../article-cards";
 import { ArticleView } from "@/components/article/presentation";
 import { slug } from "@/lib/article-input";
-import { articleCover, publicRedirect, siteUrl } from "@/server/services/public-blog";
+import { articleCover, publicRedirect } from "@/server/services/public-blog";
+import { articleCanonical, articlePath, metadataText, siteUrl, wibDate } from "@/lib/public-seo";
 import { cachedArticle, cachedArticleLinks } from "@/server/services/public-cache";
-import { formatDate, Shell } from "../../shell";
+import { formatDate } from "../../shell";
 import { PublicShell } from "../../public-shell";
 
 type Props = { params: Promise<{ permalink: string }> };
@@ -21,20 +22,35 @@ export function GET(_request: Request, { params }: Props) {
 async function renderArticle(params: Props["params"]) {
   const key = slug.safeParse((await params).permalink);
   const redirect = key.success ? await publicRedirect(key.data) : undefined;
-  if (redirect) return new Response(null, { status: 301, headers: { Location: "/p/" + redirect, "Cache-Control": "no-store" } });
+  if (redirect) return new Response(null, { status: 301, headers: { Location: articlePath(redirect), "Cache-Control": "no-store" } });
   const article = key.success ? await cachedArticle(key.data) : null;
-  if (!article) return publicDocument(<Shell><h1 className="py-12 text-3xl font-bold">Halaman tidak ditemukan</h1></Shell>,
-    { title: "Halaman tidak ditemukan · Blog Dashboard", robots: "noindex" }, 404, "no-store");
+  if (!article) return publicNotFound();
   const locale = article.language === "en" ? "en" : "id";
   const en = locale === "en";
-  const [{ translations, related }, html] = await Promise.all([
+  const [{ translations, related, previous, next }, html] = await Promise.all([
     cachedArticleLinks(article),
     presentArticleHtml(article.html, locale, { deferVimeo: true }),
   ]);
   const publication = new Date(article.publishedAt!);
-  const updated = new Date(article.updatedAt);
-  const url = article.canonical || siteUrl("/p/" + article.permalink);
+  const updated = new Date(Math.max(+publication, +new Date(article.updatedAt)));
+  const published = wibDate(publication);
+  const modified = wibDate(updated);
+  const ownUrl = siteUrl(articlePath(article.permalink));
+  const url = articleCanonical(article.permalink, article.canonical);
+  const seoTitle = metadataText(article.seoTitle) ?? article.title;
+  const titleDetail = article.matchingTitle === 2 ? article.permalink : article.matchingTitle === 1 ? formatDate(publication, locale) : undefined;
+  const description = metadataText(article.description) ?? metadataText(article.excerpt) ?? metadataText(article.title);
+  const socialImage = siteUrl("/og/" + article.permalink + ".png");
   const cover = articleCover(article);
+  const author = article.author && article.authorId
+    ? { name: article.author.trim(), href: "/author/" + article.authorId + (en ? "?lang=en" : "") } : undefined;
+  const variants = translations.filter((item) => item.language !== locale);
+  const indexableVariants = variants.flatMap((item) => {
+    const href = siteUrl(articlePath(item.permalink));
+    return !item.noindex && articleCanonical(item.permalink, item.canonical) === href ? [[item.language, href]] : [];
+  });
+  const alternate = !article.noindex && url === ownUrl && indexableVariants.length
+    ? { [locale]: ownUrl, ...Object.fromEntries(indexableVariants) } : undefined;
   const category = article.category && article.categorySlug
     ? { name: article.category, href: "/category/" + article.categorySlug + (en ? "?lang=en" : "") }
     : { name: en ? "No category" : "Tanpa kategori" };
@@ -47,9 +63,9 @@ async function renderArticle(params: Props["params"]) {
   const sections = Array.isArray(article.toc) ? (article.toc as { id: string; level: number; text: string }[])
     .filter((entry) => entry.level >= 2 && entry.level <= 6) : [];
   const stats = { "@context": "https://schema.org", "@graph": [
-    { "@type": "BlogPosting", headline: article.title, description: article.description || article.excerpt, inLanguage: locale,
-      author: article.author ? { "@type": "Person", name: article.author } : undefined, datePublished: publication.toISOString(),
-      dateModified: updated.toISOString(), mainEntityOfPage: url, image: siteUrl(cover?.url || "/og/" + article.permalink + ".png") },
+    { "@type": "BlogPosting", headline: article.title, description, inLanguage: locale,
+      author: author?.name ? { "@type": "Person", name: author.name, url: siteUrl(author.href) } : undefined, datePublished: published,
+      dateModified: modified, mainEntityOfPage: url, image: cover ? siteUrl(cover.url) : socialImage },
     { "@type": "BreadcrumbList", itemListElement: [
       { "@type": "ListItem", position: 1, name: en ? "Home" : "Beranda", item: siteUrl(en ? "/?lang=en" : "/") },
       { "@type": "ListItem", position: 2, name: categoryCrumb.name, item: siteUrl(categoryCrumb.href) },
@@ -102,7 +118,6 @@ async function renderArticle(params: Props["params"]) {
     <div data-comment-list aria-live="polite" />
   </section> : null;
   return publicDocument(await PublicShell({ locale, adPage: "article", children: <>
-    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(stats).replace(/</g, "\\u003c") }} />
     {!sections.length && <div data-reading-bar aria-hidden="true" className="fixed inset-x-0 top-0 pointer-events-none z-[51] h-1 origin-left scale-x-0 bg-accent" />}
     <div className="public-article-crumbs">
       <nav aria-label={en ? "Breadcrumb" : "Jejak navigasi"}>
@@ -112,8 +127,8 @@ async function renderArticle(params: Props["params"]) {
           <li className="min-w-0" aria-current="page"><Icon name="next" small /><span className="truncate">{article.title}</span></li>
         </ol>
       </nav>
-      {translations.filter((row) => row.language !== locale).map((row) =>
-        <a key={row.permalink} className="public-pill" href={"/p/" + row.permalink} hrefLang={row.language} lang={row.language}>
+      {variants.map((row) =>
+        <a key={row.permalink} className="public-pill" href={articlePath(row.permalink)} hrefLang={row.language} lang={row.language}>
           <Icon name="globe" small />{row.language === "en" ? "Read in English" : "Baca dalam Bahasa Indonesia"}
         </a>)}
     </div>
@@ -131,13 +146,22 @@ async function renderArticle(params: Props["params"]) {
         </details>
       </aside>}
       <ArticleView prioritizeCover views={article.views} category={category}
-        share={<ArticleShareBar en={en} />} reactions={reactions} afterShare={commentSection} publication={{ value: publication.toISOString(), label: formatDate(publication, locale) }}
-        author={article.author && article.authorId ? { name: article.author, href: "/author/" + article.authorId + (en ? "?lang=en" : "") } : undefined} data={{ title: article.title, language: locale, readingMinutes: article.readingMinutes, html, cover }} />
+        share={<ArticleShareBar en={en} />} reactions={reactions} afterShare={commentSection} publication={{ value: published, label: formatDate(publication, locale) }}
+        author={author} data={{ title: article.title, language: locale, readingMinutes: article.readingMinutes, html, cover }} />
     </div>
     <div className="mx-auto max-w-3xl space-y-7 px-4 sm:px-8">
-      {+updated - +publication >= 86_400_000 && <p className="text-sm text-muted">{en ? "Updated" : "Diperbarui"} <time dateTime={updated.toISOString()}>{formatDate(updated, locale)}</time></p>}
-      {article.seriesSlug && <a className="font-semibold text-accent underline" href={"/series/" + article.seriesSlug}>{article.seriesTitle}</a>}
+      {+updated - +publication >= 86_400_000 && <p className="text-sm text-muted">{en ? "Updated" : "Diperbarui"} <time dateTime={modified}>{formatDate(updated, locale)}</time></p>}
+      {article.seriesSlug && <a className="font-semibold text-accent underline" href={"/series/" + article.seriesSlug + (en ? "?lang=en" : "")}>{article.seriesTitle}</a>}
     </div>
+    {(previous || next) && <nav aria-label={en ? "Adjacent articles" : "Navigasi antarartikel"}
+      data-testid="article-adjacent-navigation" className="mx-auto mt-6 grid max-w-3xl gap-3 sm:grid-cols-2">
+      {([["prev", previous, en ? "Previous article" : "Artikel sebelumnya"],
+        ["next", next, en ? "Next article" : "Artikel berikutnya"]] as const).map(([rel, post, label]) =>
+        post && <a key={rel} rel={rel} href={articlePath(post.permalink)}
+          className="min-w-0 break-words rounded-card border border-rule bg-card p-4 text-accent underline hover:bg-[var(--color-hover)]">
+          <span className="block text-sm text-muted no-underline">{label}</span>{post.title}
+        </a>)}
+    </nav>}
     {related.length > 0 && <section aria-labelledby="related-title" className="my-8 space-y-4">
       <h2 id="related-title" className="font-display text-2xl font-bold">{en ? "Related articles" : "Artikel Terkait"}</h2>
       <ArticleCards rows={related} locale={locale} heading="h3" />
@@ -159,12 +183,10 @@ async function renderArticle(params: Props["params"]) {
     {article.html.includes("<video") && <script src="/article-video.js" defer />}
     {article.commentMode !== "disallow_hide" && <script src="/public-comments.js" defer />}
   </> }), {
-    title: article.seoTitle || article.title,
-    language: locale, canonical: url, description: article.description || article.excerpt || "",
+    title: titleDetail ? seoTitle + " · " + titleDetail : seoTitle,
+    language: locale, canonical: url, description,
     robots: article.noindex ? "noindex, follow" : undefined,
-    image: siteUrl("/og/" + article.permalink + ".png"),
-    published: publication.toISOString(), modified: updated.toISOString(), pdf, pdfOrigins, youtube: html.includes("<article-youtube "),
-    alternate: { [locale]: url, ...Object.fromEntries(translations.filter((item) => item.language !== locale)
-      .map((item) => [item.language, siteUrl("/p/" + item.permalink)])) },
+    image: socialImage, imageAlt: article.title, structuredData: stats,
+    published, modified, pdf, pdfOrigins, youtube: html.includes("<article-youtube "), alternate,
   });
 }

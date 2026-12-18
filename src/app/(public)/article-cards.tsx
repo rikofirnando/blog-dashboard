@@ -3,6 +3,7 @@ import { Icon } from "@/components/ui/icon";
 import { articleCover, type browsePosts } from "@/server/services/public-blog";
 import { formatDate, type Locale } from "./shell";
 import { searchHighlights } from "@/lib/search-highlight";
+import { cardImageSizes } from "@/lib/media-path";
 
 export const coverLinkClass = "block cursor-pointer transition-opacity hover:opacity-85 focus-visible:outline-focus motion-reduce:transition-none";
 
@@ -14,7 +15,7 @@ export function Highlights({ value }: { value: string }) {
 type Row = Awaited<ReturnType<typeof browsePosts>>["rows"][number];
 type Card = Pick<Row, "id" | "title" | "permalink" | "language" | "publishedAt" | "readingMinutes" |
   "category" | "categorySlug" | "coverPath" | "coverAlt" | "width" | "height"> &
-  Partial<Pick<Row, "excerpt" | "highlighted" | "featured" | "views" | "reactions" | "tagLinks">>;
+  Partial<Pick<Row, "excerpt" | "highlighted" | "featured" | "views" | "reactions" | "tagLinks" | "coverMediaAlt" | "variants">>;
 
 export function ArticleCards({ rows, locale = "id", heading: Heading = "h2", search = "", showTags = false }: {
   rows: Card[]; locale?: Locale; heading?: "h2" | "h3"; search?: string; showTags?: boolean;
@@ -29,7 +30,8 @@ export function ArticleCards({ rows, locale = "id", heading: Heading = "h2", sea
       const excerpt = row.highlighted?.includes("⟦") ? row.highlighted : searchHighlights(row.excerpt || "", search);
       return <article key={row.id} lang={row.language} className="public-post-card">
         <a className="public-card-cover" href={href} aria-label={(en ? "Open article: " : "Buka artikel: ") + row.title}>
-          {image ? <img src={image.url} alt={image.alt} width={image.width ?? 1200} height={image.height ?? 675} loading="lazy" decoding="async" />
+          {image ? <img src={image.url} alt={image.alt} width={image.width ?? 1200} height={image.height ?? 675}
+            srcSet={image.srcSet} sizes={image.srcSet ? cardImageSizes : undefined} loading="lazy" decoding="async" />
             : <div className="public-cover-pattern public-motif" data-cover={row.categorySlug ? "category" : "general"} aria-hidden="true"><Icon name={row.categorySlug ? "folder" : "codeBlock"} /></div>}
           {row.readingMinutes > 0 && <span className="public-cover-time"><Icon name="clock" small />{reading}</span>}
         </a>

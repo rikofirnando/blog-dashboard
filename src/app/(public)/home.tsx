@@ -15,7 +15,8 @@ export function Home(request: Request) {
   const page = query.get("page");
   if (page !== null) {
     const number = pageNumber.parse(page);
-    return new Response(null, { status: 308, headers: { Location: number > 1 ? "/articles?page=" + number : "/articles" } });
+    const params = new URLSearchParams({ ...(lang ?? {}), ...(number > 1 && { page: String(number) }) });
+    return new Response(null, { status: 308, headers: { Location: "/articles" + (params.size ? "?" + params : "") } });
   }
   return publicPage(async () => {
     const [latest, featured, categoryRows, categories] = await Promise.all([
@@ -57,6 +58,11 @@ export function Home(request: Request) {
         <SectionHeader id={"category-" + slug} icon="folder" title={rows[0].category} href={"/category/" + slug + (en ? "?lang=en" : "")} locale={locale} />
         <ArticleCards rows={rows} heading="h3" locale={locale} />
       </section>)}</div>
-    </div></Shell>, { title: "Learn with Riko · Blog", canonical: siteUrl(en ? "/?lang=en" : "/"), language: locale });
+    </div></Shell>, {
+      title: en ? "Technology Blog" : "Blog Teknologi",
+      description: en ? "Hands-on guides and field notes on networks, self-hosting, and building for the web." : "Panduan praktis dan catatan lapangan tentang jaringan, self-hosting, dan pengembangan web.",
+      canonical: siteUrl(en ? "/?lang=en" : "/"), language: locale,
+      alternate: { id: siteUrl("/"), en: siteUrl("/?lang=en") },
+    });
   });
 }

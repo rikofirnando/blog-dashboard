@@ -1,10 +1,12 @@
 /* eslint-disable @next/next/no-img-element -- This route renders standalone HTML. */
 import { Icon } from "@/components/ui/icon";
 import { profilePhoto, userId } from "@/lib/auth-input";
+import { cardImageSizes } from "@/lib/media-path";
+import { siteUrl } from "@/lib/public-seo";
 import { authorSearchScope, pageNumber, publicLanguage, publicSearch } from "@/lib/public-input";
 import { articleCover, publicAuthor } from "@/server/services/public-blog";
-import { publicDocument, publicPage } from "@/server/render/public-document";
-import { Shell, formatDate } from "../../shell";
+import { publicDocument, publicNotFound, publicPage } from "@/server/render/public-document";
+import { formatDate } from "../../shell";
 import { coverLinkClass } from "../../article-cards";
 import { PublicShell } from "../../public-shell";
 
@@ -18,16 +20,20 @@ export function GET(request: Request, { params }: Props) {
     const en = locale === "en";
     const search = publicSearch.parse(query.get("q"));
     const scope = authorSearchScope.parse(query.get("scope"));
-    const profile = id.success ? await publicAuthor(id.data, pageNumber.parse(query.get("page")), search, scope) : undefined;
-    if (!profile) return publicDocument(<Shell locale={locale}><h1>{en ? "Author not found" : "Penulis tidak ditemukan"}</h1></Shell>,
-      { title: en ? "Author not found" : "Penulis tidak ditemukan", language: locale }, 404, "no-store");
+    if (!id.success) return publicNotFound(locale);
+    const requestedPage = pageNumber.parse(query.get("page"));
+    const profile = await publicAuthor(id.data, requestedPage, search, scope);
+    if (!profile || requestedPage !== profile.page) return publicNotFound(locale);
 
     const { author, articles, page, pageCount } = profile;
     const avatar = profilePhoto.safeParse(author.avatarUrl).data;
     const initials = author.name.trim().split(/\s+/).slice(0, 2).map((part) => Array.from(part)[0]).join("").toUpperCase();
-    const href = (number: number) => "?" + new URLSearchParams({
-      page: String(number), ...(search && { q: search }), ...(scope === "all" && { scope }), ...(en && { lang: "en" }),
-    });
+    const href = (number: number) => {
+      const params = new URLSearchParams({ ...(en && { lang: "en" }), ...(search && { q: search }),
+        ...(scope === "all" && { scope }), ...(number > 1 && { page: String(number) }) });
+      return "/author/" + id.data + (params.size ? "?" + params : "");
+    };
+    const title = (en ? "Author " : "Penulis ") + author.name + (page > 1 ? (en ? " · Page " : " · Halaman ") + page : "");
     const shown = pageCount <= 7 ? Array.from({ length: pageCount }, (_, index) => index + 1)
       : [...new Set([1, page - 1, page, page + 1, pageCount].filter((number) => number >= 1 && number <= pageCount))];
     const paginationControl = "inline-grid min-h-10 min-w-10 place-items-center rounded-md border border-rule bg-card text-accent hover:bg-[var(--color-hover)]";
@@ -77,6 +83,7 @@ export function GET(request: Request, { params }: Props) {
               return <article key={article.id} lang={article.language} className="min-w-0 overflow-hidden rounded-card border border-rule bg-card">
                 <a className={coverLinkClass + " relative aspect-video bg-paper"} href={"/p/" + article.permalink} aria-label={(en ? "Open article: " : "Buka artikel: ") + article.title}>
                   {image && <img className="size-full object-cover" src={image.url} alt={image.alt}
+                    srcSet={image.srcSet} sizes={image.srcSet ? cardImageSizes : undefined} decoding="async"
                     width={image.width ?? 1200} height={image.height ?? 630} loading="lazy" />}
                   {article.category && <span className="absolute start-3 top-3 rounded-full border border-rule bg-card px-2.5 py-1 text-xs font-semibold text-accent">
                     {article.category}
@@ -114,6 +121,7 @@ export function GET(request: Request, { params }: Props) {
           </nav>}
         </section>
       </div>
-    </> }), { title: author.name + " · Blog Dashboard", language: locale, description: author.bio ?? undefined, avatarUrl: avatar }, 200, "no-cache");
+    </> }), { title, language: locale, description: author.bio, avatarUrl: avatar, canonical: siteUrl(href(page)),
+      robots: search || scope === "all" ? "noindex, follow" : undefined }, 200, "no-cache");
   });
 }

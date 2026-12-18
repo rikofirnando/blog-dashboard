@@ -3,6 +3,7 @@ import { toHtml } from "hast-util-to-html";
 import rehypeParse from "rehype-parse";
 import { unified } from "unified";
 import { headingSlug } from "../../lib/slugs";
+import { readingImageSizes } from "../../lib/media-path";
 import { parseYouTube, youtubePlayerUrl, youtubeWatchUrl } from "../../lib/embeds";
 import { youtubeTitle } from "./youtube-title";
 
@@ -156,6 +157,17 @@ export async function presentArticleHtml(sanitizedHtml: string, locale: "id" | "
       if (node.type === "text") return wikilinks(node.value);
       if (node.type === "doctype") return [];
       if (node.type !== "element") return [node];
+      if (node.tagName === "img") {
+        node.properties.alt ??= "";
+        node.properties.loading = "lazy";
+        node.properties.decoding = "async";
+        if (node.properties.srcSet) node.properties.sizes = readingImageSizes;
+      }
+      if (node.tagName === "a" && String(node.properties.target).toLowerCase() === "_blank") {
+        const rel = Array.isArray(node.properties.rel) ? node.properties.rel : [];
+        node.properties.rel = [...new Set([...rel, "noopener", "noreferrer"])];
+      }
+      if (node.tagName === "pre") node.properties.tabIndex = 0;
       if (node.tagName === "pre" && !("dataMath" in node.properties)) {
         const code = node.children.find((part): part is Element => isElement(part) && part.tagName === "code");
         if (code) {

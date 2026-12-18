@@ -5,7 +5,7 @@ import { renderToHTMLString } from "@tiptap/static-renderer/pm/html-string";
 import { codeLanguage } from "../../lib/code-language";
 import { highlightedCode } from "../../lib/code-highlight";
 import { articleExtensions } from "../../editor/extensions";
-import { mediaUrl } from "../../lib/media-path";
+import { mediaUrl, responsiveImageSources } from "../../lib/media-path";
 import { articleSchema, normalizeArticle } from "./normalize";
 import { sanitizeArticle } from "./sanitize";
 
@@ -20,17 +20,6 @@ export type RenderAsset = {
 
 const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (character) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]!);
-
-function responsiveSources(asset: RenderAsset) {
-  if (!asset.width || !asset.variants || typeof asset.variants !== "object") return;
-  const sources = Object.entries(asset.variants).flatMap(([variant, path]) => {
-    const url = ["480", "960", "1600"].includes(variant) && Number(variant) < asset.width! &&
-      typeof path === "string" && mediaUrl(path);
-    return url ? [url + " " + variant + "w"] : [];
-  });
-  const original = mediaUrl(asset.storagePath);
-  if (sources.length && original) return [...sources, original + " " + asset.width + "w"].join(", ");
-}
 
 async function highlight(node: ProseNode) {
   const { language, filename, lineNumbers, highlightLines, wrapCode } = node.attrs;
@@ -89,7 +78,7 @@ export async function renderArticle(
       if (asset) {
         attrs.src = mediaUrl(asset.storagePath);
         if (node.type === "resizableImage") {
-          attrs.srcset = responsiveSources(asset);
+          attrs.srcset = responsiveImageSources(asset.storagePath, asset.variants, asset.width);
           attrs.pixelWidth = asset.width;
           attrs.pixelHeight = asset.height;
         } else if (node.type === "localVideo") {

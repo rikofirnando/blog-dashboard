@@ -1,11 +1,13 @@
 import type { JSONContent } from "@tiptap/core";
-import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { getDb } from "../../db/client";
 import { articleReactions, articleVisits, categories, media, postRedirects, posts, postTags, series, tags, users } from "../../db/schema";
-import { mediaUrl } from "../../lib/media-path";
+import { mediaUrl, responsiveImageSources } from "../../lib/media-path";
+import { articleCanonical, articlePath, collectionIsIndexable, siteUrl } from "../../lib/public-seo";
 
 export const publicPost = and(eq(posts.status, "published"), isNull(posts.deletedAt), sql`${posts.publishedAt} <= now()`)!;
-export const siteUrl = (path: string) => new URL(path, process.env.APP_URL || "http://localhost:3000").href;
+export { siteUrl };
 const label = sql<string[]>`ARRAY(SELECT ${tags.name} FROM ${postTags} JOIN ${tags} ON ${tags.id} = ${postTags.tagId} WHERE ${postTags.postId} = ${posts.id} ORDER BY ${tags.name})`;
 const tagLinks = sql<{ name: string; slug: string }[]>`COALESCE((SELECT jsonb_agg(jsonb_build_object('name', ${tags.name}, 'slug', ${tags.slug}) ORDER BY ${tags.name})
  FROM ${tags} JOIN ${postTags} ON ${postTags.tagId} = ${tags.id} WHERE ${postTags.postId} = ${posts.id}), '[]'::jsonb)`;
@@ -15,7 +17,7 @@ const reactionCount = sql<number | null>`(SELECT nullif(count(*), 0) FROM ${arti
 const cardFields = {
   id: posts.id, title: posts.title, permalink: posts.permalink, language: posts.language, publishedAt: posts.publishedAt,
   readingMinutes: posts.readingMinutes,
-  coverAlt: posts.coverAlt, coverPath: media.storagePath, variants: media.variants, width: media.width, height: media.height,
+  coverAlt: posts.coverAlt, coverMediaAlt: media.altText, coverPath: media.storagePath, variants: media.variants, width: media.width, height: media.height,
 };
 const fields = {
   ...cardFields, authorId: posts.authorId, updatedAt: posts.updatedAt, excerpt: posts.excerpt, featured: posts.isFeatured,
@@ -27,7 +29,7 @@ export const taxonomies = { category: categories, tag: tags, series };
 export async function publicTaxonomy(kind: keyof typeof taxonomies, slug: string) {
   const table = taxonomies[kind];
   const [row] = await getDb().select({
-    id: table.id, title: "title" in table ? table.title : table.name,
+    id: table.id, title: "title" in table ? table.title : table.name, description: table.description,
   }).from(table).where(eq(table.slug, slug));
   return row;
 }
@@ -89,7 +91,7 @@ export async function publicCategoryPreviews() {
     .where(and(publicPost, eq(posts.categoryId, categories.id)))
     .orderBy(desc(posts.publishedAt), asc(posts.id)).limit(3).as("preview");
   return db.select({ id: preview.id, title: preview.title, permalink: preview.permalink, language: preview.language,
-    publishedAt: preview.publishedAt, readingMinutes: preview.readingMinutes, coverAlt: preview.coverAlt,
+    publishedAt: preview.publishedAt, readingMinutes: preview.readingMinutes, coverAlt: preview.coverAlt, coverMediaAlt: preview.coverMediaAlt, variants: preview.variants,
     coverPath: preview.coverPath, excerpt: preview.excerpt, views: preview.views, reactions: preview.reactions, width: preview.width, height: preview.height, category: categories.name, categorySlug: categories.slug })
     .from(categories).innerJoinLateral(preview, sql`true`)
     .orderBy(asc(categories.name), asc(categories.slug), desc(preview.publishedAt), asc(preview.id));
@@ -97,9 +99,19 @@ export async function publicCategoryPreviews() {
 
 export async function readPublicArticle(permalink: string) {
   const db = getDb();
+  const competing = alias(posts, "competing_title");
+  const seoText = (title: SQLWrapper, override: SQLWrapper) =>
+    sql`lower(btrim(regexp_replace(coalesce(nullif(btrim(${override}), ''), ${title}), '[[:space:]]+', ' ', 'g')))`;
+  const dateInWib = (date: SQLWrapper) => sql`(${date} AT TIME ZONE 'Asia/Jakarta')::date`;
+  const matchingTitle = sql<number>`(SELECT coalesce(max(
+    CASE WHEN ${dateInWib(competing.publishedAt)} = ${dateInWib(posts.publishedAt)} THEN 2 ELSE 1 END), 0)
+    FROM ${posts} AS ${sql.identifier("competing_title")}
+    WHERE ${competing.id} <> ${posts.id} AND ${competing.status} = 'published'
+      AND ${competing.deletedAt} IS NULL AND ${competing.publishedAt} <= now() AND ${competing.noindex} = false
+      AND ${seoText(competing.title, competing.seoTitle)} = ${seoText(posts.title, posts.seoTitle)})`;
   const [entry] = await db.select({
     ...fields, views: viewCount, author: users.name, authorId: users.id, html: posts.contentHtml, toc: posts.toc, seoTitle: posts.seoTitle, description: posts.metaDescription,
-    canonical: posts.canonicalUrl, noindex: posts.noindex, commentMode: posts.commentMode, categoryId: posts.categoryId,
+    canonical: posts.canonicalUrl, noindex: posts.noindex, matchingTitle, commentMode: posts.commentMode, categoryId: posts.categoryId,
     seriesId: posts.seriesId, seriesTitle: series.title, seriesSlug: series.slug, group: posts.translationGroupId,
   }).from(posts).leftJoin(categories, eq(categories.id, posts.categoryId)).leftJoin(media, cover)
     .leftJoin(users, eq(posts.authorId, users.id)).leftJoin(series, eq(posts.seriesId, series.id))
@@ -122,34 +134,57 @@ export async function articleLinks(article: PublicArticle) {
   const sameTags = sql<number>`(SELECT count(*) FROM ${postTags} pt WHERE pt.post_id=${posts.id}
     AND pt.tag_id IN (SELECT tag_id FROM post_tags WHERE post_id=${article.id}))`;
   const sameCategory = article.categoryId ? eq(posts.categoryId, article.categoryId) : sql`false`;
-  const [translations, related] = await Promise.all([
-    article.group ? db.select(mini).from(posts).where(and(publicPost, eq(posts.translationGroupId, article.group))) : [],
+  const publicationOrder = sql`(${posts.publishedAt}, ${posts.id})`;
+  const current = sql`(SELECT current_post.published_at, current_post.id FROM posts current_post WHERE current_post.id = ${article.id})`;
+  const nearby = and(publicPost, eq(posts.language, article.language), eq(posts.noindex, false));
+  const [translations, related, [previous], [next]] = await Promise.all([
+    article.group ? db.select({ ...mini, canonical: posts.canonicalUrl, noindex: posts.noindex }).from(posts)
+      .where(and(publicPost, eq(posts.translationGroupId, article.group))) : [],
     db.select({ ...cardFields, excerpt: posts.excerpt, views: viewCount, reactions: reactionCount, category: categories.name, categorySlug: categories.slug }).from(posts)
       .leftJoin(categories, eq(categories.id, posts.categoryId)).leftJoin(media, cover)
       .where(and(publicPost, sql`${posts.id} <> ${article.id}`))
       .orderBy(sql`${sameTags} DESC`, sql`CASE WHEN ${sameCategory} THEN 1 ELSE 0 END DESC`,
         sql`CASE WHEN ${posts.language} = ${article.language} THEN 1 ELSE 0 END DESC`, desc(posts.publishedAt), asc(posts.id)).limit(3),
+    db.select(mini).from(posts).where(and(nearby, sql`${publicationOrder} < ${current}`))
+      .orderBy(desc(posts.publishedAt), desc(posts.id)).limit(1),
+    db.select(mini).from(posts).where(and(nearby, sql`${publicationOrder} > ${current}`))
+      .orderBy(asc(posts.publishedAt), asc(posts.id)).limit(1),
   ]);
-  return { translations, related };
+  return { translations, related, previous, next };
 }
 
-export function articleCover(row: { coverPath: string | null; coverAlt: string | null; width: number | null; height: number | null }) {
-  const url = row.coverPath ? mediaUrl(row.coverPath) : undefined;
-  return url ? { url, alt: row.coverAlt ?? "", width: row.width, height: row.height } : undefined;
+export function articleCover(row: { coverPath: string | null; coverAlt: string | null; coverMediaAlt?: string | null;
+  variants?: unknown; width: number | null; height: number | null }) {
+  if (!row.coverPath) return;
+  const url = mediaUrl(row.coverPath);
+  if (url) return { url, alt: row.coverAlt ?? row.coverMediaAlt ?? "", width: row.width, height: row.height,
+    srcSet: responsiveImageSources(row.coverPath, row.variants, row.width) };
 }
 
 export async function sitemapItems() {
   const db = getDb();
-  const [articles, groups, labels, sequences] = await Promise.all([
-    db.select({ permalink: posts.permalink, updatedAt: posts.updatedAt }).from(posts).where(and(publicPost, eq(posts.noindex, false))),
-    db.select({ slug: categories.slug }).from(categories),
-    db.select({ slug: tags.slug }).from(tags),
-    db.select({ slug: series.slug }).from(series),
+  const count = sql<number>`count(*)::int`;
+  const [articles, groups, labels, sequences, [english]] = await Promise.all([
+    db.select({ permalink: posts.permalink, canonical: posts.canonicalUrl,
+      lastModified: sql<Date>`greatest(${posts.updatedAt}, ${posts.publishedAt})`.mapWith(posts.updatedAt) })
+      .from(posts).where(and(publicPost, eq(posts.noindex, false))).orderBy(asc(posts.permalink)),
+    db.select({ slug: categories.slug, count }).from(categories)
+      .innerJoin(posts, and(publicPost, eq(posts.categoryId, categories.id))).groupBy(categories.slug).orderBy(categories.slug),
+    db.select({ slug: tags.slug, count }).from(tags).innerJoin(postTags, eq(postTags.tagId, tags.id))
+      .innerJoin(posts, and(publicPost, eq(posts.id, postTags.postId))).groupBy(tags.slug).orderBy(tags.slug),
+    db.select({ slug: series.slug, count }).from(series)
+      .innerJoin(posts, and(publicPost, eq(posts.seriesId, series.id))).groupBy(series.slug).orderBy(series.slug),
+    db.select({ id: posts.id }).from(posts).where(and(publicPost, eq(posts.language, "en"))).limit(1),
   ]);
-  return [{ url: siteUrl("/") }, { url: siteUrl("/articles") }, { url: siteUrl("/lang/en") }, ...articles.map((item) => ({
-    url: siteUrl("/p/" + item.permalink), lastModified: item.updatedAt,
-  })), ...[["category", groups], ["tag", labels], ["series", sequences]].flatMap(([kind, rows]) =>
-    (rows as { slug: string }[]).map(({ slug }) => ({ url: siteUrl("/" + kind + "/" + slug) })))];
+  return [
+    ...["/", "/about", "/privacy", "/articles", ...(english ? ["/lang/en"] : [])].map((path) => ({ url: siteUrl(path) })),
+    ...articles.flatMap(({ permalink, canonical, lastModified }) => {
+      const url = siteUrl(articlePath(permalink));
+      return articleCanonical(permalink, canonical) === url ? [{ url, lastModified }] : [];
+    }),
+    ...Object.entries({ category: groups, tag: labels, series: sequences }).flatMap(([kind, rows]) =>
+      rows.filter((row) => collectionIsIndexable(kind, row.count)).map(({ slug }) => ({ url: siteUrl("/" + kind + "/" + slug) }))),
+  ];
 }
 
 export async function publicRedirect(previous: string) {
