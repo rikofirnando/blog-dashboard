@@ -18,10 +18,18 @@ function initializeTranslation() {
     languages.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.translateLanguage === selected)));
   }
   target.addEventListener("change", (event) => showLanguage(event.target.value?.split("|").at(-1)));
-  for (const button of languages) button.addEventListener("click", () => {
+  control.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-translate-language]");
+    if (!button) return;
     const selected = button.dataset.translateLanguage;
     if (selected === language) {
       control.querySelector("[data-translate-reset]").click();
+      return;
+    }
+    const option = target.querySelector("select");
+    if (button.dataset.option && option) {
+      option.value = button.dataset.option;
+      option.dispatchEvent(new Event("change", { bubbles: true }));
       return;
     }
     if (window.__GT?.translator) {
@@ -79,8 +87,36 @@ function initializeTranslation() {
       const select = target.querySelector("select");
       if (!select) return;
       select.setAttribute("aria-label", window.gtranslateSettings.select_language_label);
+      const flags = {
+        fr: ["#002395","white","#ed2939"], it: ["#009246","white","#ce2b37"],
+        de: ["black","#d00","#ffce00"], nl: ["#ae1c28","white","#21468b"],
+        ru: ["white","#0039a6","#d52b1e"], uk: ["#0057b7","#ffdd00"],
+        pl: ["white","#dc143c"],
+      };
+      for (const option of select.options) {
+        const code = option.value.split("|").at(-1);
+        if (!Object.hasOwn(flags, code) || languages.some(item => item.lang === code)) continue;
+        const button = languages[0].cloneNode(false);
+        button.lang = button.dataset.translateLanguage = code;
+        button.dataset.testid = "public-language-" + code + "-button";
+        button.dataset.option = option.value;
+        const svg = languages[0].querySelector("svg").cloneNode(false);
+        const vertical = code === "fr" || code === "it";
+        const colors = flags[code];
+        colors.forEach((color, index) => {
+          const rect = document.createElementNS(svg.namespaceURI, "rect");
+          rect.setAttribute("width", vertical ? 20 / colors.length : 20);
+          rect.setAttribute("height", vertical ? 14 : 14 / colors.length);
+          rect.setAttribute(vertical ? "x" : "y", index * (vertical ? 20 : 14) / colors.length);
+          rect.setAttribute("fill", color);
+          svg.append(rect);
+        });
+        button.append(svg, option.textContent);
+        control.querySelector(".public-language-panel").insertBefore(button, target.parentElement);
+        languages.push(button);
+      }
       status.textContent = "";
-      showLanguage(select.value?.split("|").at(-1));
+      showLanguage(select.value?.split("|").at(-1) || language);
       clearTimeout(timeout);
       observer.disconnect();
     });

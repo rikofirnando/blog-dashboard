@@ -1,3 +1,4 @@
+import { runNewsletter } from "../server/services/newsletter";
 import { channels, notifyRegistration, notifySubmission } from "../server/services/submission-delivery";
 import { purgeInput } from "../lib/public-input";
 import { refreshPublicCache } from "./public-cache-job";
@@ -14,6 +15,8 @@ import { stagingKeyPattern } from "./storage";
 
 export async function registerJobs(boss: PgBoss) {
   await prepareQueues(boss);
+  await boss.work(jobNames.newsletter, async () => { await runNewsletter(); });
+  await boss.schedule(jobNames.newsletter, "0 8 * * *", {}, { tz: "Asia/Jakarta" });
 
   const item = z.object({ id: z.uuid() });
   const removal = z.object({

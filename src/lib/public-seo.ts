@@ -1,5 +1,6 @@
 const defaultOrigin = "https://blog.learnwithriko.my.id";
 export const blogBrand = "Learn with Riko";
+export const feedTitles = { rss: blogBrand + " RSS", atom: blogBrand + " Atom" };
 export const defaultSocialImage = "/og/_site.png";
 
 export const siteUrl = (path: string) => new URL(path, process.env.APP_URL || defaultOrigin).href;

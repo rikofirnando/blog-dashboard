@@ -58,7 +58,8 @@
   function watchHeadings() {
     intersection?.disconnect();
     if (!index.length) return;
-    headingOffset = parseFloat(getComputedStyle(index[0][0]).scrollMarginTop) || 0;
+    headingOffset = (parseFloat(getComputedStyle(index[0][0]).scrollMarginTop) || 0) +
+      (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0);
     if ("IntersectionObserver" in window) {
       const offset = Math.min(innerHeight - 2, Math.round(headingOffset));
       intersection = new IntersectionObserver(updateCurrent, { rootMargin: `-${offset}px 0px 0px 0px` });
@@ -68,7 +69,7 @@
   }
   function schedule() { if (!frame) frame = requestAnimationFrame(update); }
   addEventListener("scroll", schedule, { passive: true });
-  const wide = matchMedia("(min-width: 1024px)");
+  const wide = matchMedia("(min-width: 1280px)");
   const details = toc?.closest("details");
   const syncToc = () => { if (details) details.open = wide.matches; };
   wide.addEventListener("change", syncToc);

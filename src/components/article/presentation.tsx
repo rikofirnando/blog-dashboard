@@ -16,12 +16,12 @@ export function ArticleView({ data, locale = data.language, prioritizeCover = fa
           {new Intl.NumberFormat(locale === "en" ? "en-GB" : "id-ID").format(views)} {locale === "en" ? "views" : "tayangan"}</span>}
         {author && <a className="public-pill" href={author.href}><Icon name="person" small />{author.name}</a>}
       </div>
-      {share && <><hr className="my-4 border-rule" />{share}</>}
+
     </header>
     {data.cover && <picture><img src={data.cover.url} alt={data.cover.alt} width={data.cover.width ?? 1200} height={data.cover.height ?? 630}
       fetchPriority={prioritizeCover ? "high" : undefined} decoding="async" className="mb-6 h-auto max-w-full rounded-card" /></picture>}
     <div className="article-body article-reading" data-article-body dangerouslySetInnerHTML={{ __html: data.html }} />
-    {share && <div className="mt-8 grid gap-4 rounded-card border border-rule bg-card p-4">{reactions}{share}</div>}
+    {share && <div className="mt-8 grid gap-4">{reactions}{share}</div>}
     {afterShare}
   </article>;
 }

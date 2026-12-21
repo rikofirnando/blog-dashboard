@@ -724,3 +724,20 @@ export const submissionReplies = pgTable('submission_replies', {
 });
 
 export * from './practice-schema';
+
+export const newsletterSubscribers = pgTable('newsletter_subscribers', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  email: varchar('email', { length: 254 }).notNull().unique(),
+  status: text('status', { enum: ['pending', 'active', 'unsubscribed'] }).notNull().default('pending'),
+  confirmTokenHash: text('confirm_token_hash').unique(),
+  unsubscribeTokenHash: text('unsubscribe_token_hash').unique(),
+  subscribedAt: timestamp('subscribed_at', { withTimezone: true }).notNull().defaultNow(),
+  confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
+  unsubscribedAt: timestamp('unsubscribed_at', { withTimezone: true }),
+  lastNotifiedAt: timestamp('last_notified_at', { withTimezone: true }),
+  lastAttemptAt: timestamp('last_attempt_at', { withTimezone: true }),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  check('newsletter_email_normalized', sql`${table.email} = lower(btrim(${table.email}))`),
+  check('newsletter_status_check', sql`${table.status} IN ('pending','active','unsubscribed')`),
+]);

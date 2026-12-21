@@ -1,10 +1,14 @@
 (() => {
   const root = document.documentElement;
   const key = "theme";
+  const system = matchMedia("(prefers-color-scheme: dark)");
   const applyStored = () => {
-    try { root.dataset.theme = localStorage.getItem(key) === "dark" ? "dark" : "light"; } catch {}
+    let choice;
+    try { choice = localStorage.getItem(key); } catch {}
+    root.dataset.theme = choice === "dark" || choice === "light" ? choice : system.matches ? "dark" : "light";
   };
   applyStored();
+  system.addEventListener("change", applyStored);
   addEventListener("storage", (event) => { if (event.key === key || event.key === null) applyStored(); });
   addEventListener("pageshow", applyStored);
   document.addEventListener("DOMContentLoaded", () => {

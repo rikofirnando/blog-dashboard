@@ -15,7 +15,7 @@ const lessons = [
   },
   {
     key: "api", url: "/api", icon: "codeBlock", title: "API Testing",
-    intro: ["Latih validasi status HTTP, envelope JSON, dan akses dengan Bearer token.", "Practice validating HTTP status, the JSON envelope, and Bearer token access."],
+    intro: ["Split API Console dengan Authorize Bearer, Auto-Assertion QA, dan OpenAPI JSON. Cek hasilnya di Shop & Orders.", "Split API Console with Bearer authorization, QA auto-assertions and OpenAPI JSON. Verify in Shop & Orders."],
     positive: ["Ambil 10 produk, cek urutan ID, dan cocokkan limit, offset, dan total.", "Fetch 10 products and check ID order, limit, offset, and total."],
     negative: ["Coba ubah produk seed dan periksa respons 403 SEED_PRODUCT_READONLY.", "Try to update a seed product and verify the 403 SEED_PRODUCT_READONLY response."],
     action: ["Buka latihan API", "Open API practice"],
@@ -43,8 +43,8 @@ function Scenario({ lesson, locale }: { lesson: typeof lessons[number]; locale: 
 export function Hub({ locale }: { locale: Locale }) {
   const t = (id: string, en: string) => translate(locale, id, en);
   return <section className="space-y-6">
-    <header className="rounded-card border border-rule bg-card px-6 py-9 sm:px-10 sm:py-12">
-      <h1 className="max-w-3xl font-display text-4xl font-bold tracking-tight sm:text-6xl">{t("Lab Latihan QA", "QA Practice Lab")}</h1>
+    <header className="public-open"><span className="public-eyebrow">{t("Praktik QA", "QA Practice")}</span>
+      <h1 className="max-w-3xl font-display text-4xl font-bold tracking-tight sm:text-6xl">{t("Lab Latihan ", "QA Practice ")}<span className="text-accent">{t("QA", "Lab")}</span></h1>
       <p className="mt-4 max-w-2xl text-lg text-muted">{t("Mentoring QA dengan mini marketplace yang bisa diuji dari UI hingga API. Pilih modul untuk mulai berlatih.",
         "A mini marketplace for QA mentoring, from UI flows to API checks. Choose a module to get started.")}</p>
     </header>

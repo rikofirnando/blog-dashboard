@@ -84,8 +84,8 @@ export function Inspector() {
           try { localStorage.setItem(preference, String(next)); } catch {}
         }} />{t("Inspector data-testid", "data-testid Inspector")}
     </label>
-    {enabled && <p className="text-sm text-muted">{t("Arahkan pointer atau fokuskan elemen, lalu klik untuk menyalin locator. Gunakan Ctrl/Cmd + klik untuk membuka tautan.",
-      "Hover over or focus an element, then activate it to copy a locator. Use Ctrl/Cmd + click to open a link.")}</p>}
+    <div className="inspector-help" aria-hidden={!enabled}><p className="text-sm text-muted">{t("Arahkan pointer atau fokuskan elemen, lalu klik untuk menyalin locator. Gunakan Ctrl/Cmd + klik untuk membuka tautan.",
+      "Hover over or focus an element, then activate it to copy a locator. Use Ctrl/Cmd + click to open a link.")}</p></div>
     {enabled && target && <div aria-hidden="true" className="pointer-events-none fixed z-[65] border-2 border-accent bg-accent/10"
       style={{ top: target.rect.top, left: target.rect.left, width: target.rect.width, height: target.rect.height }}>
       <span className="absolute left-0 top-0 max-w-[90vw] break-all rounded-sm bg-accent px-1 font-mono text-xs text-[var(--color-on-accent)]">{target.id}</span>

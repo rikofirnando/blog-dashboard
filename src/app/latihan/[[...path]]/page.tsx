@@ -1,7 +1,9 @@
+import { cachedPostCount, cachedBlogCategories } from "@/server/services/public-cache";
+import { getSiteProfile } from "@/server/services/admin-workspace";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import Script from "next/script";
+import { ShellScript } from "@/app/(public)/shell-script";
 import { Shell } from "@/app/(public)/shell";
 import { ThemeToggle } from "@/app/(public)/theme-toggle";
 import "../../../../public/fonts/ocean-blue.css";
@@ -17,6 +19,7 @@ import { Hub, ModulePage } from "../hub";
 import { Inspector } from "../inspector";
 import { LabNavigation } from "../navigation";
 import { WorkspaceReset } from "../reset";
+import { Workbench } from "../workbench";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -40,7 +43,10 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
 const sections = new Set(["hub", "shop", "cart", "checkout", "orders", "register", "login", "api", "performance"]);
 
 export default async function PracticePage({ params, searchParams }: Props) {
-  const [route, query, { enabled }] = await Promise.all([params, searchParams, readPracticeSettings()]);
+  const [route, query, { enabled }, topics, total, email] = await Promise.all([
+    params, searchParams, readPracticeSettings(), cachedBlogCategories().catch(() => []), cachedPostCount().catch(() => undefined),
+    getSiteProfile().then(site => site.email).catch(() => ""),
+  ]);
   const path = route.path ?? [];
   const [section = "hub", rawId] = path;
   const id = idParam.safeParse(rawId).data;
@@ -64,15 +70,15 @@ export default async function PracticePage({ params, searchParams }: Props) {
     orders: id ? <OrderDetail id={id} simulationError={query.simulation === "error"} /> : <OrdersPage page={page} />,
     register: <PracticeAccount register />,
     login: <PracticeAccount register={false} registered={query.registered === "1"} />,
-    api: <ModulePage locale={locale} performance={false} />,
+    api: <Workbench key={string("tag")} initialTag={string("tag")} />,
     performance: <ModulePage locale={locale} performance />,
   }[section];
   const url = path.length ? "/" + path.join("/") : "";
   const preservedQuery = Object.fromEntries(Object.entries(query).filter(([key, value]) => key !== "lang" && typeof value === "string")) as Record<string, string>;
-  return <Shell currentPath="/latihan" locale={locale} themeControl={<ThemeToggle locale={locale} testId="practice-theme-toggle-button" />} localeLinks={{
+  return <Shell total={total} categories={topics} email={email} newsletter={section !== "login" && section !== "register"} currentPath="/latihan" locale={locale} themeControl={<ThemeToggle locale={locale} testId="practice-theme-toggle-button" />} localeLinks={{
     id: practiceHref("id", url, preservedQuery), en: practiceHref("en", url, preservedQuery),
   }}>
-    <Script src="/public-shell.js" strategy="afterInteractive" />
+    <ShellScript />
     <div className="space-y-5 py-6 sm:space-y-7 sm:py-9">
       <aside className="flex items-start gap-2 rounded-md border border-rule bg-card p-3 text-sm font-medium" data-testid="practice-simulation-banner">
         {t("Lingkungan simulasi, tidak ada transaksi uang sungguhan. Jangan memakai kata sandi atau data asli Anda.",
@@ -80,6 +86,7 @@ export default async function PracticePage({ params, searchParams }: Props) {
       </aside>
       {enabled ? <PracticeClient locale={locale}>
         <LabNavigation section={section} />
+        {["shop", "orders", "cart"].includes(section) && <Link className="block text-right text-sm font-semibold text-accent underline underline-offset-4" data-testid={section + "-api-link"} href={practiceHref(locale, "/api", { tag: section === "shop" ? "products" : section })}>{t("Uji di API →", "Test in API →")}</Link>}
         {content}
         <div className="flex flex-wrap items-start justify-between gap-4 rounded-card border border-rule bg-card p-4">
           <Inspector />

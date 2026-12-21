@@ -10,7 +10,7 @@ import { eq, like } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { getDb, getPool } from "../../src/db/client";
-import { articleReactions, articleVisits, authRateLimits, categories, comments, permissions, posts, publicSubmissions, sessions, userPermissions, users } from "../../src/db/schema";
+import { articleReactions, articleVisits, authRateLimits, categories, comments, permissions, postRedirects, posts, postTags, publicSubmissions, sessions, tags, userPermissions, users } from "../../src/db/schema";
 import { permissionCatalog } from "../../src/lib/permissions";
 import { moderationInput } from "../../src/lib/public-input";
 import { requireSession } from "../../src/server/auth/session";
@@ -18,7 +18,7 @@ import { markNotificationsRead, readNotifications } from "../../src/server/servi
 import { digest, newToken } from "../../src/server/auth/crypto";
 import { commentSettings, likeComment, moderate, readComments, submitComment, verifyTurnstile } from "../../src/server/services/comments";
 import { issueCommentChallenge } from "../../src/server/services/comment-challenge";
-import { browsePosts, hasPublicArticleViews, publicBlogCategories, readPublicArticle } from "../../src/server/services/public-blog";
+import { browsePosts, hasPublicArticleViews, publicBlogCategories, publicBlogTags, publicPostCount, publicCategoryPreviews, readPublicArticle, sitemapItems } from "../../src/server/services/public-blog";
 import { notifySubmission, saveSubmissionDelivery } from "../../src/server/services/submission-delivery";
 import { stopJobClient } from "../../src/worker/queues";
 
@@ -371,5 +371,39 @@ it("mengurutkan arsip publik dari kunjungan dan waktu baca yang tersimpan", asyn
   const reading = await browsePosts({ ...filter, sort: "reading" });
   expect(reading.rows.map(({ permalink }) => permalink)).toEqual([short.permalink, popular.permalink, unread.permalink]);
   await expect(hasPublicArticleViews()).resolves.toBe(true);
+  const [tag] = await db.insert(tags).values({ name: "Topik arsip", slug: "topik-arsip" }).returning();
+  await db.insert(postTags).values([popular, draft].map(({ id }) => ({ postId: id, tagId: tag.id })));
+  expect(await publicBlogTags()).toContainEqual({ name: tag.name, slug: tag.slug, count: 1 });
+  expect(await publicPostCount()).toBe((await browsePosts()).count);
+  const filtered = await browsePosts({ ...filter, tag: tag.id });
+  expect(filtered.rows.map(row => row.id)).toEqual([popular.id]);
+  const previews = (await publicCategoryPreviews()).filter(row => row.categorySlug === category.slug);
+  expect(previews.map(row => row.id).sort()).toEqual([short.id, popular.id, unread.id].sort());
   expect(await publicBlogCategories()).toContainEqual({ slug: "urutan", name: "Urutan", count: 3 });
+});
+
+it("mencantumkan URL kanonis yang dapat dibuka di sitemap", async () => {
+  const db = getDb();
+  const publishedAt = new Date("2026-01-01T00:00:00Z");
+  const updatedAt = new Date("2026-01-02T00:00:00Z");
+  const [category] = await db.insert(categories).values({ name: "Kosong", slug: "sitemap-kosong" }).returning();
+  const [thinTag] = await db.insert(tags).values({ name: "Tag tunggal", slug: "sitemap-tunggal" }).returning();
+  const article = { title: "Kompas", status: "published" as const, publishedAt, updatedAt,
+    contentJson: { type: "doc" }, contentHtml: "<p>Kompas</p>" };
+  const [canonical] = await db.insert(posts).values([
+    { ...article, permalink: "sitemap-kanonis", canonicalUrl: "https://blog.test/sitemap-kanonis.html" },
+    { ...article, permalink: "sitemap-draf", status: "draft", categoryId: category.id },
+    { ...article, permalink: "sitemap-noindex", noindex: true },
+    { ...article, permalink: "sitemap-duplikat", canonicalUrl: "https://blog.test/p/sitemap-kanonis" },
+    { ...article, permalink: "sitemap-redirect" },
+    { ...article, permalink: "sitemap-alias.html" },
+  ]).returning({ id: posts.id });
+  await db.insert(postRedirects).values({ oldPermalink: "sitemap-redirect", postId: canonical.id });
+  await db.insert(postTags).values({ postId: canonical.id, tagId: thinTag.id });
+
+  const [articleDates] = await db.select({ updatedAt: posts.updatedAt }).from(posts).where(eq(posts.id, canonical.id));
+  const sitemap = await sitemapItems();
+  expect(sitemap.filter(({ url }) => url.includes("/sitemap-"))).toEqual([
+    { url: "https://blog.test/p/sitemap-kanonis", lastModified: articleDates.updatedAt },
+  ]);
 });

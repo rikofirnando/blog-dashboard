@@ -1,3 +1,4 @@
+import { socials } from "../../src/lib/site-social";
 import { randomUUID } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import AxeBuilder from "@axe-core/playwright";
@@ -250,9 +251,9 @@ test("beranda, kategori, dan arsip memakai kartu yang sama serta pagination 12 a
     await expect(categoryPanel.locator("article")).toHaveCount(3);
     await expect(page.getByRole("region", { name: "Unggulan", exact: true }).getByRole("link", { name: "Arsip 13", exact: true })).toBeVisible();
     await expect(latest.getByRole("link", { name: "Arsip 13", exact: true })).toHaveCount(0);
-    await expect(latest.locator(".blog-cover-fallback").first()).toBeVisible();
-    await expect(latest.locator("article").first()).toContainText("5 menit baca");
-    await expect(page.getByRole("searchbox", { name: "Cari artikel" })).toBeVisible();
+    await expect(latest.locator(".public-cover-pattern").first()).toBeVisible();
+    await expect(latest.locator("article").first().getByText("5 menit baca", { exact: true })).toHaveCount(1);
+    await expect(page.getByTestId("home-articles-search").getByRole("searchbox")).toBeVisible();
     const navigation = page.getByRole("navigation", { name: "Navigasi utama" });
     const header = await page.locator("header").first().boundingBox();
     const nav = await navigation.boundingBox();
@@ -261,7 +262,7 @@ test("beranda, kategori, dan arsip memakai kartu yang sama serta pagination 12 a
     await expect(navigation.getByRole("link", { name: "Kategori Arsip" })).toBeVisible();
     await expect(navigation.getByRole("link", { name: "Kategori Draf" })).toHaveCount(0);
 
-    await categoryPanel.getByRole("link", { name: "Semua Artikel" }).click();
+    await categoryPanel.getByRole("link", { name: "Lihat Semua" }).click();
     await expect(page).toHaveURL("/category/" + slug);
     await expect(page.locator("main article")).toHaveCount(12);
     const pages = page.getByRole("navigation", { name: "Halaman artikel" });
@@ -317,11 +318,11 @@ test("Daftar Isi menggulir item aktif dan Teks Asli memulihkan halaman", async (
     expect(await index.evaluate((node) => node.clientHeight)).toBeLessThanOrEqual(320);
     const header = page.locator("[data-public-header]");
     await expect(header).toHaveCSS("position", "sticky");
-    await expect(header).toHaveCSS("backdrop-filter", "blur(10px)");
+    await expect(header).toHaveCSS("backdrop-filter", "blur(16px) saturate(1.45)");
     await page.locator("#langkah-19").evaluate((heading) => heading.scrollIntoView());
     await expect(index.locator('[aria-current="location"]')).toHaveText("Langkah 19");
     expect(await index.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
-    expect((await header.boundingBox())!.y).toBe(0);
+    expect((await header.boundingBox())!.y).toBe(16);
     const top = page.getByRole("button", { name: "Kembali ke atas" });
     await expect(top).toBeVisible();
     await top.click();
@@ -394,18 +395,18 @@ test("Tentang menampilkan profil pembuat dan tautan dari Pengaturan", async ({ b
     }));
     await page.goto("/");
     const header = page.locator("header").first();
-    const translate = header.getByTitle("Terjemahkan");
+    const translate = header.getByLabel("Terjemahkan");
     const theme = header.getByRole("button", { name: "Ganti tema" });
     expect((await translate.boundingBox())!.x).toBeLessThan((await theme.boundingBox())!.x);
     await header.getByRole("link", { name: "Tentang", exact: true }).click();
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(creator.name);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Tentang Blog Ini");
     await expect(page.getByText(creator.bio!)).toBeVisible();
     await expect(page.locator('img[src="https://images.example.test/profile.png"]')).toBeVisible();
     await expect(page.getByRole("heading", { name: "Tentang Blog Ini" })).toBeVisible();
     await expect(page.getByText("Tutorial pengembangan perangkat lunak dan catatan self-hosting.")).toBeVisible();
-    const socials = page.getByRole("navigation", { name: "Tautan pembuat" });
-    for (const name of names) await expect(socials.getByRole("link", { name, exact: true })).toHaveAttribute("href", "https://profile.example.test/" + name.toLowerCase());
-    await expect(socials.getByRole("link", { name: "Email publik" })).toHaveAttribute("href", "mailto:blog@example.test");
+    const profiles = page.getByRole("navigation", { name: "Media sosial" });
+    for (const [,name,url] of socials) await expect(profiles.getByRole("link", { name, exact: true })).toHaveAttribute("href", url);
+    await expect(page.getByTestId("public-site-footer").getByText("blog@example.test")).toHaveAttribute("href", "mailto:blog@example.test");
     await theme.click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   } finally {
@@ -478,7 +479,7 @@ test("feedback dan pengajuan iklan membuat tautan notifikasi ke inbox", async ({
 
     await db.update(authRateLimits).set({ lockedUntil: new Date(0) }).where(like(authRateLimits.key, "submission:%"));
     await page.evaluate(() => localStorage.removeItem("riko-submission-retry"));
-    await nav.getByRole("link", { name: "Mau Iklan" }).click();
+    await page.getByTestId("public-site-header").getByRole("link", { name: "Mau Iklan" }).click();
     await page.getByLabel("Nama", { exact: true }).fill("Pengiklan Uji");
     await page.getByLabel("Email", { exact: true }).fill(email);
     await page.getByLabel("No. HP / WhatsApp").fill("081234567890");

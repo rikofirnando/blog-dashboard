@@ -140,6 +140,8 @@ Untuk file Markdown atau Obsidian, buka **Import → Import dari Markdown / Obsi
 
 ## Halaman publik dan komentar
 
+Sitemap mencakup URL kanonis blog. Lab simulasi `/latihan` berada di luar sitemap dan tetap dapat diakses lewat navigasi publik. Beranda `/?lang=en` memakai kanonis `/` karena kedua tampilan menyajikan daftar artikel yang sama. Pasangan artikel terjemahan memakai `hreflang` pada permalink masing-masing.
+
 1. Jalankan migrasi, app, dan worker. Di development, gunakan origin browser yang sama dengan `APP_URL`. Atur `INTERNAL_APP_URL=http://127.0.0.1:3000` sesuai port app serta `PUBLIC_REVALIDATE_SECRET` yang sama di app dan worker. Compose memakai URL layanan internal.
 2. Terbitkan artikel dengan kategori, tag, dan minimal tiga heading. Buka indeks, filter, pencarian, dan halaman baca. Periksa daftar isi, progress baca, metadata, `/og/{permalink}.png`, `/sitemap.xml`, `/rss.xml`, dan `/atom.xml`. Ubah permalink lalu buka URL lama untuk memeriksa respons 301.
 3. Buka artikel dan periksa bahwa Komentar langsung mengikuti tombol Share terakhir. Kirim komentar bersih dan setujui dari tabel **Komentar**. Coba balasan, Suka, sembunyikan/tampilkan, dan Hapus lalu Undo. Mode **Perlu Persetujuan Admin** berlaku secara default dan dapat diganti ke **Otomatis Terima** di tabel.

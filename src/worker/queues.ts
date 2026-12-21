@@ -14,6 +14,7 @@ export const jobNames = {
   notion: "notion.import",
   scheduler: "scheduler.execute",
   schedulerSweep: "scheduler.sweep",
+  newsletter: "newsletter.daily",
 } as const;
 
 export async function prepareQueues(boss: PgBoss) {

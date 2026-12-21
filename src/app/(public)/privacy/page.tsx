@@ -1,3 +1,4 @@
+import { ShellScript } from "../shell-script";
 import Script from "next/script";
 import { blogBrand, defaultSocialImage, publicTitle, siteUrl } from "@/lib/public-seo";
 import { PublicShell } from "../public-shell";
@@ -15,7 +16,8 @@ export function generateMetadata() {
 }
 export default function Privacy() {
   return <PublicShell><section className="mx-auto max-w-2xl space-y-4 py-12">
-    <h1 className="font-display text-3xl font-bold">Privasi</h1>
+    <header className="public-open"><span className="public-eyebrow">Kebijakan</span><h1 className="public-title text-accent">Privasi</h1></header>
+    <p>Jika kamu berlangganan, kami menyimpan alamat email dan status persetujuan. Setelah konfirmasi, kami mengirim ringkasan artikel baru paling banyak sekali sehari. Gunakan tautan berhenti di email untuk menonaktifkannya.</p>
     <p>Email komentar digunakan untuk moderasi. Nama, isi komentar yang disetujui, dan tautan situs dapat terlihat oleh pembaca.</p>
     <p>Blog menyimpan hash IP untuk membatasi spam. Cloudflare Turnstile memverifikasi pengiriman komentar.</p>
     <p>Blog memakai cookie pengunjung pihak pertama dan hash dari karakteristik browser serta IP untuk menghitung pembaca, menyimpan reaksi, dan membatasi kiriman berulang.</p>
@@ -23,6 +25,6 @@ export default function Privacy() {
     <p>Untuk meminta penghapusan data, hubungi pengelola melalui kontak di <a className="text-accent underline" href="https://learnwithriko.my.id">portofolio</a>.</p>
   </section>
     <Script src="/public-translate.js" strategy="afterInteractive" />
-    <Script src="/public-shell.js" strategy="afterInteractive" />
+    <ShellScript />
   </PublicShell>;
 }

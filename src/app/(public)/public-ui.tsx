@@ -19,11 +19,12 @@ export function SearchBar({ locale, value = "", compact = false, testId, action 
   </form>;
 }
 
-export function PageBanner({ icon, title, description, badge }: { icon: IconName; title: string; description: string; badge?: string }) {
-  return <header className="public-banner public-motif">
+export function PageBanner({ eyebrow, icon, title, description, badge }: { eyebrow?: string; icon: IconName; title: string; description: string; badge?: string }) {
+  const split = title.lastIndexOf(" ") + 1;
+  return <header className="public-banner">
     <div className="relative min-w-0">
-      <span className="public-icon-tile"><Icon name={icon} /></span>
-      <h1 className="public-title">{title}</h1>
+      <span className="public-eyebrow">{eyebrow ?? (icon === "comment" ? "Feedback" : "Media")}</span>
+      <h1 className="public-title">{title.slice(0, split)}<span className="text-accent">{title.slice(split)}</span></h1>
       <p className="public-intro">{description}</p>
     </div>
     {badge && <span className="public-pill relative self-start tabular-nums sm:self-end">{badge}</span>}
@@ -50,12 +51,3 @@ export function EmptyState({ title, description, reset }: {
     {reset && <a className="public-button public-secondary" href={reset.href}>{reset.label}</a>}
   </div>;
 }
-
-export const portfolioDomain = "learnwithriko.my.id";
-export const portfolioUrl = "https://" + portfolioDomain;
-export const blogTopics = [
-  { icon: "check", id: "QA Automation", en: "QA Automation" },
-  { icon: "code", id: "Linux & Self-Hosting", en: "Linux & Self-Hosting" },
-  { icon: "globe", id: "Cloudflare & Networking", en: "Cloudflare & Networking" },
-  { icon: "codeBlock", id: "Next.js & TypeScript", en: "Next.js & TypeScript" },
-] satisfies { icon: IconName; id: string; en: string }[];

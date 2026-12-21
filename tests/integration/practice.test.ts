@@ -1,3 +1,5 @@
+import { assertions, requestPath } from "@/lib/practice/console";
+import { base as prefix, endpoints } from "@/lib/practice/endpoints";
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
@@ -64,6 +66,35 @@ const checkout = {
 const customProduct = {
   name: "Produk Uji & Édition", price: 24_999, stock: 6, category: "Books", availableDate: "2025-01-01", description: "Katalog milik peserta.",
 };
+
+it("menjalankan preset Workbench dengan cookie Shop dan Bearer pada workspace yang sama", async () => {
+  let cookie = "";
+  let bearer = "";
+  async function execute(method: Method, path: string, index = 0, useCookie = false) {
+    const endpoint = endpoints.find(e => e.method === method && e.path === path)!;
+    const scenario = endpoint.scenarios[index];
+    const params = scenario.params ?? {};
+    const target = requestPath(endpoint, params)!;
+    const response = await request(target.slice(prefix.length + 1), method, scenario.body,
+      useCookie ? undefined : bearer, { origin: base, ...(useCookie && { cookie }) });
+    if (path === "/auth/login") cookie = response.headers.get("set-cookie")!.split(";")[0];
+    const json = await response.json();
+    const checks = assertions(endpoint, scenario, {
+      status: response.status, json, headers: Object.fromEntries(response.headers), ms: 0, kb: "0",
+    }, params);
+    expect(checks.filter(check => !check.value)).toEqual([]);
+    return json.data;
+  }
+  await execute("GET", "/products");
+  await execute("GET", "/products", 3);
+  bearer = (await execute("POST", "/auth/login")).access_token;
+  await execute("PATCH", "/products/{id}");
+  await execute("POST", "/cart/items");
+  expect((await execute("GET", "/cart", 0, true)).count).toBe(1);
+  const order = await execute("POST", "/checkout");
+  expect((await execute("GET", "/orders", 0, true))[0].id).toBe(order.id);
+  expect((await execute("GET", "/cart", 0, true)).count).toBe(0);
+});
 
 it("menyediakan seed, pagination stabil, validasi query dan kuota produk secara transaksional", async () => {
   const first = await data<{ id: number }[]>(await request("products", "GET"), 200);

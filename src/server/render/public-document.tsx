@@ -1,6 +1,6 @@
 /* eslint-disable @next/next/no-head-element, @next/next/no-css-tags -- This route emits a complete HTML document without hydration. */
 import type { ReactNode } from "react";
-import { blogBrand, defaultSocialImage, metadataText, publicTitle, siteUrl } from "../../lib/public-seo";
+import { blogBrand, defaultSocialImage, feedTitles, metadataText, publicTitle, siteUrl } from "../../lib/public-seo";
 import { Shell } from "../../app/(public)/shell";
 
 // Load the Node renderer in the Route Handler runtime, outside Next's RSC compiler.
@@ -29,8 +29,8 @@ export function publicDocument(body: ReactNode, head: PublicHead, status = 200, 
       {head.canonical && <link rel="canonical" href={head.canonical} />}
       {(head.robots || status >= 400) && <meta name="robots" content={head.robots ?? "noindex"} />}
       {Object.entries(head.alternate ?? {}).map(([language, url]) => <link key={language} rel="alternate" hrefLang={language} href={url} />)}
-      <link rel="alternate" type="application/rss+xml" title="Blog Dashboard RSS" href="/rss.xml" />
-      <link rel="alternate" type="application/atom+xml" title="Blog Dashboard Atom" href="/atom.xml" />
+      <link rel="alternate" type="application/rss+xml" title={feedTitles.rss} href="/rss.xml" />
+      <link rel="alternate" type="application/atom+xml" title={feedTitles.atom} href="/atom.xml" />
       {head.canonical && <>
         <meta property="og:type" content={head.published ? "article" : "website"} /><meta property="og:site_name" content={blogBrand} />
         <meta property="og:title" content={title} /><meta property="og:description" content={description} />

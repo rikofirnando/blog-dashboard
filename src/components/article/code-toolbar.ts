@@ -83,7 +83,7 @@ class CodeToolbar extends HTMLElement {
     if (!editable) {
       const language = document.createElement("span");
       language.className = "article-code-language";
-      language.textContent = this.#language === "text" ? en ? "Plain text" : "Teks biasa" : codeLanguageLabel(this.#language);
+      language.textContent = this.#language === "text" ? en ? "Code" : "Kode" : codeLanguageLabel(this.#language);
       this.append(language, copy, status);
       return;
     }

@@ -1,10 +1,11 @@
 import type { JSONContent } from "@tiptap/core";
-import { and, asc, desc, eq, inArray, isNull, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, notInArray, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { getDb } from "../../db/client";
 import { articleReactions, articleVisits, categories, media, postRedirects, posts, postTags, series, tags, users } from "../../db/schema";
 import { mediaUrl, responsiveImageSources } from "../../lib/media-path";
 import { articleCanonical, articlePath, collectionIsIndexable, siteUrl } from "../../lib/public-seo";
+import { slug as publicSlug } from "../../lib/article-input";
 
 export const publicPost = and(eq(posts.status, "published"), isNull(posts.deletedAt), sql`${posts.publishedAt} <= now()`)!;
 export { siteUrl };
@@ -42,6 +43,11 @@ function filters(value: BlogFilter) {
     value.tag ? sql`EXISTS (SELECT 1 FROM ${postTags} WHERE ${postTags.postId} = ${posts.id} AND ${postTags.tagId} = ${value.tag})` : undefined];
 }
 
+function activePostRedirects(db: ReturnType<typeof getDb>) {
+  return db.select({ previous: postRedirects.oldPermalink, target: posts.permalink }).from(postRedirects)
+    .innerJoin(posts, and(eq(postRedirects.postId, posts.id), publicPost)).as("active_post_redirects");
+}
+
 export async function browsePosts(filter: BlogFilter = {}) {
   const { page = 1, limit = 10, search } = filter;
   const db = getDb();
@@ -73,10 +79,23 @@ export async function browsePosts(filter: BlogFilter = {}) {
     sql`greatest(similarity(${posts.title}, ${search}), word_similarity(${search}, ${posts.title})) DESC`);
 }
 
+export async function publicPostCount() {
+  const [row] = await getDb().select({ total: sql<number>`count(*)::int` }).from(posts).where(publicPost);
+  return row.total;
+}
+
+export function publicBlogTags() {
+  return getDb().select({ slug: tags.slug, name: tags.name, count: sql<number>`count(*)::int` })
+    .from(tags).innerJoin(postTags, eq(postTags.tagId, tags.id))
+    .innerJoin(posts, and(publicPost, eq(posts.id, postTags.postId)))
+    .groupBy(tags.id).orderBy(asc(tags.name));
+}
+
 export function publicBlogCategories() {
-  return getDb().select({ slug: categories.slug, name: categories.name, count: sql<number>`count(*)::int` })
+  return getDb().select({ slug: categories.slug, name: categories.name,
+    count: sql<number>`count(*)::int` })
     .from(categories).innerJoin(posts, and(publicPost, eq(posts.categoryId, categories.id)))
-    .groupBy(categories.id, categories.slug, categories.name).orderBy(asc(categories.name), asc(categories.slug));
+    .groupBy(categories.id, categories.slug, categories.name).orderBy(sql`lower(${categories.slug}) = 'uncategorized'`, asc(categories.name), asc(categories.slug));
 }
 
 export async function hasPublicArticleViews() {
@@ -130,6 +149,8 @@ export type PublicArticle = NonNullable<Awaited<ReturnType<typeof readPublicArti
 
 export async function articleLinks(article: PublicArticle) {
   const db = getDb();
+  const redirects = activePostRedirects(db);
+  const redirected = inArray(posts.permalink, db.select({ permalink: redirects.previous }).from(redirects));
   const mini = { title: posts.title, permalink: posts.permalink, language: posts.language };
   const sameTags = sql<number>`(SELECT count(*) FROM ${postTags} pt WHERE pt.post_id=${posts.id}
     AND pt.tag_id IN (SELECT tag_id FROM post_tags WHERE post_id=${article.id}))`;
@@ -138,7 +159,7 @@ export async function articleLinks(article: PublicArticle) {
   const current = sql`(SELECT current_post.published_at, current_post.id FROM posts current_post WHERE current_post.id = ${article.id})`;
   const nearby = and(publicPost, eq(posts.language, article.language), eq(posts.noindex, false));
   const [translations, related, [previous], [next]] = await Promise.all([
-    article.group ? db.select({ ...mini, canonical: posts.canonicalUrl, noindex: posts.noindex }).from(posts)
+    article.group ? db.select({ ...mini, canonical: posts.canonicalUrl, noindex: posts.noindex, redirected }).from(posts)
       .where(and(publicPost, eq(posts.translationGroupId, article.group))) : [],
     db.select({ ...cardFields, excerpt: posts.excerpt, views: viewCount, reactions: reactionCount, category: categories.name, categorySlug: categories.slug }).from(posts)
       .leftJoin(categories, eq(categories.id, posts.categoryId)).leftJoin(media, cover)
@@ -164,10 +185,12 @@ export function articleCover(row: { coverPath: string | null; coverAlt: string |
 export async function sitemapItems() {
   const db = getDb();
   const count = sql<number>`count(*)::int`;
+  const redirects = activePostRedirects(db);
+  const activeRedirectPaths = db.select({ permalink: redirects.previous }).from(redirects);
   const [articles, groups, labels, sequences, [english]] = await Promise.all([
     db.select({ permalink: posts.permalink, canonical: posts.canonicalUrl,
       lastModified: sql<Date>`greatest(${posts.updatedAt}, ${posts.publishedAt})`.mapWith(posts.updatedAt) })
-      .from(posts).where(and(publicPost, eq(posts.noindex, false))).orderBy(asc(posts.permalink)),
+      .from(posts).where(and(publicPost, eq(posts.noindex, false), notInArray(posts.permalink, activeRedirectPaths))).orderBy(asc(posts.permalink)),
     db.select({ slug: categories.slug, count }).from(categories)
       .innerJoin(posts, and(publicPost, eq(posts.categoryId, categories.id))).groupBy(categories.slug).orderBy(categories.slug),
     db.select({ slug: tags.slug, count }).from(tags).innerJoin(postTags, eq(postTags.tagId, tags.id))
@@ -179,19 +202,21 @@ export async function sitemapItems() {
   return [
     ...["/", "/about", "/privacy", "/articles", ...(english ? ["/lang/en"] : [])].map((path) => ({ url: siteUrl(path) })),
     ...articles.flatMap(({ permalink, canonical, lastModified }) => {
+      if (!publicSlug.safeParse(permalink).success) return [];
       const url = siteUrl(articlePath(permalink));
       return articleCanonical(permalink, canonical) === url ? [{ url, lastModified }] : [];
     }),
     ...Object.entries({ category: groups, tag: labels, series: sequences }).flatMap(([kind, rows]) =>
-      rows.filter((row) => collectionIsIndexable(kind, row.count)).map(({ slug }) => ({ url: siteUrl("/" + kind + "/" + slug) }))),
+      rows.filter(({ slug, count }) => publicSlug.safeParse(slug).success && collectionIsIndexable(kind, count))
+        .map(({ slug }) => ({ url: siteUrl("/" + kind + "/" + slug) }))),
   ];
 }
 
 export async function publicRedirect(previous: string) {
-  const [target] = await getDb().select({ permalink: posts.permalink }).from(postRedirects)
-    .innerJoin(posts, eq(postRedirects.postId, posts.id))
-    .where(and(eq(postRedirects.oldPermalink, previous), publicPost));
-  return target?.permalink;
+  const db = getDb();
+  const redirects = activePostRedirects(db);
+  const [row] = await db.select({ target: redirects.target }).from(redirects).where(eq(redirects.previous, previous));
+  return row?.target;
 }
 
 export async function publicAuthor(id: string, requestedPage: number, search: string, scope: "author" | "all") {

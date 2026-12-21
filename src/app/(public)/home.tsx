@@ -1,7 +1,9 @@
+import { author as creator } from "@/lib/site-social";
+import { getSiteProfile } from "@/server/services/admin-workspace";
 import { Icon } from "@/components/ui/icon";
 import { publicDocument, publicPage } from "@/server/render/public-document";
 import { pageNumber } from "@/lib/public-input";
-import { siteUrl } from "@/server/services/public-blog";
+import { blogBrand, siteUrl } from "@/lib/public-seo";
 import { cachedBlogCategories, cachedBrowse, cachedCategoryPreviews } from "@/server/services/public-cache";
 import { ArticleCards } from "./article-cards";
 import { EmptyState, SearchBar, SectionHeader } from "./public-ui";
@@ -19,19 +21,24 @@ export function Home(request: Request) {
     return new Response(null, { status: 308, headers: { Location: "/articles" + (params.size ? "?" + params : "") } });
   }
   return publicPage(async () => {
-    const [latest, featured, categoryRows, categories] = await Promise.all([
+    const [latest, featured, categoryRows, categories, email] = await Promise.all([
       cachedBrowse({ latest: true, limit: 12, metrics: true }),
       cachedBrowse({ latest: true, featured: true, limit: 3, metrics: true }),
       cachedCategoryPreviews(),
-      cachedBlogCategories(),
+      cachedBlogCategories(), getSiteProfile().then(site => site.email).catch(() => ""),
     ]);
     const byCategory = Map.groupBy(categoryRows, (row) => row.categorySlug);
-    return publicDocument(<Shell locale={locale} currentPath="/" categories={categories}><div className="public-home">
+    const canonical = siteUrl("/");
+    return publicDocument(<Shell total={latest.count} email={email} locale={locale} currentPath="/" categories={categories}><div className="public-home">
       <section className="public-hero public-motif" aria-labelledby="home-title" data-testid="home-hero-section">
         <div className="public-hero-copy">
-          <p className="public-pill"><Icon name="codeBlock" />{en ? "Technical Notes • Networking • Cloud & DevOps" : "Catatan Teknis • Jaringan • Cloud & DevOps"}</p>
-          <h1 id="home-title">{en ? "Learn technology by building it" : "Belajar teknologi lewat praktik"}</h1>
-          <p className="public-intro">{en ? "Hands-on guides and field notes on networks, self-hosting, and building for the web." : "Panduan praktis dan catatan lapangan tentang jaringan, self-hosting, dan pengembangan web."}</p>
+          <p className="public-pill"><Icon name="codeBlock" />{en ? "Networks • Servers & Cloud • DevOps • QA • Security" : "Jaringan • Server & Cloud • DevOps • QA • Security"}</p>
+          <h1 id="home-title">{en ? "Explore technology, one experiment at a time." : "Ngulik teknologi, biar makin ngerti."}</h1>
+          <div className="public-intro space-y-3">
+            <p>{en ? "Learning technology can be simple. Here I share experiences, tutorials and notes on networking, servers, virtualization, cloud, DevOps, Quality Assurance, web development and security." : "Belajar dan mengenal dunia teknologi nggak harus selalu rumit. Di sini, saya berbagi pengalaman, tutorial, dan catatan seputar jaringan, server, virtualisasi, cloud, DevOps, Quality Assurance, pengembangan web hingga security."}</p>
+            <p>{en ? "I use plain language and practical examples you can try, from the basics to deeper technical topics." : "Semua dibahas dengan bahasa yang santai, penjelasan yang mudah dipahami, dan contoh best practice yang bisa langsung dicoba. Mulai dari hal sederhana sampai pembahasan teknis yang lebih dalam."}</p>
+            <p><strong className="font-semibold text-white">{en ? "Come explore with me. What we learn means more when we share it." : "Yuk, ngulik bareng bersama saya, tambah wawasan, dan belajar hal baru. Karena setiap hal yang dipelajari akan lebih berarti ketika bisa dibagikan."}</strong></p>
+          </div>
           <SearchBar locale={locale} params={lang} testId="home-articles-search" />
           {categories.length > 0 && <nav className="public-quick-categories" aria-label={en ? "Explore by category" : "Jelajahi per kategori"}>
             {categories.slice(0, 6).map(({ slug, name }) => <a className="public-pill" key={slug} href={"/category/" + slug + (en ? "?lang=en" : "")}><Icon name="tag" small />{name}</a>)}
@@ -60,9 +67,16 @@ export function Home(request: Request) {
       </section>)}</div>
     </div></Shell>, {
       title: en ? "Technology Blog" : "Blog Teknologi",
-      description: en ? "Hands-on guides and field notes on networks, self-hosting, and building for the web." : "Panduan praktis dan catatan lapangan tentang jaringan, self-hosting, dan pengembangan web.",
-      canonical: siteUrl(en ? "/?lang=en" : "/"), language: locale,
-      alternate: { id: siteUrl("/"), en: siteUrl("/?lang=en") },
+      description: en ? "Explore networking, servers, virtualization, cloud, DevOps, QA, web development and security through practical tutorials and field notes from Riko." : "Belajar jaringan, server, virtualisasi, cloud, DevOps, QA, pengembangan web, dan security lewat tutorial santai dan catatan praktik bersama Riko Firnando.",
+      canonical, language: locale, alternate: { id: canonical },
+      structuredData: {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        name: blogBrand,
+        url: canonical,
+        author: creator,
+        publisher: creator,
+      },
     });
   });
 }

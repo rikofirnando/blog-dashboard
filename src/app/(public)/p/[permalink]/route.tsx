@@ -1,7 +1,7 @@
 import { presentArticleHtml } from "@/server/render/article-presentation";
 import { reactionOptions } from "@/lib/public-engagement";
 import { publicDocument, publicNotFound, publicPage } from "@/server/render/public-document";
-import { ArticleShareBar, ArticleShareDialog } from "@/components/article/share";
+import { ArticleShareBar } from "@/components/article/share";
 import { Icon } from "@/components/ui/icon";
 import { ArticleCards } from "../../article-cards";
 import { ArticleView } from "@/components/article/presentation";
@@ -46,8 +46,9 @@ async function renderArticle(params: Props["params"]) {
     ? { name: article.author.trim(), href: "/author/" + article.authorId + (en ? "?lang=en" : "") } : undefined;
   const variants = translations.filter((item) => item.language !== locale);
   const indexableVariants = variants.flatMap((item) => {
+    if (item.noindex || item.redirected || !slug.safeParse(item.permalink).success) return [];
     const href = siteUrl(articlePath(item.permalink));
-    return !item.noindex && articleCanonical(item.permalink, item.canonical) === href ? [[item.language, href]] : [];
+    return articleCanonical(item.permalink, item.canonical) === href ? [[item.language, href]] : [];
   });
   const alternate = !article.noindex && url === ownUrl && indexableVariants.length
     ? { [locale]: ownUrl, ...Object.fromEntries(indexableVariants) } : undefined;
@@ -60,14 +61,15 @@ async function renderArticle(params: Props["params"]) {
   };
   const pdf = article.html.includes("<article-pdf");
   const pdfOrigins = pdf ? Array.from(article.html.matchAll(/<article-pdf\b[^>]*><a href="(https:\/\/[^"/?#]+)[/?#"]/gi), (match) => match[1]) : [];
-  const sections = Array.isArray(article.toc) ? (article.toc as { id: string; level: number; text: string }[])
-    .filter((entry) => entry.level >= 2 && entry.level <= 6) : [];
+  const headings = Array.isArray(article.toc) ? (article.toc as { id: string; level: number; text: string }[])
+    .filter((entry) => entry.level >= 2 && entry.level <= 3) : [];
+  const sections = headings.length >= 2 ? headings : [];
   const stats = { "@context": "https://schema.org", "@graph": [
     { "@type": "BlogPosting", headline: article.title, description, inLanguage: locale,
       author: author?.name ? { "@type": "Person", name: author.name, url: siteUrl(author.href) } : undefined, datePublished: published,
       dateModified: modified, mainEntityOfPage: url, image: cover ? siteUrl(cover.url) : socialImage },
     { "@type": "BreadcrumbList", itemListElement: [
-      { "@type": "ListItem", position: 1, name: en ? "Home" : "Beranda", item: siteUrl(en ? "/?lang=en" : "/") },
+      { "@type": "ListItem", position: 1, name: en ? "Home" : "Beranda", item: siteUrl("/") },
       { "@type": "ListItem", position: 2, name: categoryCrumb.name, item: siteUrl(categoryCrumb.href) },
       { "@type": "ListItem", position: 3, name: article.title, item: url },
     ] },
@@ -118,7 +120,7 @@ async function renderArticle(params: Props["params"]) {
     <div data-comment-list aria-live="polite" />
   </section> : null;
   return publicDocument(await PublicShell({ locale, adPage: "article", children: <>
-    {!sections.length && <div data-reading-bar aria-hidden="true" className="fixed inset-x-0 top-0 pointer-events-none z-[51] h-1 origin-left scale-x-0 bg-accent" />}
+    <div data-reading-bar aria-hidden="true" className="fixed inset-x-0 top-0 pointer-events-none z-[51] h-1 origin-left scale-x-0 bg-accent" />
     <div className="public-article-crumbs">
       <nav aria-label={en ? "Breadcrumb" : "Jejak navigasi"}>
         <ol>
@@ -133,7 +135,7 @@ async function renderArticle(params: Props["params"]) {
         </a>)}
     </div>
     <div data-article-ad-layout data-ad-category={article.categoryId ?? undefined} data-with-toc={sections.length ? "" : undefined} className="public-reading-layout">
-      {sections.length > 0 && <aside className="public-toc lg:sticky lg:self-start" data-testid="article-toc-panel">
+      {sections.length > 0 && <aside className="public-toc xl:sticky xl:self-start" data-testid="article-toc-panel">
         <progress data-toc-progress className="public-toc-progress block w-full" value={0} max={100} aria-label={en ? "Reading progress" : "Progres baca"} />
         <details data-article-toc className="public-toc-card rounded-card border border-rule bg-card p-4">
           <summary className="public-toc-summary flex cursor-pointer list-none items-center gap-2 py-1 text-sm font-semibold">
@@ -146,22 +148,23 @@ async function renderArticle(params: Props["params"]) {
         </details>
       </aside>}
       <ArticleView prioritizeCover views={article.views} category={category}
-        share={<ArticleShareBar en={en} />} reactions={reactions} afterShare={commentSection} publication={{ value: published, label: formatDate(publication, locale) }}
+        share={<ArticleShareBar en={en} title={article.title} url={url} />} reactions={reactions} afterShare={<>
+    {(previous || next) && <nav aria-label={en ? "Adjacent articles" : "Navigasi antarartikel"}
+      data-testid="article-adjacent-navigation" className="mx-auto mt-6 grid max-w-3xl gap-3 sm:grid-cols-2">
+      {([["prev", previous, en ? "← Previous" : "← Sebelumnya"],
+        ["next", next, en ? "Next →" : "Selanjutnya →"]] as const).map(([rel, post, label]) =>
+        post && <a key={rel} rel={rel} href={articlePath(post.permalink)}
+          className="min-w-0 break-words rounded-card border border-rule bg-card p-4 adjacent-post">
+          <span className="public-eyebrow">{label}</span><strong className="line-clamp-2">{post.title}</strong>
+        </a>)}
+    </nav>}
+    {commentSection}</>} publication={{ value: published, label: formatDate(publication, locale) }}
         author={author} data={{ title: article.title, language: locale, readingMinutes: article.readingMinutes, html, cover }} />
     </div>
     <div className="mx-auto max-w-3xl space-y-7 px-4 sm:px-8">
       {+updated - +publication >= 86_400_000 && <p className="text-sm text-muted">{en ? "Updated" : "Diperbarui"} <time dateTime={modified}>{formatDate(updated, locale)}</time></p>}
       {article.seriesSlug && <a className="font-semibold text-accent underline" href={"/series/" + article.seriesSlug + (en ? "?lang=en" : "")}>{article.seriesTitle}</a>}
     </div>
-    {(previous || next) && <nav aria-label={en ? "Adjacent articles" : "Navigasi antarartikel"}
-      data-testid="article-adjacent-navigation" className="mx-auto mt-6 grid max-w-3xl gap-3 sm:grid-cols-2">
-      {([["prev", previous, en ? "Previous article" : "Artikel sebelumnya"],
-        ["next", next, en ? "Next article" : "Artikel berikutnya"]] as const).map(([rel, post, label]) =>
-        post && <a key={rel} rel={rel} href={articlePath(post.permalink)}
-          className="min-w-0 break-words rounded-card border border-rule bg-card p-4 text-accent underline hover:bg-[var(--color-hover)]">
-          <span className="block text-sm text-muted no-underline">{label}</span>{post.title}
-        </a>)}
-    </nav>}
     {related.length > 0 && <section aria-labelledby="related-title" className="my-8 space-y-4">
       <h2 id="related-title" className="font-display text-2xl font-bold">{en ? "Related articles" : "Artikel Terkait"}</h2>
       <ArticleCards rows={related} locale={locale} heading="h3" />
@@ -171,7 +174,7 @@ async function renderArticle(params: Props["params"]) {
         </a>
       </div>
     </section>}
-    <ArticleShareDialog en={en} title={article.title} url={url} />
+
     <div data-public-toast className="public-toast" role="status" aria-live="polite" />
     <script src="/public-share.js" type="module" defer />
     <script src="/public-engagement.js" type="module" defer />
