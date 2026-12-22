@@ -165,7 +165,7 @@ export function PostsTable({ rows, authors = {}, categories = {}, trash = false,
     <RowAction icon={trash ? "restore" : "trash"} label={(trash ? "Pulihkan " : "Hapus ") + row.title}
       disabled={!canDelete || busy || waiting} onClick={() => trash ? void batch([row.id], "restore") : queueTrash([row.id])} />
   </div>;
-  const status = (row: PostListRow) => <StatusBadge tone={row.status === "published" ? "green" : row.status === "scheduled" ? "amber" : "gray"}>
+  const status = (row: PostListRow) => <StatusBadge tone={row.status === "published" ? "green" : row.status === "scheduled" ? "blue" : "gray"}>
     {titles[row.status]}
   </StatusBadge>;
   const category = (row: PostListRow) => row.categoryId && categories[row.categoryId]

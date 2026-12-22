@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { base, endpoints, tags, type Endpoint } from "@/lib/practice/endpoints";
+import { base, endpoints, tags, type Scenario, type Endpoint } from "@/lib/practice/endpoints";
 import type { PracticeProfile } from "@/lib/practice/schemas";
 import { control } from "../common";
 import { useLab } from "../client";
@@ -11,6 +11,7 @@ import { progress } from "../progress";
 import { Guide, Method, methods } from "./guide";
 import { Workspace } from "./workspace";
 import { useConsoleText } from "./text";
+import { Theory, Bank } from "./theory";
 import "./workbench.css";
 
 
@@ -27,6 +28,8 @@ export function Workbench({ initialTag }: { initialTag: string }) {
   const initial = tags.find(tag => tag.toLowerCase() === initialTag);
   const [filter, setFilter] = useState<string>(initial ?? "");
   const [active, setActive] = useState(endpoints.find(e => e.tag === (initial ?? "Products"))!);
+  const [challenge,loadChallenge]=useState<{scenario:Scenario; key:number}>();
+  const [verb, setVerb] = useState("");
   const [query, search] = useState("");
   const [compact, toggle] = useState(false);
   const [expanded, expand] = useState(false);
@@ -46,7 +49,7 @@ export function Workbench({ initialTag }: { initialTag: string }) {
   const [invalid, reject] = useState(false);
   const owner = expired ? undefined : identity?.profile ?? profile;
   const mismatch = !expired && identity && owner?.workspaceId !== profile?.workspaceId;
-  const matches = endpoints.filter(e => (!filter || filter === e.tag) &&
+  const matches = endpoints.filter(e => (!verb || e.method===verb) && (!filter || filter === e.tag) &&
     [e.tag,e.method,base+e.path,e.title].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
   function complete(step: number) {
     const saved = progress(step);
@@ -60,15 +63,16 @@ export function Workbench({ initialTag }: { initialTag: string }) {
     reject(false);
     modal.current?.showModal();
   }
-  function select(e: Endpoint) {
+  function select(e: Endpoint, scenario?:Scenario) {
     if (busy) return;
+    loadChallenge(old=>scenario?{scenario,key:(old?.key??0)+1}:undefined);
     setActive(e);
     expand(false);
     requestAnimationFrame(() => document.getElementById("api-request")?.focus());
   }
   function choose(tag: string) {
     if (busy) return;
-    setFilter(tag);
+    setVerb(""); setFilter(tag);
     search("");
     toggle(false);
     select(endpoints.find(e => e.tag === tag)!);
@@ -90,6 +94,7 @@ export function Workbench({ initialTag }: { initialTag: string }) {
   }
   return <div className="api-lab space-y-7">
     <Guide done={done} choose={choose} authorize={authorize} clear={() => complete(-1)}/>
+    <Theory/>
     <dialog ref={modal} aria-labelledby="authorize-title" data-testid="api-authorize-dialog" className="panel m-auto w-[min(92vw,28rem)] text-ink backdrop:bg-slate-950/65" onClose={event => event.currentTarget.querySelector("form")?.reset()}>
       <form className="space-y-4" onSubmit={event => {
         event.preventDefault();
@@ -120,12 +125,15 @@ export function Workbench({ initialTag }: { initialTag: string }) {
       {mismatch && <p role="alert" className="panel">{t("Workspace Bearer berbeda dari Shop. Pilih Pakai akun lab agar hasil terlihat di UI.","Bearer workspace differs from Shop. Use your lab account to see changes in the UI.")}</p>}
       <div className="row justify-between">
         <span className="font-mono text-xs text-muted">● Current Origin — Sandbox Lab</span>
-        <div className="row">{methods.map(name => <Method key={name} name={name}/>)}</div>
+        <div className="row">{methods.map(name => <button key={name} className="chip" data-testid={"api-method-"+name.toLowerCase()} aria-pressed={verb===name} disabled={busy} onClick={()=>{
+          setVerb(verb===name?"":name); setFilter(""); search(""); expand(true);
+          loadChallenge(undefined); if (verb!==name) setActive(endpoints.find(e=>e.method===name)!);
+        }}><Method name={name}/></button>)}</div>
         <div className="row">{[t("Fokus","Focus"),t("Ringkas / Semua","Overview")].map((label,i) =>
           <button key={label} className="chip" data-testid={i?"api-overview-button":"api-focus-button"} aria-pressed={compact===!!i} onClick={() => toggle(!!i)}>{label}</button>)}</div>
       </div>
       <div className={compact?"space-y-5":"grid items-start gap-6 lg:grid-cols-[290px_minmax(0,1fr)]"}>
-        <nav aria-label="Endpoints" className={"panel min-w-0 " + (compact?"":"lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto")}>
+        <nav aria-label="Endpoints" className={"panel min-w-0 " + (compact?"":"lg:sticky lg:top-40 lg:max-h-[calc(100dvh-11rem)] lg:overflow-y-auto")}>
           {!compact && <Button variant="outline" className="w-full lg:hidden" aria-expanded={expanded} data-testid="api-picker-button" onClick={() => expand(!expanded)}>{t("Pilih Endpoint","Pick endpoint")} ({matches.length}) ⌄</Button>}
           <div className={"space-y-4 " + (!compact && !expanded?"hidden lg:block":"")}>
             <input className={control} type="search" data-testid="api-endpoint-search" value={query} aria-label={t("Cari endpoint","Search endpoints")} placeholder={t("Cari endpoint atau tag...","Search endpoints or tags...")} onChange={event => search(event.target.value)}/>
@@ -142,17 +150,24 @@ export function Workbench({ initialTag }: { initialTag: string }) {
             })}
           </div>
         </nav>
-        <Workspace key={active.method+active.path} e={active} revision={revision} token={identity?.token} cookie={!!profile} authorize={authorize} busy={busy} pending={pending}
+        <Workspace key={active.method+active.path+challenge?.key} initialScenario={challenge?.scenario} e={active} revision={revision} token={identity?.token} cookie={!!profile} authorize={authorize} busy={busy} pending={pending}
           install={value => { identify(value); complete(3); }}
           finish={(status,ms) => {
             remember(old => [active.method+" "+active.path+" · "+status+" · "+ms.toFixed(1)+" ms",...old].slice(0,8));
             if (status===401 && identity && !active.public) setExpired(true);
             if (status<300 && ["/auth/login","/auth/logout"].includes(active.path)) identify(undefined);
-            if (active.method!=="GET" || status===401) refresh();
+            if (!["GET","HEAD"].includes(active.method) || status===401) refresh();
             if (status<300 && active.path==="/auth/login") complete(1);
             if (active.tag!=="Auth" && (status<300 || status===400 || status===403)) complete(4);
           }} history={history}/>
       </div>
     </section>
+    <Bank busy={busy} tryCase={(method,path,scenario)=>{
+      const endpoint=endpoints.find(e=>e.method===method&&e.path===path);
+      if(!endpoint||busy)return;
+      setFilter("");setVerb("");search("");toggle(false);
+      select(endpoint,scenario);
+      requestAnimationFrame(()=>document.getElementById("api-request")?.scrollIntoView());
+    }}/>
   </div>;
 }

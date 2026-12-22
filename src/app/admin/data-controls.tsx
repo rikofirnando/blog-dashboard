@@ -2,12 +2,15 @@
 
 import { autoUpdate, computePosition, flip, offset, shift, size } from "@floating-ui/dom";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Ellipsis } from "lucide-react";
+import { dashboardNumber } from "@/lib/dashboard-format";
+import { useDashboardEnglish } from "./language";
 import { useConfirmDelete } from "./confirm-delete";
 import { Button } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
 
-export function DataPopup({ label, icon, triggerContent, triggerClass, disabled, tooltip, children }:
-  { label: string; icon?: IconName; triggerContent?: ReactNode; triggerClass?: string; disabled?: boolean; tooltip?: string;
+export function DataPopup({ label, testId, icon, triggerContent, triggerClass, disabled, tooltip, sheet, children }:
+  { label: string; testId?: string; icon?: IconName; triggerContent?: ReactNode; triggerClass?: string; disabled?: boolean; tooltip?: string; sheet?: boolean;
     children: (close: () => void) => ReactNode }) {
   const id = useId();
   const trigger = useRef<HTMLSpanElement>(null);
@@ -22,8 +25,9 @@ export function DataPopup({ label, icon, triggerContent, triggerClass, disabled,
       void computePosition(reference, popup, {
         strategy: "fixed", placement: "bottom-end",
         middleware: [offset(6), flip(), shift({ padding: 12 }), size({
-          padding: 12, apply({ availableHeight, elements }) {
-            elements.floating.style.maxHeight = Math.max(0, availableHeight) + "px";
+          padding: 12, apply({ availableHeight, elements, rects }) {
+            elements.floating.style.minWidth = Math.min(rects.reference.width, window.innerWidth - 24) + "px";
+            elements.floating.style.maxHeight = Math.min(320, Math.max(0, availableHeight)) + "px";
           },
         })],
       }).then(({ x, y }) => {
@@ -34,11 +38,22 @@ export function DataPopup({ label, icon, triggerContent, triggerClass, disabled,
 
   return <>
     <span ref={trigger} className="inline-flex"><Button type="button" variant={triggerContent ? "ghost" : "outline"}
-      id={id + "-trigger"} popoverTarget={id} aria-label={triggerContent ? label : undefined} title={tooltip ?? (triggerContent ? label : undefined)}
+      data-testid={testId} id={id + "-trigger"} popoverTarget={id} aria-label={triggerContent ? label : undefined} title={tooltip ?? (triggerContent ? label : undefined)}
       className={triggerClass} disabled={disabled}>
       {triggerContent ?? <>{icon && <Icon name={icon} />}{label}</>}
     </Button></span>
-    <div id={id} ref={panel} popover="auto" aria-label={label} role="group"
+    <div id={id} ref={panel} data-sheet={sheet || undefined} popover="auto" aria-label={label} role="group"
+      onKeyDown={event => {
+        if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key) ||
+          (event.target instanceof Element && event.target.closest("input, textarea, select, [cmdk-root]"))) return;
+        const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>("button:enabled, a[href]"));
+        if (!items.length) return;
+        event.preventDefault();
+        const index = items.findIndex(item => item === document.activeElement);
+        const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 :
+          (index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+        items[next].focus();
+      }}
       onToggle={(event) => {
         const active = event.currentTarget.matches(":popover-open");
         if (!active) {
@@ -46,8 +61,11 @@ export function DataPopup({ label, icon, triggerContent, triggerClass, disabled,
           event.currentTarget.querySelector("form")?.reset();
         }
         setOpen(active);
+        if (active && !event.currentTarget.querySelector("form")) {
+          event.currentTarget.querySelector<HTMLElement>("button:enabled, a[href]")?.focus({ preventScroll: true });
+        }
       }}
-      className="fixed inset-auto left-0 top-0 m-0 w-72 max-w-[calc(100vw-1.5rem)] overflow-auto rounded-lg border border-rule bg-card p-3 text-sm text-ink shadow-xl"
+      className="ui-popup fixed inset-auto left-0 top-0 m-0 w-72 max-w-[calc(100vw-1.5rem)] overflow-auto rounded-lg border border-rule bg-card p-3 text-sm text-ink shadow-xl"
       style={{ visibility: "hidden" }}>
       {children(() => {
         document.getElementById(id)?.hidePopover();
@@ -59,7 +77,8 @@ export function DataPopup({ label, icon, triggerContent, triggerClass, disabled,
 
 export function SortMenu({ value, options, onChange, disabled }:
   { value: string; options: readonly (readonly [string, string])[]; onChange: (value: string) => void; disabled?: boolean }) {
-  return <DataPopup label="Sort" icon="sort" disabled={disabled}>{(close) => options.map(([key, label]) =>
+  const en = useDashboardEnglish();
+  return <DataPopup label={en ? "Sort" : "Urutkan"} icon="sort" disabled={disabled}>{(close) => options.map(([key, label]) =>
     <Button key={key} variant="ghost" className="w-full justify-start" aria-pressed={value === key} onClick={() => {
       onChange(key);
       close();
@@ -119,25 +138,30 @@ export function GridSelectAll({ children }: { children: ReactNode }) {
 }
 
 export function ItemsCount({ count }: { count: number }) {
-  return <span className="ml-auto rounded-full border border-rule bg-card px-3 py-1 text-sm font-medium tabular-nums text-muted">{count} item</span>;
+  return <span className="ml-auto rounded-full border border-rule bg-card px-3 py-1 text-sm font-medium tabular-nums text-muted">{dashboardNumber.format(count)} item</span>;
 }
 
 export function DeleteActions({ count, disabled, empty, permanent, total, itemLabel = "item", onSelected, onAll }: {
   count: number; disabled: boolean; empty: boolean; permanent?: boolean; total?: number; itemLabel?: string; onSelected: () => void; onAll: () => void;
 }) {
   const { confirmDelete, confirmation } = useConfirmDelete();
-  const operation = permanent ? "Hapus" : "Pindahkan ke Trash";
+  const en = useDashboardEnglish();
+  const operation = permanent ? (en ? "Permanently delete" : "Hapus permanen") : (en ? "Move to Trash" : "Pindahkan ke Sampah");
+  const amount = total === undefined ? (en ? "all items" : "semua item") : dashboardNumber.format(total) + " " + (en ? "item(s)" : itemLabel);
   return <>
     {confirmation}
     <Button variant="destructive" disabled={disabled || !count} onClick={() => {
-      confirmDelete({ description: `${operation} ${count} ${itemLabel} terpilih?`, onConfirm: onSelected });
+      confirmDelete({ description: en ? `${operation} ${count} selected item(s)?` : `${operation} ${count} ${itemLabel} terpilih?`,
+        all: permanent && count > 1, onConfirm: onSelected });
     }}>
-      <Icon name="trash" />Hapus Terpilih{count > 0 ? ` (${count})` : ""}
+      <Icon name="trash" />{en ? "Delete selected" : "Hapus terpilih"}{count > 0 ? ` (${count})` : ""}
     </Button>
-    <Button variant="destructive" disabled={disabled || empty} onClick={() => {
-      confirmDelete({ description: `${operation} ${total === undefined ? "semua item" : total + " " + itemLabel} pada hasil filter, termasuk di halaman lain?`, all: true, onConfirm: onAll });
-    }}>
-      <Icon name="trash" />Hapus Semua
-    </Button>
+    <DataPopup label={en ? "More actions" : "Aksi lainnya"} disabled={disabled || empty} triggerContent={<Ellipsis size={16} />}>
+      {close => <div className="border-t border-rule pt-2"><Button variant="destructive" onClick={() => {
+        close();
+        confirmDelete({ description: en ? `${operation} ${amount} across all filtered pages?` :
+          `${operation} ${amount} pada hasil filter, termasuk di halaman lain?`, all: true, onConfirm: onAll });
+      }}><Icon name="trash" />{en ? "Delete all" : "Hapus semua"}</Button></div>}
+    </DataPopup>
   </>;
 }

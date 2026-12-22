@@ -7,7 +7,7 @@ export const cachedArticleLinks = unstable_cache(articleLinks, ["public-article-
 export const cachedBrowse = unstable_cache(browsePosts, ["public-browse-v4"], options);
 export const cachedTaxonomy = unstable_cache(async (...args: Parameters<typeof publicTaxonomy>) => await publicTaxonomy(...args) ?? null, ["public-taxonomy-v2"], options);
 
-export const cachedSitemap = unstable_cache(sitemapItems, ["public-sitemap-v3"], options);
+export const cachedSitemap = unstable_cache(sitemapItems, ["public-sitemap-v4"], options);
 
 export const cachedPostCount = unstable_cache(publicPostCount, ["public-post-count"], options);
 export const cachedTags = unstable_cache(publicBlogTags, ["public-tags"], options);

@@ -1,3 +1,5 @@
+import { publicAds } from "@/server/services/ads";
+import { articleSlot } from "@/server/render/article-ads";
 import { presentArticleHtml } from "@/server/render/article-presentation";
 import { reactionOptions } from "@/lib/public-engagement";
 import { publicDocument, publicNotFound, publicPage } from "@/server/render/public-document";
@@ -13,8 +15,7 @@ import { formatDate } from "../../shell";
 import { PublicShell } from "../../public-shell";
 
 type Props = { params: Promise<{ permalink: string }> };
-export const revalidate = 3600;
-export function generateStaticParams() { return []; }
+export const dynamic = "force-dynamic";
 export function GET(_request: Request, { params }: Props) {
   return publicPage(() => renderArticle(params));
 }
@@ -27,10 +28,15 @@ async function renderArticle(params: Props["params"]) {
   if (!article) return publicNotFound();
   const locale = article.language === "en" ? "en" : "id";
   const en = locale === "en";
-  const [{ translations, related, previous, next }, html] = await Promise.all([
+  const delivery = publicAds({ page: "article", device: "desktop", category: article.categoryId ?? undefined }, true).catch(() => null);
+  const [{ translations, related, previous, next }, ads, html] = await Promise.all([
     cachedArticleLinks(article),
-    presentArticleHtml(article.html, locale, { deferVimeo: true }),
+    delivery,
+    delivery.then(plan => presentArticleHtml(article.html, locale, { deferVimeo: true, middle: plan ? {
+      minParagraphs: plan.minParagraphs, afterParagraph: plan.afterParagraph, attributes: articleSlot(plan, "middle"),
+    } : undefined })),
   ]);
+  const rail = ads && articleSlot(ads, "right");
   const publication = new Date(article.publishedAt!);
   const updated = new Date(Math.max(+publication, +new Date(article.updatedAt)));
   const published = wibDate(publication);
@@ -134,8 +140,8 @@ async function renderArticle(params: Props["params"]) {
           <Icon name="globe" small />{row.language === "en" ? "Read in English" : "Baca dalam Bahasa Indonesia"}
         </a>)}
     </div>
-    <div data-article-ad-layout data-ad-category={article.categoryId ?? undefined} data-with-toc={sections.length ? "" : undefined} className="public-reading-layout">
-      {sections.length > 0 && <aside className="public-toc xl:sticky xl:self-start" data-testid="article-toc-panel">
+    <div data-article-ad-layout data-ads-right={rail && "--desktop-height" in rail.style ? "" : undefined} data-ad-plan={ads ? JSON.stringify(ads) : undefined} data-ad-category={article.categoryId ?? undefined} data-with-toc={sections.length ? "" : undefined} className="public-reading-layout">
+      {sections.length > 0 && <aside className="public-toc lg:sticky lg:self-start" data-testid="article-toc-panel">
         <progress data-toc-progress className="public-toc-progress block w-full" value={0} max={100} aria-label={en ? "Reading progress" : "Progres baca"} />
         <details data-article-toc className="public-toc-card rounded-card border border-rule bg-card p-4">
           <summary className="public-toc-summary flex cursor-pointer list-none items-center gap-2 py-1 text-sm font-semibold">
@@ -147,7 +153,8 @@ async function renderArticle(params: Props["params"]) {
           </nav>
         </details>
       </aside>}
-      <ArticleView prioritizeCover views={article.views} category={category}
+      <ArticleView topAd={ads && <div {...articleSlot(ads, "top")} />} bottomAd={ads && <div {...articleSlot(ads, "bottom")} />}
+        prioritizeCover views={article.views} category={category}
         share={<ArticleShareBar en={en} title={article.title} url={url} />} reactions={reactions} afterShare={<>
     {(previous || next) && <nav aria-label={en ? "Adjacent articles" : "Navigasi antarartikel"}
       data-testid="article-adjacent-navigation" className="mx-auto mt-6 grid max-w-3xl gap-3 sm:grid-cols-2">
@@ -160,6 +167,7 @@ async function renderArticle(params: Props["params"]) {
     </nav>}
     {commentSection}</>} publication={{ value: published, label: formatDate(publication, locale) }}
         author={author} data={{ title: article.title, language: locale, readingMinutes: article.readingMinutes, html, cover }} />
+      {rail && <div {...rail} />}
     </div>
     <div className="mx-auto max-w-3xl space-y-7 px-4 sm:px-8">
       {+updated - +publication >= 86_400_000 && <p className="text-sm text-muted">{en ? "Updated" : "Diperbarui"} <time dateTime={modified}>{formatDate(updated, locale)}</time></p>}
@@ -190,6 +198,6 @@ async function renderArticle(params: Props["params"]) {
     language: locale, canonical: url, description,
     robots: article.noindex ? "noindex, follow" : undefined,
     image: socialImage, imageAlt: article.title, structuredData: stats,
-    published, modified, pdf, pdfOrigins, youtube: html.includes("<article-youtube "), alternate,
-  });
+    adOrigins: ads?.imageOrigins, published, modified, pdf, pdfOrigins, youtube: html.includes("<article-youtube "), alternate,
+  }, 200, "no-store");
 }

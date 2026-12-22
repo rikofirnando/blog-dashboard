@@ -313,7 +313,7 @@ export function RichEditor({ value, fileName, editable, canUpload, onChange, onU
     {compose && <Script type="module" src="/code-tools/toolbar.js" />}
     <Script src="/article-video.js" />
     <Script type="module" src="/article-pdf.js" />
-    <div className="sticky top-0 z-20 rounded-t-card bg-card">
+    <div className="sticky top-[var(--dashboard-topbar-height,0px)] z-20 rounded-t-card bg-card">
       <div role="group" aria-label="Mode tampilan editor" className="flex min-h-[42px] flex-nowrap items-center justify-end gap-1 border-b border-rule px-2 py-1 sm:px-3">
         {!compose && <SourceActions mode={mode} fileName={fileName} input={sourceInput} editable={editable}
           canUndo={history.index > 0} canRedo={history.index + 1 < history.items.length}

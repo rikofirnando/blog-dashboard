@@ -27,7 +27,7 @@ export async function addCartItem(workspaceId: number, { productId, quantity, se
     const product = await getProduct(productId, workspaceId, tx);
     const [existing] = await tx.select().from(practiceCartItems)
       .where(and(inCart(workspaceId), eq(practiceCartItems.productId, productId)));
-    const next = (existing?.quantity ?? 0) + quantity;
+    const next = selectOnly ? quantity : (existing?.quantity ?? 0) + quantity;
     if (next > 99) throw limitReached();
     requireStock(product, next);
     if (selectOnly) await tx.update(practiceCartItems).set({ selected: false }).where(inCart(workspaceId));

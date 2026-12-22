@@ -28,13 +28,13 @@ const quote = (input: string) => "'" + input.replaceAll("'", "'\\''") + "'";
 export function curl(e: Endpoint, url: string, body?: string, token?: string) {
   const safe = body && e.tag === "Auth" ? pretty({ email: "<EMAIL>", password: "<PASSWORD>",
     ...(e.path === "/auth/register" && { name: "<NAME>", confirmPassword: "<PASSWORD>", acceptTerms: true }) }) : body;
-  return ["curl -X " + e.method, quote(url), "-H 'Accept: application/json'",
+  return [e.method === "HEAD" ? "curl -I" : "curl -X " + e.method, quote(url), "-H 'Accept: application/json'",
     (!e.public || token) && "-H " + quote("Authorization: Bearer " + (token || "<YOUR_TOKEN>")),
     safe && "-H 'Content-Type: application/json' --data-raw " + quote(safe),
   ].filter(Boolean).join(" ");
 }
 
-export type Result = { status: number; ms: number; kb: string; headers: Params; json: unknown };
+export type Result = { status: number; ms: number; kb: string; headers: Params; bodyLength?: number; json: unknown };
 function record(value: unknown): value is Record<string,unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
@@ -47,7 +47,11 @@ export function assertions(e: Endpoint, scenario: Scenario, result: Result, para
     check(scenario.expected.includes(status), "HTTP " + status + " → " + scenario.expected.join(" / ")),
     check(/^application\/json(?:;|$)/i.test(headers["content-type"] ?? ""), "Content-Type · application/json"),
   ];
-  if (status >= 400 || scenario.code) {
+  if (e.method === "HEAD") {
+    checks.push(check(result.bodyLength === 0, "body.length === 0"),check(headers["cache-control"] === "no-store","Cache-Control · no-store"));
+    if (status === 200) checks.push(check(e.list ? /^\d+$/.test(headers["x-total-count"] ?? "") :
+      headers["x-resource-id"] === String(Number(params.id)), e.fields));
+  } else if (status >= 400 || scenario.code) {
     checks.push(check(success === false && data === null && meta === null && record(error) &&
       typeof error.code === "string" && typeof error.message === "string" && (!scenario.code || error.code === scenario.code),
     "error.code · " + (scenario.code ?? (record(error) ? error.code : "string"))));

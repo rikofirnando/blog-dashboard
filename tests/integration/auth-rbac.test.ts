@@ -20,7 +20,9 @@ import { POST as logout } from "../../src/app/api/auth/logout/route";
 import { POST as resetPassword } from "../../src/app/api/auth/reset-password/route";
 import { GET as getProfile, PATCH as patchProfile } from "../../src/app/api/auth/profile/route";
 import { getDb, getPool } from "../../src/db/client";
-import { auditLogs, authRateLimits, authTokens, categories, importJobs, media, otpChallenges, postRevisions, posts, publicSubmissions, registrationRequests, series, sessions, siteSettings, tags, userPermissions, users } from "../../src/db/schema";
+import { GET as publishedDownloads } from "../../src/app/api/downloads/route";
+import { GET as publishedInterviews } from "../../src/app/api/interviews/route";
+import { downloadItems, interviewQuestions, auditLogs, authRateLimits, authTokens, categories, importJobs, media, otpChallenges, postRevisions, posts, publicSubmissions, registrationRequests, series, sessions, siteSettings, tags, userPermissions, users } from "../../src/db/schema";
 import type { Permission } from "../../src/lib/permissions";
 import { digest, hashPassword, newToken, openTotp, sealTotp } from "../../src/server/auth/crypto";
 import { details } from "../../src/server/auth/http";
@@ -207,7 +209,19 @@ type Handler = (request: Request, context: { params: Promise<Record<string, unkn
 const methods = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
 
 type MatrixCase = { route: string; method: string; permission?: Permission; superAdmin?: boolean; success: number; body?: unknown };
+const resources = {
+  downloads:{category:"Tools",slug:"tool",title:"Tool",summary:"Sample",githubUrl:"https://github.com/rikofirnando"},
+  interviews:{category:"QA",slug:"qa",question:"What?",level:"junior" as const,shortAnswer:"Short",fullAnswer:"**Markdown**"},
+};
 const matrix: MatrixCase[] = [
+  {route:"resource-preview",method:"POST",permission:"taxonomy:manage",success:200,body:{source:"**Safe**"}},
+  ...Object.entries(resources).flatMap(([route,body]):MatrixCase[]=>[
+    {route,method:"GET",permission:"taxonomy:manage",success:200},
+    {route,method:"POST",permission:"taxonomy:manage",success:201,body},
+    {route:route+"/[id]",method:"GET",permission:"taxonomy:manage",success:200},
+    {route:route+"/[id]",method:"PATCH",permission:"taxonomy:manage",success:200,body:{status:"published"}},
+    {route:route+"/[id]",method:"DELETE",permission:"taxonomy:manage",success:204},
+  ]),
   { route: "stats/export", method: "GET", success: 200 },
   { route: "settings/otp", method: "PATCH", superAdmin: true, success: 200, body: { channel: "sandbox", enabled: false } },
   { route: "settings/otp", method: "POST", superAdmin: true, success: 200, body: { action: "verify-telegram" } },
@@ -330,6 +344,8 @@ describe("AC-R5 matriks permission", () => {
         entries: [{ id: post.id, version: post.version, date: "2099-01-01", time: "09:00" }],
       };
     }
+    if(route==="downloads/[id]") [{id}]=await db.insert(downloadItems).values({...resources.downloads,slug:"tool-"+ ++serial}).returning();
+    if(route==="interviews/[id]") [{id}]=await db.insert(interviewQuestions).values({...resources.interviews,slug:"qa-"+ ++serial}).returning();
     if (route === "categories/[id]") {
       [{ id }] = await db.insert(categories).values({ name: "Category", slug: "cat-" + ++serial })
         .returning({ id: categories.id });
@@ -712,4 +728,26 @@ describe("Pendaftaran dan login modern", () => {
     }
   });
 
+});
+
+it("isolates drafts, rejects unsafe links and verifies publishing through the resource API",async()=>{
+  const actor=await fixture(["taxonomy:manage"]);
+  for(const kind of ["downloads","interviews"] as const){
+    const path="/api/admin/"+kind;
+    const data={...resources[kind],slug:"new-"+kind};
+    const unsafe=kind==="downloads"?{demoUrl:"javascript:alert(1)"}:{referencesJson:[{label:"Read",url:"data:text/html,bad"}]};
+    const context={params:Promise.resolve({})};
+    const create=getHandler(kind,"POST");
+    expect((await create(req(path,"POST",actor.cookie,{...data,...unsafe}),context)).status).toBe(400);
+    expect((await create(req(path,"POST",actor.cookie,data,"https://wrong.test"),context)).status).toBe(403);
+    const {id}=await (await create(req(path,"POST",actor.cookie,data),context)).json();
+    const list=kind==="downloads"?publishedDownloads:publishedInterviews;
+    const visible=async()=> (await (await list(req("/api/"+kind),{})).json()).some((item:{id:string})=>item.id===id);
+    expect(await visible()).toBe(false);
+    for (const status of ["published","draft"]){
+      const response=await getHandler(kind+"/[id]","PATCH")(req(path+"/"+id,"PATCH",actor.cookie,{status}),{params:Promise.resolve({id})});
+      expect(response.status).toBe(200);
+      expect(await visible()).toBe(status==="published");
+    }
+  }
 });

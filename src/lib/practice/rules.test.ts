@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateTotals, invoiceNumber, isDisposableEmail, paymentTransition, practiceDate } from "./rules";
+import { calculateTotals, invoiceNumber, isDisposableEmail, paymentTransition, practiceDate, productVariants, purchaseQuantity } from "./rules";
 import { disposableDomains, productPatch, productQuery, registerInput } from "./schemas";
 
 describe("aturan lab latihan", () => {
@@ -46,4 +46,13 @@ describe("aturan lab latihan", () => {
       name: "Nama Fiktif", email: "TEST@EXAMPLE.COM", password: "Password123", confirmPassword: "Password124", acceptTerms: true,
     }).success).toBe(false);
   });
+});
+
+it("checks quantity against stock and the cart limit", () => {
+  for (const input of ["0","-1","1.2","abc","","4","1e0"]) expect(purchaseQuantity(input,3)).toBeNull();
+  expect(purchaseQuantity("1",0)).toBeNull();
+  expect(purchaseQuantity("100",120)).toBeNull();
+  expect(purchaseQuantity("3",3)).toBe(3);
+  expect(productVariants("Accessories","Kabel USB")[1][1]).toBe("2 m");
+  expect(productVariants("Other","Monitor")[0][0]).toBe("black");
 });

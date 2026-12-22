@@ -11,7 +11,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Pagination } from "@/components/ui/pagination";
 import { StatusBadge } from "@/app/admin/status-badge";
 import { categories, maxPrice, type Product } from "@/lib/practice/schemas";
-import { practiceDate } from "@/lib/practice/rules";
+import { practiceDate, productVariants, purchaseQuantity } from "@/lib/practice/rules";
 import { ErrorText, mutate, SignInPrompt, useLab, useLabAction, useLabQuery, Waiting } from "./client";
 import { control, money } from "./common";
 import { Field, TextField } from "./forms";
@@ -190,9 +190,17 @@ export function ProductDetail({ id }: { id: number }) {
   const { error, pending, run } = useLabAction();
   const router = useRouter();
   const product = record.response?.data;
-  const canBuy = !!product && product.stock > 0 && product.availableDate <= practiceDate();
+  const [raw, setRaw] = useState("1");
+  const [variant, setVariant] = useState("");
+  const stock = product?.stock ?? 0;
+  const limit = Math.min(stock, 99);
+  const quantity = purchaseQuantity(raw, stock);
+  const variants = productVariants(product?.category ?? "", product?.name ?? "");
+  const selected = variants.find(([key]) => key === variant) ?? variants[0];
+  const canBuy = !!quantity && !!product && product.stock > 0 && product.availableDate <= practiceDate();
   async function add(selectOnly: boolean) {
-    if (await run(() => mutate("/cart/items", "POST", { productId: id, quantity: 1, ...(selectOnly ? { selectOnly: true } : {}) }))) {
+    if (!canBuy || pending) return;
+    if (await run(() => mutate("/cart/items", "POST", { productId: id, quantity, ...(selectOnly ? { selectOnly: true } : {}) }))) {
       if (selectOnly) router.push(href("/checkout"));
       else toast(t("Produk ditambahkan ke keranjang.", "Product added to cart."));
     }
@@ -201,14 +209,40 @@ export function ProductDetail({ id }: { id: number }) {
     <Button asChild variant="outline"><Link href={href("/shop")} data-testid="product-catalog-back-link">{t("Kembali ke katalog", "Back to catalog")}</Link></Button>
     <ErrorText error={record.error} testId="product-detail-alert" />
     {!product && !record.error && <Waiting testId="product-detail-loading" />}
-    {product && <Card className="grid gap-6 sm:grid-cols-[minmax(10rem,1fr)_2fr]">
+    {product && <Card className="grid gap-6 md:grid-cols-[2fr_3fr] [&>div:first-child]:min-h-48 [&>div:first-child_svg]:size-24">
       <ProductArt category={product.category} />
       <div className="min-w-0 space-y-4">
         <p className="text-sm font-semibold text-muted" translate="no">{product.category}</p>
         <h1 className="break-words font-display text-3xl font-bold">{product.name}</h1>
-        <p className="text-xl font-semibold tabular-nums" data-testid="product-detail-price">{money(product.price)}</p>
+        <p className="text-2xl text-accent font-bold tabular-nums" data-testid="product-detail-price">{money(product.price)}</p>
         <ProductStock prefix="product-detail" product={product} />
         <p className="whitespace-pre-wrap break-words">{product.description}</p>
+        <fieldset disabled={!stock || pending} className="border-t border-rule pt-4">
+          <legend className="font-semibold">{t("Varian", "Variant")}</legend>
+          <div className="flex flex-wrap gap-2">{variants.map(([key,idLabel,enLabel]) =>
+            <button key={key} data-testid={"product-variant-option-"+key} aria-pressed={selected[0]===key}
+              className="rounded-md border border-rule px-4 py-2 aria-pressed:border-accent aria-pressed:bg-[var(--color-accent-soft)] aria-pressed:text-accent focus-visible:outline-accent disabled:opacity-50"
+              onClick={() => setVariant(key)}>{t(idLabel,enLabel)}</button>)}</div>
+          <p className="mt-2 text-xs text-muted">{t("Varian simulasi untuk latihan UI automation. Tidak disimpan di pesanan.", "Practice variants are not saved with orders.")}</p>
+        </fieldset>
+        <label htmlFor="product-qty" className="block font-semibold">{t("Jumlah", "Quantity")}</label>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" aria-label={t("Kurangi jumlah","Decrease quantity")} data-testid="product-qty-decrease"
+            disabled={pending || !quantity || quantity<=1} onClick={()=>setRaw(String(Number(raw)-1))}>−</Button>
+          <input id="product-qty" data-testid="product-qty-input" type="number" min={1} max={stock} step={1} value={raw}
+            disabled={!stock || pending} className="w-20 rounded-md border border-rule bg-paper p-2 text-center"
+            aria-invalid={!!stock && !quantity} aria-describedby={!quantity && stock ? "qty-error" : undefined}
+            onChange={event=>setRaw(event.target.value)}
+            onKeyDown={event=>{if (!event.altKey && !event.ctrlKey && !event.metaKey && /^[a-z]$/i.test(event.key)) {event.preventDefault();setRaw("");}}}/>
+          <Button variant="outline" aria-label={t("Tambah jumlah","Increase quantity")} data-testid="product-qty-increase"
+            disabled={pending || !quantity || quantity>=limit} onClick={()=>setRaw(String(Number(raw)+1))}>+</Button>
+          <span className="text-sm text-muted" data-testid="product-stock-text">{stock ? stock+t(" tersisa"," left") : t("Stok habis","Sold out")}{stock>99 && t(" · maks. 99"," · max. 99")}</span>
+        </div>
+        {!!stock && !quantity && <p id="qty-error" data-testid="product-qty-error" role="alert">{t("Masukkan bilangan bulat 1–","Enter a whole number from 1–")}{limit}.</p>}
+        <div className="flex flex-wrap justify-between gap-2 border-t border-rule pt-4" aria-live="polite" data-testid="product-subtotal">
+          <span>{t(selected[1],selected[2])} · {money(product.price)} × {quantity ?? "—"}</span>
+          <strong>Subtotal {quantity ? money(product.price*quantity) : "—"}</strong>
+        </div>
         {profile ? <div className="flex flex-wrap gap-2">
           <Button variant="outline" disabled={!canBuy || pending} onClick={() => void add(false)} data-testid="product-add-cart-button">
             {t("+ Keranjang", "+ Cart")}</Button>

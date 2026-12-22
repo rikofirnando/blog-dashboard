@@ -200,7 +200,7 @@ export async function sitemapItems() {
     db.select({ id: posts.id }).from(posts).where(and(publicPost, eq(posts.language, "en"))).limit(1),
   ]);
   return [
-    ...["/", "/about", "/privacy", "/articles", ...(english ? ["/lang/en"] : [])].map((path) => ({ url: siteUrl(path) })),
+    ...["/", "/about", "/privacy", "/articles", "/unduh", "/interview", ...(english ? ["/lang/en"] : [])].map((path) => ({ url: siteUrl(path) })),
     ...articles.flatMap(({ permalink, canonical, lastModified }) => {
       if (!publicSlug.safeParse(permalink).success) return [];
       const url = siteUrl(articlePath(permalink));

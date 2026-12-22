@@ -1,0 +1,314 @@
+# Spesifikasi per Halaman Dashboard
+
+Dipakai bersama `01-FONDASI-DESAIN.md`. Baca hanya bagian halaman yang sedang dikerjakan.
+
+Cara membaca tiap halaman:
+- **Wajib ada:** inventaris dari screenshot. Boleh dipindah atau digabung, tidak boleh hilang. Kalau di kode ada aksi lain yang tidak tercantum, pertahankan juga.
+- **Susunan / perilaku:** hasil yang diinginkan.
+- **[BACKEND]:** usulkan saja. Hal yang ternyata belum didukung data atau API diperlakukan sama.
+- **Cek manual:** masukkan ke laporan untuk saya uji.
+
+Semua judul halaman yang sekarang punya ikon info (i) tetap mempertahankannya.
+
+---
+
+## Dashboard
+
+**Tujuan:** dalam 5 detik tahu apa yang perlu ditangani, apa yang akan terbit, dan bagaimana performa blog.
+
+**Masalah:** kartu sama besar tanpa prioritas, banyak angka 0, backup kosong tidak menonjol.
+
+**Wajib ada:** tanggal dan sapaan, ringkasan jadwal; Tulis Artikel, Unggah Media, Lihat Blog Publik; angka Draf, Terjadwal, Terbit, Arsip, Total Views, Feedback Baru, Pengajuan Iklan, Pending Approval User, Komentar Menunggu; Draf Terakhir dengan Edit; Jadwal Publikasi dengan Jadwalkan Artikel; Artikel Terpopuler (views, reaksi); Ruang Kosong Media, Backup Terakhir, Pemeriksaan Backup Terakhir.
+
+```
+[ Sapaan · tanggal            [Tulis artikel] [Unggah media] [Lihat blog ↗] ]
+[ Perlu tindakan                                                             ]
+[ Total views ] [ Terbit ] [ Draf ] [ Terjadwal ] [ Arsip ]
+[ Jalur Terbit (8/12)                         ] [ Jadwal berikutnya (4/12)   ]
+[ Artikel terpopuler (8/12)                   ] [ Kategori: donut (4/12)     ]
+[ Draf terakhir (6/12)                        ] [ Aktivitas terbaru (6/12)   ]
+[ Status sistem: ruang media · backup · pemeriksaan backup                   ]
+```
+
+- **Sapaan:** satu baris ringkas, tinggi secukupnya, gradasi biru tipis.
+- **Perlu tindakan:** baris chip untuk Komentar Menunggu, Feedback Baru, Pengajuan Iklan, Pending Approval, jadwal gagal, dan backup belum pernah tercatat. Hanya yang > 0, masing-masing bertaut ke daftarnya. Kalau tidak ada: "Tidak ada yang perlu ditangani". Keempat angka pertama tetap terlihat walau 0 sebagai teks kecil di bawahnya.
+- **KPI:** klik membuka daftar terfilter. Sparkline hanya kalau ada histori.
+- **Jalur Terbit:** kalender panas 6 bulan (mobile 3 bulan). Intensitas = jumlah artikel terbit per hari, slot mendatang bergaris putus. Hover/fokus menampilkan tanggal dan jumlah; klik membuka daftar artikel hari itu atau form jadwal. Sertakan legend "sedikit ke banyak".
+- **Jadwal berikutnya:** maksimal 5 slot (artikel, waktu WIB, rule) + Jadwalkan Artikel.
+- **Terpopuler:** bar horizontal 5 teratas, judul terbaca, views di ujung bar, reaksi sebagai teks.
+- **Kategori:** donut 5 teratas + "Lainnya", total di tengah.
+- **Aktivitas:** 5 entri audit dengan label terbaca. Tampilkan hanya untuk role yang boleh melihat Audit.
+- **Status sistem:** "Belum ada catatan" memakai gaya peringatan. Angka media adalah **ruang kosong**; bar terpakai hanya kalau total kapasitas tersedia.
+
+**Kosong:** blog tanpa artikel menampilkan ajakan menulis artikel pertama, bukan chart kosong.
+
+**Cek manual:** angka sama dengan sebelum redesign; tiap chip membuka daftar yang benar.
+
+## Statistik
+
+**Wajib ada:** filter Tahun, Bulan, Status Artikel; Bulan Ini, Tahun Ini, Semua Waktu; Export CSV; KPI Total Views, Total Pembaca, Total Postingan, Rata-rata Posting/Bulan, Tanggal Paling Produktif; chart Bar, Line, Area, Donut/Pie, Heatmap dengan pilihan Metrik; tabel Detail Artikel (Judul, Tanggal, Jam tayang, Kategori, Status, Views, Pembaca, Buka artikel/Buka editor), Cari, Urutkan.
+
+```
+[ Rentang tanggal ▾ ] [ Status ▾ ]                              [Export CSV]
+[ Views ] [ Pembaca ] [ Artikel ] [ Rata-rata/bulan ] [ Hari paling produktif ]
+[ Tren: Metrik ▾   (Area | Line | Bar)                                        ]
+[ Komposisi: donut (5/12)           ] [ Kalender aktivitas: heatmap (7/12)    ]
+[ 10 artikel teratas: bar horizontal                                          ]
+[ Detail artikel: tabel                                                       ]
+```
+
+- Tahun, Bulan, dan tombol cepat digabung ke date range picker dengan preset yang sama. Parameter yang dikirim ke API tetap seperti sekarang; kalau API hanya mendukung tahun/bulan, pertahankan select dan jangan mengaku mendukung rentang bebas **[BACKEND]**.
+- Semua panel dan Export CSV mengikuti filter yang sama.
+- Hari paling produktif ditulis "11 Des 2026" + "7 artikel".
+- Granularitas tren mengikuti §5 di file 01.
+- Kalau data hanya satu periode, tampilkan angka dan penjelasan, bukan satu batang raksasa.
+- Tabel: pagination, sort lewat header, bar kecil views dipertahankan.
+- Perbandingan periode sebelumnya hanya kalau datanya ada.
+
+**Cek manual:** ganti filter, cocokkan KPI, chart, tabel, dan isi CSV.
+
+## Artikel
+
+**Wajib ada:** cari judul/permalink, toggle daftar/grid, Filter, Sort, Trash, Tulis artikel; pilih, Jadwalkan Terpilih, Hapus Terpilih, Hapus Semua, jumlah item; kolom Artikel, Status, Kategori, Penulis, Bahasa, Views, Pembaca, Diubah; aksi Lihat, Edit, Jadwalkan, Hapus.
+
+```
+Artikel                                                        [+ Tulis artikel]
+[Semua 17] [Terbit 13] [Terjadwal 0] [Draf 3] [Arsip 1] [Sampah]
+[Cari…          ] [Filter] [Urutkan] [Kolom] [≡ | ▦] [⋯]
+[tabel]
+[1–17 dari 17]                                                  [25 per halaman]
+```
+
+- Baris: thumbnail 4:3 (placeholder bila tanpa sampul), judul bertaut ke editor, slug kecil di bawahnya.
+- Filter: kategori (combobox), tag, bahasa, penulis, rentang tanggal; hanya yang didukung data.
+- Aksi: Edit terlihat; `⋯` berisi Lihat, Jadwalkan, Arsipkan (bila ada), Hapus. Untuk draf, "Lihat" berarti pratinjau mengikuti perilaku sekarang.
+- "Hapus Semua" di menu `⋯` toolbar, dengan konfirmasi tingkat massal. Jelaskan apakah masuk Sampah atau permanen sesuai kode.
+- Grid: sampul, judul, status, kategori, views, tanggal, menu aksi.
+- Sampah: Pulihkan dan Hapus permanen sesuai fungsi yang ada.
+- Duplikat, ubah kategori massal **[BACKEND]**.
+
+**Kosong:** bedakan "belum ada artikel" dan "tidak ada yang cocok dengan filter".
+
+**Cek manual:** jumlah per tab, cari, filter, sort, pilih massal, hapus lalu pulihkan.
+
+## Tulis / edit artikel
+
+**Halaman paling berisiko.** Jangan mengganti editor, format simpan, atau sanitasi. Buka artikel lama, pastikan secara kode tidak ada transformasi konten saat memuat.
+
+**Wajib ada:** status draf, judul, Terbitkan, simpan, pratinjau, bantuan (?), tombol ikon dokumen (cek fungsinya di kode); mode Compose, Markdown, HTML; seluruh tombol toolbar; penghitung kata, karakter, baris, menit baca; pengaturan: permalink otomatis/kustom, kategori + Kelola kategori, tag (0/10), seri, waktu terbit, bahasa, sampul (unggah dan pilih dari media), judul SEO, deskripsi meta, URL kanonis, noindex, komentar, Featured.
+
+```
+[← Artikel  Draf · status simpan          [Pratinjau] [Simpan draf] [Terbitkan ▾]]  sticky
+[ Judul besar                                  ] [ Pengaturan artikel       « ]
+[ Toolbar (sticky)                 mode: ▢▢▢   ] [ ▾ Publikasi                ]
+[                                              ] [ ▸ Organisasi               ]
+[ Area tulis ±760px di tengah                  ] [ ▸ Sampul                   ]
+[                                              ] [ ▸ SEO                      ]
+[ kata · karakter · baris · menit baca         ] [ ▸ Lainnya                  ]
+```
+
+- **Terbitkan ▾:** Terbitkan sekarang, Jadwalkan.
+- **Toolbar:** kelompok Riwayat, Gaya teks, Paragraf, Daftar, Sisipkan. Di layar sempit, kelebihan masuk menu `⋯`. Tooltip berisi nama dan shortcut.
+- **Publikasi:** permalink, waktu terbit (date time picker WIB), bahasa. Peringatkan bila mengubah permalink artikel yang sudah terbit.
+- **Organisasi:** kategori combobox (kosong = Uncategorized, seperti sekarang), tag chip, seri.
+- **Sampul:** dropzone, pratinjau, ganti, hapus.
+- **SEO:** penghitung deskripsi 120–160 (peringatan, bukan blokir), pratinjau hasil pencarian.
+- **Daftar periksa sebelum terbit:** dibangun dari syarat publikasi yang sudah ada di kode, dengan tautan ke field yang kurang. Jangan menambah syarat baru.
+- Panel bisa disembunyikan, ada mode fokus. Mobile: pengaturan jadi sheet, bar aksi tetap terlihat.
+- Peringatan saat keluar dengan perubahan belum tersimpan. Autosave hanya bila sudah ada **[BACKEND]**.
+
+**Cek manual:** buka artikel lama, simpan tanpa mengubah, bandingkan tampilan publik; coba tiap mode, sisip media, jadwalkan.
+
+## Notifikasi
+
+**Wajib ada:** cari, filter, Tandai Semua Dibaca, Hapus yang Sudah Dibaca, Tandai dibaca per item; jenis artikel terbit otomatis, pendaftaran, feedback, komentar baru, komentar menunggu moderasi.
+
+- Tab: Semua, Belum dibaca, Komentar, Feedback, Sistem. Filter lama yang tidak tercakup tetap ada.
+- Grup: Hari ini, Kemarin, 7 hari terakhir, Lebih lama.
+- Baris ringkas: ikon jenis, judul, pelaku dan cuplikan, waktu relatif, titik belum dibaca.
+- Klik membuka sumber dan menandai dibaca. Sumber yang sudah dihapus menampilkan pesan, bukan halaman error.
+- Teks status mengikuti kondisi terkini bila datanya tersedia: komentar yang sudah disetujui tidak tampil "menunggu moderasi" **[BACKEND bila perlu]**.
+- "Hapus yang sudah dibaca" di `⋯` dengan jumlah di konfirmasi.
+- Badge sidebar, topbar, dan daftar berubah bersamaan.
+
+**Cek manual:** tandai satu dan semua, lalu cek ketiga badge.
+
+## Komentar
+
+**Masalah:** pengaturan panjang menutupi daftar moderasi.
+
+**Wajib ada:** KPI Total, Menunggu, Disetujui, Ditolak/Spam; tab Semua, Menunggu, Disetujui, Disembunyikan, Ditolak, Spam; massal Setujui, Tolak, Tampilkan, Sembunyikan, Hapus; Reload; kolom Nama, Email, Komentar (jumlah balasan), Postingan, Waktu, Status; aksi setujui, tolak, sembunyikan, balas, hapus. Semua pengaturan berikut beserta nilai tersimpannya:
+- Alur: mode komentar, wajib email, izinkan anonim, balasan bertingkat, kedalaman maksimal, tutup otomatis.
+- Keamanan: cooldown, maksimal per jam, jeda duplikat, anti-bot.
+- Filter: kebijakan tautan, minimal/maksimal karakter, blokir huruf kapital, tindakan saat kena filter, kata terlarang, domain email sekali pakai.
+- Simpan Pengaturan, Reset Default.
+
+Susunan:
+- Tab halaman **Moderasi** (default) dan **Pengaturan**.
+- Moderasi: KPI ringkas yang berfungsi sebagai filter, tab status, cari, tabel. Menunggu muncul paling atas.
+- Drawer: utas lengkap, info penulis, tautan artikel, form balas.
+- Baris: Setujui dan Tolak terlihat; Sembunyikan, Balas, Hapus di `⋯`. Aksi yang tidak berlaku disembunyikan.
+- Pengaturan: tiga kelompok sebagai panel; daftar kata dan domain terlipat, bisa dicari, menampilkan jumlah. Tambah dengan Enter, hapus lewat chip. Sticky save bar; Reset dengan konfirmasi.
+
+**Cek manual:** ubah status, balas, simpan pengaturan, muat ulang.
+
+## Feedback
+
+**Wajib ada:** jumlah baru, filter Status, nama, email, kategori, isi, waktu, Balas via Email, Ubah status.
+
+- Inbox dua kolom: daftar (nama, kategori, cuplikan, waktu, status) dan detail. Mobile: daftar lalu drawer.
+- Item pertama yang baru terpilih, tanpa otomatis mengubah statusnya.
+- Tambah cari dan filter kategori bila datanya mendukung.
+- Catatan internal **[BACKEND]**.
+
+**Cek manual:** ubah status, pastikan badge sidebar ikut berubah.
+
+## Interview
+
+**Wajib ada:** Tambah item, Lihat halaman, cari, filter Status/Kategori/Level; metadata item; Edit, Terbitkan, Unggulan, urutan, Duplikat, Hapus.
+
+- Baris: pegangan seret, pertanyaan sebagai judul, badge level, kategori, status, bintang unggulan. Metadata mentah diberi label.
+- Seret untuk mengurutkan memakai endpoint urutan yang ada; sediakan juga naik/turun untuk keyboard. Kalau nilai urutan tidak bisa dipetakan aman, pertahankan input angka.
+- Urut ulang dinonaktifkan saat filter aktif, dengan penjelasan.
+- Edit terlihat; lainnya di `⋯`. Baris bisa dibuka untuk melihat jawaban.
+
+**Cek manual:** urutkan, muat ulang, cek urutan di halaman publik.
+
+## Unduhan
+
+**Wajib ada:** Tambah item, Lihat halaman, cari judul/slug, filter Status dan Kategori, semua field dan aksi item di kode.
+
+- Tabel: judul + slug, kategori, status, diubah, aksi. Kolom lain (versi, ukuran, jumlah unduhan) hanya kalau datanya ada.
+- Tambah/edit mengikuti alur yang ada, dengan komponen form baru.
+- Screenshot kosong, jadi baca kode untuk bentuk item.
+- Kosong: jelaskan gunanya halaman ini + Tambah item.
+
+**Cek manual:** buat, terbitkan, cek halaman publik.
+
+## Scheduler
+
+**Masalah:** 18 template nonaktif menenggelamkan satu aturan aktif, dan namanya sama ("Scheduler 1").
+
+**Wajib ada:** Tambah rule; keterangan WIB; status webhook; kolom Nama, Frekuensi, Hari, Waktu, Target, Status; aksi ikon kalender (cek fungsinya), edit, hapus; Antrean dengan Segarkan, kolom Artikel, Rule, Waktu, Status, Catatan.
+
+- Tab: **Aturan saya** (default), **Antrean**, **Kalender**, **Template**.
+- Aturan: kartu dengan saklar aktif (bila toggle didukung), frekuensi, chip hari dan jam, target, jadwal berikutnya.
+- Template: daftar ringkas, dikelompokkan Harian, Mingguan, Bulanan, dengan "Gunakan template" dan edit. Jangan mengubah nama data.
+- Form rule: frekuensi, pemilih hari, daftar jam yang bisa ditambah, pratinjau 5 jadwal berikutnya (hitung dengan logika yang sama seperti server).
+- Antrean: Gagal tampil paling atas dengan alasan, "Buka artikel", "Jadwalkan ulang". Alasan rinci per syarat **[BACKEND]** bila catatan hanya umum.
+- Kalender: bulanan, klik tanggal melihat isi. Seret untuk jadwal ulang **[BACKEND]**.
+
+**Cek manual:** buat rule, cek jadwal berikutnya, jadwalkan satu artikel, cek antrean.
+
+## Iklan
+
+**Wajib ada:** tab Banner dan Pengajuan (jumlah baru); KPI Banner Aktif, Tayangan, Klik, CTR; tampilkan semua iklan, posisi Atas/Tengah/Bawah/Kanan, teks "Ruang Iklan Tersedia" per posisi, setelah paragraf ke-, minimal paragraf, batas per sesi, jumlah klik tutup, jeda antar klik; interval slideshow, mode rotasi, efek transisi, jeda saat hover; Simpan pengaturan; tabel Pengiklan, Posisi/urutan, Mulai, Berakhir, Status, Views, Clicks, CTR; edit, reset statistik, hapus, Segarkan statistik, Tambah banner.
+
+- Tab: **Banner** (default), **Pengajuan**, **Pengaturan slot**.
+- Banner: KPI, lalu daftar dengan pratinjau sesuai rasio asli, posisi, periode, sisa hari, performa. CTR dengan tayangan < 100 diberi catatan "data masih sedikit".
+- Form: dropzone, rasio per posisi (ambil dari kode), date time picker, pratinjau pada posisi.
+- Pengaturan slot: diagram kerangka artikel dengan empat posisi yang bisa diklik, di samping field.
+- Di bawah field jumlah klik beri saran bahwa 1 klik lebih nyaman; nilai tidak diubah.
+- Pengajuan: daftar + drawer dengan aksi yang ada.
+
+**Cek manual:** tambah banner per posisi, cek di artikel publik, reset statistik.
+
+## Import
+
+**Wajib ada:** tab Notion dan Markdown/Obsidian; dropzone; batas format dan ukuran per tab; Impor Semua (n file); riwayat dengan Hapus Terpilih, Hapus Semua, kolom Waktu, Sumber, File, Berhasil, Gagal, Status, Aksi.
+
+- Stepper sederhana: Unggah, Periksa, Hasil. Langkah Periksa menampilkan nama dan ukuran file yang dipilih; pratinjau isi **[BACKEND]**.
+- Validasi tipe dan ukuran di browser sebagai tambahan, validasi server tetap.
+- Hasil: berhasil dan gagal beserta alasan yang tersedia.
+- Tulis jelas bahwa menghapus riwayat tidak menghapus artikel, kalau memang begitu di kode.
+
+**Cek manual:** impor satu file valid dan satu yang tidak valid.
+
+## Export
+
+**Wajib ada:** cari, Status, Kategori, Cari; format file (semua opsi yang ada); Export Terpilih (n), Export Semua; kolom Artikel, Status, Kategori, Bahasa, Diubah.
+
+- Filter satu baris, kategori combobox.
+- Format sebagai segmented control atau kartu bila lebih dari satu.
+- Bulk bar "Export N artikel". Beri tahu apakah "Export semua" mengikuti filter, sesuai kode.
+- Progres dan toast selesai.
+
+**Cek manual:** export terpilih dan semua, buka filenya.
+
+## Media
+
+**Wajib ada:** tab Semua, Gambar, Video, Dokumen, Audio (jumlah dan ukuran); tombol Cover (cek fungsinya); cari, toggle daftar/grid, Filter, Sort, Trash, Unggah Media; Pilih Semua, Hapus Terpilih, Hapus Semua; per item Lihat, Salin, Kode embed, Hapus; Buka/Unduh dokumen; pemutar video dan audio.
+
+- Satu koleksi dengan tab: Semua, Gambar, Sampul, Video, Dokumen, Audio. Tidak ada tabel berulang atau section kosong.
+- Grid default: rasio 4:3, `object-fit: contain` berlatar netral supaya banner lebar utuh. Aksi muncul saat hover atau fokus, selalu terlihat di perangkat sentuh.
+- Tabel: kolom detail menyesuaikan tab (dimensi, halaman, durasi). Format ukuran konsisten.
+- Unggah: seret ke mana saja di halaman, progres per file, coba lagi per file.
+- Drawer: pratinjau besar, metadata, aksi.
+- Sebelum hapus, peringatkan bahwa file mungkin dipakai artikel.
+- Alt text, "dipakai di", deteksi duplikat **[BACKEND]**.
+
+**Cek manual:** unggah tiap tipe, salin URL/embed, hapus lalu pulihkan.
+
+## Taksonomi
+
+**Wajib ada:** tab Kategori, Tag, Seri; Filter, Sort, Tambah; pilih, Hapus Terpilih, Hapus Semua; Nama, Slug, Deskripsi, Jumlah Artikel; Lihat, Edit, Hapus; navigasi halaman.
+
+- Tambah **cari nama/slug** (103 kategori) dan pagination bernomor. Pencarian harus mencakup semua data, bukan hanya halaman yang tampil **[BACKEND bila API belum mendukung]**.
+- Kolom "No." dibuang. Deskripsi maksimal 2 baris.
+- Jumlah artikel bertaut ke daftar terfilter. Filter "Belum dipakai".
+- Drawer tambah/edit, slug otomatis. Peringatkan bila mengubah slug yang sudah dipakai.
+- Hapus: sebutkan jumlah artikel terdampak dan akibatnya sesuai kode.
+- Gabungkan kategori **[BACKEND]**.
+
+**Cek manual:** cari, tambah, edit, hapus kategori yang punya artikel.
+
+## Pengaturan
+
+**Wajib ada:**
+- Identitas: judul situs, deskripsi, portofolio, tentang; tautan LinkedIn, GitHub, X, Instagram, Threads, YouTube, Telegram, Website, email publik; Simpan.
+- SMTP: host, port, TLS langsung, pengirim, nama pengguna, kata sandi, petunjuk, email uji; Simpan, Uji Koneksi, Kirim Email Uji.
+- WhatsApp Gateway: provider, URL, session, API key, petunjuk, nomor uji; Simpan, Kirim Pesan Uji.
+- Telegram OTP: token bot, petunjuk, chat ID uji; Simpan, Uji Token, Kirim Pesan Uji.
+- Sandbox OTP + Simpan sandbox.
+- Lab: aktifkan lab, endpoint performa, Simpan, Reset global data latihan.
+- Notifikasi: email admin; Telegram ID chat dan token; WhatsApp Cloud API nomor admin, Phone Number ID, template, access token; Simpan notifikasi.
+- Info layanan (SMTP, embed).
+
+Susunan:
+- Sub-navigasi kiri (mobile: tab geser): Identitas, Kanal OTP, Notifikasi admin, Lab latihan, Layanan. Tautan profil di dalam Identitas.
+- Tiap bagian tetap punya tombol simpan sendiri, dijadikan sticky.
+- Kanal OTP sebagai accordion dengan badge status; hasil uji tampil di bawah tombol dengan pesan yang tersanitasi.
+- Bedakan "Telegram untuk OTP" dan "Telegram untuk notifikasi".
+- Field rahasia mengikuti §4.3 file 01.
+- Reset global di "Zona berbahaya". Sandbox diberi peringatan jangan aktif di produksi.
+
+**Cek manual:** simpan tiap bagian, pastikan rahasia lama tidak terhapus.
+
+## Pengguna
+
+**Wajib ada:** KPI Menunggu, Aktif, 2FA aktif, Suspended; tab Permintaan Pendaftaran, Daftar Pengguna Aktif, Aturan Registrasi & Keamanan; kolom Pendaftar (nama, email, telepon), Kontribusi, Info keamanan, Tanggal daftar, Status/role, Tindakan.
+
+- KPI berfungsi sebagai filter. Avatar inisial, badge role dan 2FA.
+- Telepon disamarkan di tabel, lengkap di drawer (tampilan saja; kalau perlu disamarkan dari server, **[BACKEND]**).
+- Info keamanan di drawer. Aksi mengikuti yang ada di tab aktif, dengan konfirmasi yang menyebut nama.
+- Pengguna tidak boleh bisa menghapus atau men-suspend dirinya sendiri bila kode sudah mencegahnya; bila belum, laporkan.
+
+**Cek manual:** setujui/tolak pendaftaran uji, ubah aturan registrasi.
+
+## Audit
+
+**Wajib ada:** Waktu, Aktor, Aksi, Target, Detail, navigasi halaman.
+
+- Filter: rentang tanggal, aktor, jenis aksi, cari; harus berlaku ke seluruh data **[BACKEND bila belum]**.
+- Label terbaca dengan kode asli di bawahnya, contoh: `ads.save` Menyimpan iklan, `ads.delete` Menghapus iklan, `ads.reset_stats` Reset statistik iklan, `media.queued` Media diproses, `auth.login` Login, `auth.totp_failed` Kode 2FA salah, `post.created` Artikel dibuat, `post.updated` Artikel diubah, `post.publish` Artikel diterbitkan, `interviews.created` Interview dibuat, `submission.reply` Balasan pengajuan. Kode tak dikenal tampil apa adanya.
+- ID dipendekkan + tombol salin. Dikelompokkan per hari. Gagal login diberi penanda.
+- Detail di drawer, JSON rapi, nilai sensitif disamarkan.
+- Pagination dua arah. Hanya baca: tanpa edit atau hapus.
+
+**Cek manual:** bandingkan beberapa entri dengan tampilan lama.
+
+## Login, registrasi, 404, error
+
+Tidak ada screenshot. Baca kodenya, terapkan token dan komponen yang sama tanpa mengubah alur auth, OTP, TOTP, atau Turnstile. Pertahankan nama field dan atribut autofill. Pesan error tidak boleh membocorkan apakah sebuah akun ada.
+
+**Cek manual:** login, gagal login, 2FA, registrasi.

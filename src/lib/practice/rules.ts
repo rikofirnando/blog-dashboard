@@ -29,3 +29,16 @@ export function practiceDate(date = new Date()) {
 export function invoiceNumber(id: number, date: Date) {
   return "INV-" + practiceDate(date).replaceAll("-", "") + "-" + id.toString(36).toUpperCase().padStart(6, "0");
 }
+
+export function productVariants(category: string, name: string) {
+  if (/cable|kabel/i.test(name)) return [["short","1 m","1 m"],["long","2 m","2 m"]];
+  if (category === "Software") return [["personal","Pribadi","Personal"],["team","Tim","Team"]];
+  if (category === "Books") return [["soft","Sampul lunak","Paperback"],["hard","Sampul keras","Hardcover"]];
+  return [["black","Hitam","Black"],["white","Putih","White"],
+    category === "Accessories" ? ["blue","Biru","Blue"] : ["navy","Navy","Navy"]];
+}
+
+export function purchaseQuantity(raw: string, stock: number) {
+  const value = Number(raw);
+  return /^\d+$/.test(raw) && value >= 1 && value <= Math.min(stock, 99) ? value : null;
+}

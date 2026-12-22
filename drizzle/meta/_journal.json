@@ -169,6 +169,20 @@
       "when": 1797584090904,
       "tag": "0024_newsletter_subscribers",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797837627980,
+      "tag": "0025_resources",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797902973859,
+      "tag": "0026_article_ad_placements",
+      "breakpoints": true
     }
   ]
 }

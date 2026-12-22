@@ -2,12 +2,12 @@ import "server-only";
 import { z } from "zod";
 import { STATUS_CODES } from "node:http";
 import { base, endpoints, parameters, statuses } from "@/lib/practice/endpoints";
-import { cartAdd, cartPatch, checkoutInput, loginInput, paymentInput, productInput, productPatch, registerInput } from "@/lib/practice/schemas";
+import { cartAdd, cartPatch, checkoutInput, loginInput, paymentInput, productInput, productReplace, productPatch, registerInput } from "@/lib/practice/schemas";
 import { practiceCookie } from "./session-cookie";
 
 const bodies: Record<string,z.ZodType> = {
   "POST /auth/login": loginInput, "POST /auth/register": registerInput,
-  "POST /products": productInput, "PATCH /products/{id}": productPatch,
+  "POST /products": productInput, "PUT /products/{id}": productReplace, "PATCH /products/{id}": productPatch,
   "POST /cart/items": cartAdd, "PATCH /cart/items/{id}": cartPatch,
   "POST /checkout": checkoutInput, "POST /payments/simulate": paymentInput,
 };
@@ -28,7 +28,12 @@ export function practiceSpec() {
       } } },
       responses: Object.fromEntries(statuses(e).map(status => [status, {
         description: status === 403 && e.path === "/products/{id}" ? "SEED_PRODUCT_READONLY / INVALID_ORIGIN" : STATUS_CODES[status],
-        content: { "application/json": { schema: {
+        headers: e.method === "HEAD" ? {
+          "Cache-Control": { schema: { type: "string", example: "no-store" } },
+          "Content-Type": { schema: { type: "string", example: "application/json" } },
+          ...(status===200 && { [e.list ? "X-Total-Count" : "X-Resource-Id"]: { schema: { type: "integer" } } }),
+        } : undefined,
+        content: e.method === "HEAD" ? undefined : { "application/json": { schema: {
           type: "object", required: ["success","data","error","meta"],
           properties: status >= 400 ? {
             success: { const: false }, data: { type: "null" }, meta: { type: "null" },

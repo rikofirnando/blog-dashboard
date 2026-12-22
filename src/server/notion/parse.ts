@@ -110,7 +110,7 @@ export function readNotionPage(file: string, source: string, csv: Record<string,
   };
 }
 
-export function readMarkdownPage(file: string, source: string): NotionPage {
+export function readMarkdownPage(file: string, source: string, preserveHeading = false): NotionPage {
   const value = source.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
   const frontmatter = /^---[ \t]*\n([\s\S]*?)^(?:---|\.\.\.)[ \t]*(?:\n|$)/m.exec(value);
   let title: string | undefined;
@@ -125,7 +125,7 @@ export function readMarkdownPage(file: string, source: string): NotionPage {
   const parsed = (Markdown.runSync(Markdown.parse(markdown)) as Root).children;
   const heading = parsed.find((node) => tag(node, "h1"));
   const headingTitle = heading && text(heading).trim();
-  const content = headingTitle && (!title || title === headingTitle) ? parsed.filter((node) => node !== heading) : parsed;
+  const content = !preserveHeading && headingTitle && (!title || title === headingTitle) ? parsed.filter((node) => node !== heading) : parsed;
   const build = buildDocument(file, content);
   return {
     file, title: Array.from(title || headingTitle || file.replace(/\.(?:md|markdown|txt)$/i, "").trim() || "Artikel Markdown").slice(0, 255).join(""),

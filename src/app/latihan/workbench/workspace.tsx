@@ -11,7 +11,7 @@ import { useConsoleText } from "./text";
 
 type Login = { token: string; profile: PracticeProfile };
 type Props = {
-  e: Endpoint; revision: number; token?: string; cookie: boolean; authorize: () => void;
+  initialScenario?: Scenario; e: Endpoint; revision: number; token?: string; cookie: boolean; authorize: () => void;
   busy: boolean; pending: (value: boolean) => void; install: (value: Login) => void;
   finish: (status: number,ms: number) => void; history: string[];
 };
@@ -36,13 +36,13 @@ function Json({ source }: { source: string }) {
     <span key={i} className={token.endsWith(":")?"text-sky-300":token.startsWith('"')?"text-emerald-300":"text-amber-200"}>{token}</span> : token)}</pre>;
 }
 
-export function Workspace({ e,revision,token,cookie,authorize,busy,pending,install,finish,history }: Props) {
+export function Workspace({ initialScenario, e,revision,token,cookie,authorize,busy,pending,install,finish,history }: Props) {
   const { t,href,toast } = useLab();
   const loc = useConsoleText();
   const first = e.scenarios[0];
-  const [scenario, setScenario] = useState(first);
-  const [params, update] = useState(first.params ?? {});
-  const [body, edit] = useState(first.body ? pretty(first.body) : "");
+  const [scenario, setScenario] = useState(initialScenario ?? first);
+  const [params, update] = useState(scenario.params ?? {});
+  const [body, edit] = useState(scenario.body ? pretty(scenario.body) : "");
   const [origin, setOrigin] = useState("");
   const [visibleRevision, reveal] = useState(-1);
   const show = revision === visibleRevision;
@@ -54,7 +54,7 @@ export function Workspace({ e,revision,token,cookie,authorize,busy,pending,insta
   const schema = t("Contoh & Schema","Example & Schema");
   const jsonTab = "Body (JSON)";
   const initialTab = first.body ? jsonTab : "Parameters";
-  const [tab, switchTab] = useState(initialTab);
+  const [tab, switchTab] = useState(e.path.includes("{id}") && !scenario.params?.id ? "Parameters" : initialTab);
   const [output, inspect] = useState(schema);
   const path = requestPath(e, params);
   const parsed = first.body ? parseBody(body) : { error: undefined, formatted: undefined };
@@ -92,15 +92,15 @@ export function Workspace({ e,revision,token,cookie,authorize,busy,pending,insta
       });
       const raw = await response.text();
       const ms = performance.now()-start;
-      const json = JSON.parse(raw);
+      const json = e.method==="HEAD" ? null : JSON.parse(raw);
       const actual = { status: response.status, ms, kb: (new TextEncoder().encode(raw).length/1024).toFixed(2),
-        headers: Object.fromEntries(response.headers), json };
+        headers: Object.fromEntries(response.headers), bodyLength: raw.length, json };
       evaluate(assertions(e,scenario,actual,params));
       if (e.path==="/auth/login" && response.ok && json.data?.access_token) {
         save({ token: json.data.access_token, profile: json.data.user });
         json.data.access_token = "••••••";
       }
-      receive(actual); inspect(jsonTab); reveal(-1);
+      receive(actual); inspect(e.method==="HEAD"?"Headers":jsonTab); reveal(-1);
       finish(response.status,ms);
     } catch { fail(true); } finally { pending(false); lock.current=false; }
   }
@@ -112,7 +112,7 @@ export function Workspace({ e,revision,token,cookie,authorize,busy,pending,insta
         <small>{e.public?"Public":"Auth Bearer"}</small></div>
       <h3 className="text-xl font-bold">{loc(e.title)}</h3>
       <p className="border-l-2 border-accent pl-3 text-sm text-muted"><strong className="block text-accent">{t("Kenapa ini diuji?","Why test this?")}</strong>{loc(e.why)}</p>
-      <div className="row">{e.scenarios.map((s,i) => <button key={s.label} className="chip" disabled={busy} data-testid={"api-scenario-"+i} aria-pressed={scenario===s} onClick={() => preset(s)}>{loc(s.label)}</button>)}</div>
+      <div className="row">{(initialScenario ? [...e.scenarios,initialScenario] : e.scenarios).map((s,i) => <button key={s.label} className="chip" disabled={busy} data-testid={"api-scenario-"+i} aria-pressed={scenario===s} onClick={() => preset(s)}>{loc(s.label)}</button>)}</div>
       <fieldset className="min-w-0 space-y-4 border-t border-rule pt-4" disabled={busy}>
         <Tabs names={["Parameters","Headers",...(first.body?[jsonTab]:[]),"cURL"]} prefix="request" value={tab} change={switchTab}/>
         {tab==="Parameters" && <div className="grid gap-3 sm:grid-cols-2">{parameters(e).map(p =>
@@ -142,16 +142,16 @@ export function Workspace({ e,revision,token,cookie,authorize,busy,pending,insta
       {result && <div className="row text-sm tabular-nums" role="status">
         <strong data-testid="api-response-status" className={result.status<300?"text-emerald-300":"text-rose-300"}>{statusText(result.status)}</strong>
         <span data-testid="api-response-time">{result.ms.toFixed(1)} ms</span><span>{result.kb} KB</span>
-        <button className="action" data-testid="api-copy-json-button" onClick={() => copy(pretty(result.json))}>{t("Salin JSON","Copy JSON")}</button>
+        {e.method!=="HEAD" && <button className="action" data-testid="api-copy-json-button" onClick={() => copy(pretty(result.json))}>{t("Salin JSON","Copy JSON")}</button>}
         {login && <button className="action" data-testid="api-install-token-button" onClick={() => { install(login); save(undefined); }}>{t("Pasang access_token ke Authorize","Apply access_token to Authorize")}</button>}
         <Link className="action" href={href(destination)} data-testid="api-verify-link">{t("Verifikasi di","Verify in")} {destination==="/cart"?t("Keranjang","Cart"):destination==="/orders"?"Orders":"Shop"} →</Link>
       </div>}
       <Tabs prefix="response" value={output} names={result?[jsonTab,"Headers",schema]:[schema]} change={inspect}/>
       {output===schema || !result ? <>
         <p className="text-xs leading-6 text-slate-300">{statuses(e).map(statusText).join(" · ")}</p>
-        <Json source={pretty(scenario.code ? { success:false, data:null,error:{code:scenario.code,message:"…",details:null},meta:null } :
-          { success:true, data:e.list?[fields]:fields, error:null, meta:e.list?{limit:10,offset:0,total:1}:null })}/>
-      </> : <Json source={pretty(output==="Headers"?result.headers:result.json)}/>}
+        {e.method==="HEAD" ? <p>{e.fields} · 0 bytes</p> : <Json source={pretty(scenario.code ? { success:false, data:null,error:{code:scenario.code,message:"…",details:null},meta:null } :
+          { success:true, data:e.list?[fields]:fields, error:null, meta:e.list?{limit:10,offset:0,total:1}:null })}/> }
+      </> : e.method==="HEAD" && output!== "Headers" ? <pre data-testid="api-response-body"/> : <Json source={pretty(output==="Headers"?result.headers:result.json)}/>}
     </section>
     {result && <section className="panel space-y-3"><h4 className="font-bold">QA · Auto-Assertion</h4>
       <ul className="space-y-2 font-mono text-xs" data-testid="api-assertion-list">{checks.map(({value,label}) =>

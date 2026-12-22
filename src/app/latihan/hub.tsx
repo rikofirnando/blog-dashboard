@@ -22,10 +22,24 @@ const lessons = [
   },
   {
     key: "performance", url: "/performance", icon: "chart", title: "Performance Testing",
-    intro: ["Susun baseline waktu respons dan cek pengaruh ukuran halaman pada hasil.", "Plan a response-time baseline and check how page size affects results."],
+    intro: ["Akademi Performance Testing. Baca laporan Locust, bandingkan cycle, lalu praktik API Shop dengan tool pihak ketiga.", "Performance academy. Read Locust reports, compare cycles and practice Shop flows with third-party tools."],
     positive: ["Bandingkan p50 dan p95 dari kueri katalog yang sama dengan limit 10 dan 100.", "Compare p50 and p95 for the same catalogue query at limits of 10 and 100."],
     negative: ["Uji limit 101 dan pisahkan respons 400 saat membaca metrik latensi sukses.", "Try limit 101 and separate the 400 responses when reading successful-request latency."],
     action: ["Buka latihan performa", "Open performance practice"],
+  },
+  {
+    key: "form-mahasiswa", url: "/form-mahasiswa", icon: "grid", title: "Form Mahasiswa",
+    intro: ["Latih validasi input, drag & drop berkas, dan inspeksi locator di formulir simulasi.", "Practice input validation, file drops and locator inspection."],
+    positive: ["Isi hanya data wajib dan unduh bukti pendaftaran.", "Complete required fields only and save the receipt."],
+    negative: ["Bandingkan email tanpa @ saat Mode Bug aktif dan nonaktif.", "Compare an email without @ with bug mode on and off."],
+    action: ["Buka form", "Open form"],
+  },
+  {
+    key: "qa-manual", url: "/qa-manual", icon: "chart", title: "QA Manual",
+    intro: ["Dari membaca kebutuhan sampai melapor ke tim, lengkap dengan 10 test case.", "Indonesian guide to requirements, reporting and ten test cases."],
+    positive: ["Salin sheet dan jalankan TC-REG-001.", "Copy the sheet and run TC-REG-001."],
+    negative: ["Reproduksi BUG-001 dan tulis laporan dampaknya.", "Reproduce BUG-001 and report its impact."],
+    action: ["Baca panduan", "Read guide"],
   },
 ] as const;
 
@@ -56,6 +70,8 @@ export function Hub({ locale }: { locale: Locale }) {
         </div>
         <p className="text-muted">{t(lesson.intro[0], lesson.intro[1])}</p>
         <Scenario lesson={lesson} locale={locale} />
+        {lesson.key === "form-mahasiswa" && <Link className="text-accent underline" data-testid="hub-form-guide-link" href={practiceHref(locale, "/qa-manual")}>{t("Panduan QA Manual", "Manual QA guide")} →</Link>}
+        {lesson.key === "qa-manual" && <Link className="text-accent underline" data-testid="hub-guide-form-link" href={practiceHref(locale, "/form-mahasiswa")}>{t("Praktik di Form", "Try the form")} →</Link>}
         <Button asChild className="mt-auto self-start"><Link href={practiceHref(locale, lesson.url)}
           data-testid={`hub-${lesson.key}-module-link`}>{t(lesson.action[0], lesson.action[1])}<Icon name="arrow" small /></Link></Button>
       </Card>)}
@@ -63,11 +79,11 @@ export function Hub({ locale }: { locale: Locale }) {
   </section>;
 }
 
-export function ModulePage({ locale, performance }: { locale: Locale; performance: boolean }) {
-  const lesson = lessons[performance ? 2 : 1];
+export function Baseline({ locale }: { locale: Locale }) {
+  const lesson = lessons[2];
   const t = (id: string, en: string) => translate(locale, id, en);
-  return <Card className="max-w-3xl space-y-5">
-    <h1 className="font-display text-4xl font-bold">{lesson.title}</h1>
+  return <Card className="space-y-5">
+    <h2 className="font-display text-2xl font-bold">{lesson.title}</h2>
     <p className="text-muted">{t(lesson.intro[0], lesson.intro[1])}</p>
     <Scenario lesson={lesson} locale={locale} />
     <Button asChild><Link prefetch={false} href="/api/practice/products" data-testid={lesson.key + "-catalog-json-link"}>{t("Lihat respons JSON katalog", "View the catalogue JSON response")}</Link></Button>

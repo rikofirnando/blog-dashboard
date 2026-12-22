@@ -12,11 +12,8 @@ export type LibraryItem = MediaAsset & {
   isCover: boolean; uploaderId: string | null; uploader: string | null; createdAt: string; deletedAt: string | null;
 };
 
-export function mediaSize(bytes: number) {
-  const unit = bytes >= 1e9 ? "GB" : bytes >= 1e6 ? "MB" : bytes >= 1e3 ? "kB" : "B";
-  const scale = unit === "GB" ? 1e9 : unit === "MB" ? 1e6 : unit === "kB" ? 1e3 : 1;
-  return new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 }).format(bytes / scale) + " " + unit;
-}
+import { mediaSize } from "@/lib/dashboard-format";
+export { mediaSize };
 
 const documentColors = {
   pdf: "text-[var(--color-danger)]", doc: "text-accent", docx: "text-accent",

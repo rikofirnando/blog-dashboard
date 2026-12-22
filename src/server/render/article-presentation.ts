@@ -103,7 +103,12 @@ function youtubeFacade(video: NonNullable<ReturnType<typeof parseYouTube>>, titl
   ]);
 }
 
-export async function presentArticleHtml(sanitizedHtml: string, locale: "id" | "en", { deferVimeo = false } = {}) {
+type PresentationOptions = {
+  deferVimeo?: boolean;
+  middle?: { minParagraphs: number; afterParagraph?: number; attributes: ReturnType<typeof import("./article-ads").articleSlot> };
+};
+
+export async function presentArticleHtml(sanitizedHtml: string, locale: "id" | "en", { deferVimeo = false, middle }: PresentationOptions = {}) {
   const tree = parser.parse(sanitizedHtml) as Root;
   const targets = new Map<string, string>();
   const ids = new Set<string>();
@@ -197,6 +202,17 @@ export async function presentArticleHtml(sanitizedHtml: string, locale: "id" | "
 
   collect(tree.children);
   tree.children = decorate(tree.children);
+  if (middle) {
+    const paragraphs = tree.children.filter(node => isElement(node) && node.tagName === "p" && textOf(node).trim());
+    const after = middle.afterParagraph ?? Math.ceil(paragraphs.length / 2);
+    const anchor = paragraphs[after - 1];
+    if (anchor && paragraphs.length >= Math.max(4, middle.minParagraphs) && after < paragraphs.length) {
+      const { style, ...attributes } = middle.attributes;
+      tree.children.splice(tree.children.indexOf(anchor) + 1, 0, element("div", {
+        ...attributes, style: Object.entries(style).map(([key, value]) => key + ":" + value).join(";"),
+      }));
+    }
+  }
   const titles = new Map<string, ReturnType<typeof youtubeTitle>>();
   await Promise.all(videos.map(async ({ figure, player, video }) => {
     let remoteTitle = titles.get(video.id);

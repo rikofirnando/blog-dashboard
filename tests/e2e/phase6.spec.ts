@@ -301,7 +301,7 @@ test("beranda, kategori, dan arsip memakai kartu yang sama serta pagination 12 a
   }
 });
 
-test("Daftar Isi menggulir item aktif dan Teks Asli memulihkan halaman", async ({ page }) => {
+test("Daftar Isi menggulir item aktif dan pilihan Bahasa Indonesia memulihkan halaman", async ({ page }) => {
   const toc = Array.from({ length: 24 }, (_, index) => ({ id: "langkah-" + (index + 1), text: "Langkah " + (index + 1), level: 2 }));
   const longPermalink = "daftar-isi-" + id;
   await getDb().insert(posts).values({
@@ -344,6 +344,7 @@ test("Daftar Isi menggulir item aktif dan Teks Asli memulihkan halaman", async (
         const select = document.createElement("select");
         select.add(new Option("Bahasa Indonesia", "id|id"));
         select.add(new Option("Français", "id|fr"));
+        select.add(new Option("Español", "id|es"));
         document.querySelector("[data-translate-picker]").append(select);
         window.__GT = { translator: { translate(source, target) {
           heading.textContent = source === target ? original : "Article traduit";
@@ -354,16 +355,25 @@ test("Daftar Isi menggulir item aktif dan Teks Asli memulihkan halaman", async (
         };
       `,
     }));
-    await page.getByTitle("Terjemahkan", { exact: true }).click();
-    const languages = page.getByRole("combobox", { name: "Pilih bahasa" });
-    await languages.selectOption("id|fr");
+    const trigger = page.getByTestId("public-language-trigger");
+    const original = page.getByTestId("public-language-id-button");
+    await trigger.click();
+    const french = page.getByTestId("public-language-fr-button");
+    await expect(french).toBeVisible();
+    await expect(page.getByTestId("public-language-es-button")).toBeVisible();
+    await expect(page.getByRole("combobox", { name: "Pilih bahasa" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Bahasa Indonesia" })).toHaveCount(1);
+    await french.click();
     await expect(page.getByRole("heading", { name: "Article traduit" })).toBeVisible();
-    await page.getByRole("button", { name: "Teks Asli" }).click();
-    await expect(languages).toHaveValue("id|id");
+    await trigger.press("ArrowDown");
+    await expect(original).toBeFocused();
+    await original.press("Enter");
+    await expect(trigger).toBeFocused();
     await expect(page.getByRole("heading", { name: "Artikel dengan daftar isi panjang" })).toBeVisible();
     expect(await page.evaluate(() => localStorage.getItem("__GT_TRANSLATE_LANGS"))).toBeNull();
     await page.evaluate(() => { document.cookie = "googtrans=/id/fr; Path=/"; });
-    await Promise.all([page.waitForEvent("domcontentloaded"), page.getByRole("button", { name: "Teks Asli" }).click()]);
+    await trigger.click();
+    await Promise.all([page.waitForEvent("domcontentloaded"), original.click()]);
     expect(await page.evaluate(() => document.cookie)).not.toContain("googtrans=");
     await expect(page.getByRole("heading", { name: "Artikel dengan daftar isi panjang" })).toBeVisible();
   } finally { await getDb().delete(posts).where(eq(posts.permalink, longPermalink)); }

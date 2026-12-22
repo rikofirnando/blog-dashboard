@@ -1,0 +1,196 @@
+.qa-book {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+  --tint: color-mix(in srgb, var(--color-accent) 8%, var(--color-card));
+}
+.qa-book > section {
+  scroll-margin-top: 10rem;
+  border-top: 1px solid var(--color-rule);
+  padding-block: clamp(2rem, 5vw, 4rem);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.2rem;
+}
+.qa-book h2 {
+  font-size: clamp(1.65rem, 4vw, 2.6rem);
+  letter-spacing: -0.04em;
+  line-height: 1.18;
+  font-weight: 750;
+}
+.qa-book h3 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin-top: 0.75rem;
+}
+.qa-book small {
+  display: block;
+  font:
+    600 0.78rem/2 ui-monospace,
+    monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-accent);
+}
+.qa-book p {
+  max-width: 78ch;
+}
+.qa-book aside,
+.qa-nest,
+.qa-nest div {
+  background: var(--tint);
+  border-left: 3px solid var(--color-accent);
+  padding: clamp(0.65rem, 2vw, 1.25rem);
+  border-radius: 0 0.8rem 0.8rem 0;
+}
+.qa-nest div {
+  margin-top: 0.7rem;
+  background: var(--color-card);
+  border: 1px solid var(--color-rule);
+  border-left: 3px solid var(--color-accent);
+}
+.qa-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  align-items: center;
+}
+.qa-jumps {
+  display: flex;
+  overflow-x: auto;
+  max-width: 100%;
+  gap: 0.35rem;
+  position: sticky;
+  top: calc(var(--public-header-height, 74px) + 0.8rem);
+  z-index: 10;
+  margin: 1.75rem 0 0.25rem;
+  background: var(--color-card);
+  border: 1px solid var(--color-rule);
+  border-radius: 1rem;
+  padding: 0.45rem;
+  scrollbar-width: thin;
+}
+.qa-jumps a {
+  white-space: nowrap;
+  padding: 0.55rem 0.8rem;
+  font-size: 0.88rem;
+  font-weight: 650;
+  border-radius: 2rem;
+}
+.qa-jumps a:hover {
+  background: var(--tint);
+}
+.qa-jumps a[aria-current] {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+.qa-grid,
+.qa-flow {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+.qa-grid > div,
+.qa-flow li,
+.qa-box,
+.qa-scroll {
+  border: 1px solid var(--color-rule);
+  border-radius: 1rem;
+  background: var(--color-card);
+  padding: 1rem;
+}
+.qa-grid dt,
+.qa-flow li {
+  font-weight: 700;
+}
+.qa-grid dd {
+  font-size: 0.94rem;
+  color: var(--color-muted);
+  margin-top: 0.35rem;
+}
+.qa-flow {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  font-size: 0.9rem;
+}
+.qa-flow li {
+  background: var(--tint);
+}
+.qa-scroll {
+  padding: 0;
+  overflow: auto;
+  max-width: 100%;
+}
+.qa-scroll table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: left;
+  font-size: 0.92rem;
+  overflow-wrap: normal;
+}
+.qa-scroll :is(th, td) {
+  padding: 0.85rem;
+  vertical-align: top;
+  border-bottom: 1px solid var(--color-rule);
+  min-width: 9rem;
+}
+.qa-scroll thead th {
+  background: var(--tint);
+}
+.qa-sheet :is(th, td) {
+  min-width: 12rem;
+  border-right: 1px solid var(--color-rule);
+}
+.qa-sheet tr > :first-child {
+  min-width: 8rem;
+  position: sticky;
+  left: 0;
+  background: var(--color-card);
+  color: var(--color-accent);
+}
+.qa-sheet tr > :is(:nth-child(5), :nth-child(6)) {
+  min-width: 19rem;
+}
+.qa-book [data-status]:is(dt, [data-status="Failed"], [data-status="Passed"]) {
+  font-weight: 700;
+  color: var(--tone, var(--color-accent));
+}
+.qa-book [data-status="Passed"] {
+  --tone: var(--color-success);
+}
+.qa-book [data-status="Failed"],
+.qa-book [data-status="Blocked"] {
+  --tone: var(--color-danger);
+}
+.qa-book [data-status="Skipped"],
+.qa-book [data-status="Not Run"] {
+  --tone: var(--color-muted);
+}
+.qa-grid dt[data-status] {
+  width: fit-content;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  padding: 0.2rem 0.65rem;
+  border-radius: 1rem;
+}
+.qa-box pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font:
+    0.9rem/1.7 ui-monospace,
+    monospace;
+  margin: 1rem 0;
+}
+@media (max-width: 800px) {
+  .qa-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 520px) {
+  .qa-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .qa-scroll :is(th, td) {
+    padding: 0.65rem;
+  }
+}

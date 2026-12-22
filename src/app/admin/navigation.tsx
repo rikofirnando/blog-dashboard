@@ -1,40 +1,103 @@
 "use client";
 
-import { Icon, type IconName } from "@/components/ui/icon";
+import {
+  Bell, CalendarClock, ChartColumn, ChevronDown, FileInput, FileOutput, FileText, History,
+  Images, Inbox, LayoutDashboard, Megaphone, MessageCircle, MessagesSquare, PackageOpen, Settings, Tags, Users,
+} from "lucide-react";
+import { Tooltip } from "./ui/feedback";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useState } from "react";
 
-type Access = { manage: boolean; settings: boolean; ads: boolean; scheduler: boolean; audit: boolean; canImport: boolean; comments: boolean; feedback: boolean; feedbackCount: number; notificationCount: number };
+export type AdminAccess = {
+  resources: boolean; manage: boolean; settings: boolean; ads: boolean; scheduler: boolean;
+  audit: boolean; canImport: boolean; comments: boolean; feedback: boolean; feedbackCount: number;
+  notificationCount: number; pending: number; createPost: boolean; uploadMedia: boolean;
+};
 
-export function AdminNavigation({ access, english, onNavigate, unread }: { access: Access; english: boolean; onNavigate?: () => void; unread: number }) {
+export function adminNavigation(access: AdminAccess) {
+  const groups = [
+    ["overview", "Ringkasan", "Overview", [
+      ["/admin", "Dashboard", "Dashboard", LayoutDashboard, true],
+      ["/admin/stats", "Statistik", "Statistics", ChartColumn, true],
+      ["/admin/notifications", "Notifikasi", "Notifications", Bell, true],
+    ]],
+    ["content", "Konten", "Content", [
+      ["/admin/posts", "Artikel", "Articles", FileText, true],
+      ["/admin/media", "Media", "Media", Images, true],
+      ["/admin/taxonomy", "Taksonomi", "Taxonomy", Tags, true],
+      ["/admin/downloads", "Unduhan", "Downloads", PackageOpen, access.resources, "admin-downloads-link"],
+      ["/admin/interviews", "Interview", "Interview", MessagesSquare, access.resources, "admin-interviews-link"],
+    ]],
+    ["engagement", "Interaksi", "Engagement", [
+      ["/admin/comments", "Komentar", "Comments", MessageCircle, access.comments],
+      ["/admin/feedback", "Feedback", "Feedback", Inbox, access.feedback],
+    ]],
+    ["distribution", "Distribusi", "Distribution", [
+      ["/admin/scheduler", "Scheduler", "Scheduler", CalendarClock, access.scheduler],
+      ["/admin/ads", "Iklan", "Ads", Megaphone, access.ads],
+    ]],
+    ["data", "Data", "Data", [
+      ["/admin/import", "Import", "Import", FileInput, access.canImport],
+      ["/admin/export", "Export", "Export", FileOutput, true],
+    ]],
+    ["system", "Sistem", "System", [
+      ["/admin/users", "Pengguna", "Users", Users, access.manage],
+      ["/admin/settings", "Pengaturan", "Settings", Settings, access.settings],
+      ["/admin/audit", "Audit", "Audit", History, access.audit],
+    ]],
+  ] as const;
+
+  return groups.flatMap(([id, label, english, entries]) => {
+    const links = entries.filter(([, , , , allowed]) => allowed)
+      .map(([href, text, en, Icon, , testId]) => ({ href, text, en, Icon, testId }));
+    return links.length ? [{ id, label, english, links }] : [];
+  });
+}
+
+export function isAdminLocation(path: string, href: string) {
+  return path === href || (href !== "/admin" && path.startsWith(href + "/"));
+}
+
+export function AdminNavigation({ access, english, onNavigate, unread, compact = false }: {
+  access: AdminAccess; english: boolean; onNavigate?: () => void; unread: number; compact?: boolean;
+}) {
   const path = usePathname();
-  const links = [
-    ["/admin", "Dashboard", "Dashboard", "grid", true],
-    ["/admin/stats", "Stats", "Stats", "chart", true],
-    ["/admin/notifications", "Notifikasi", "Notifications", "bell", true],
-    ["/admin/posts", "Artikel", "Articles", "articles", true],
-    ["/admin/media", "Media", "Media", "image", true],
-    ["/admin/taxonomy", "Taksonomi", "Taxonomy", "folder", true],
-    ["/admin/comments", "Komentar", "Comments", "comment", access.comments],
-    ["/admin/feedback", "Feedback", "Feedback", "mail", access.feedback],
-    ["/admin/import", "Import", "Import", "download", access.canImport],
-    ["/admin/export", "Export", "Export", "publish", true],
-    ["/admin/scheduler", "Scheduler", "Scheduler", "calendar", access.scheduler],
-    ["/admin/ads", "Iklan", "Ads", "image", access.ads],
-    ["/admin/settings", "Pengaturan", "Settings", "settings", access.settings],
-    ["/admin/audit", "Audit", "Audit", "history", access.audit],
-    ["/admin/users", "Pengguna", "Users", "person", access.manage],
-  ] as const satisfies readonly (readonly [string, string, string, IconName, boolean])[];
-  return <nav aria-label={english ? "Administration" : "Administrasi"} className="grid min-w-0 content-start gap-1">
-    {links.filter(([, , , , allowed]) => allowed).map(([href, id, en, icon]) => {
-      const active = href === "/admin" ? path === href : path === href || path.startsWith(href + "/");
-      return <Link key={href} href={href} aria-current={active ? "page" : undefined} onClick={onNavigate}
-        className={`flex min-h-10 items-center gap-3 rounded-lg border-l-2 px-3 py-1.5 text-sm font-semibold hover:bg-[var(--color-hover)] hover:text-accent focus-visible:outline-focus ${active ? "border-accent bg-[var(--color-hover)] text-accent" : "border-transparent text-muted"}`}>
-        <Icon name={icon} />{english ? en : id}
-        {href === "/admin/notifications" && unread > 0 && <span aria-label={english ? `${unread} unread` : `${unread} belum dibaca`}
-          className="ml-auto rounded-full bg-accent px-2 text-xs text-[var(--color-on-accent)]">{unread > 99 ? "99+" : unread}</span>}
-        {href === "/admin/feedback" && access.feedbackCount > 0 && <span className="ml-auto rounded-full bg-accent px-2 text-xs text-[var(--color-on-accent)]">{access.feedbackCount}</span>}
-      </Link>;
+  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
+  return <nav aria-label={english ? "Administration" : "Administrasi"} className="dashboard-navigation">
+    {adminNavigation(access).map(({ id, label, english: en, links }) => {
+      const activeGroup = links.some(({ href }) => isAdminLocation(path, href));
+      const open = compact || activeGroup || !closed.has(id);
+      const groupLabel = english ? en : label;
+      return <div key={id} className="dashboard-nav-group">
+        {!compact && <button type="button" data-testid={`admin-${id}-toggle`} className="dashboard-nav-group-toggle" aria-expanded={open}
+          aria-disabled={activeGroup || undefined} onClick={() => {
+            if (activeGroup) return;
+            setClosed((previous) => {
+              const next = new Set(previous);
+              if (next.has(id)) next.delete(id);
+              else next.add(id);
+              return next;
+            });
+          }}>{groupLabel}<ChevronDown aria-hidden size={14} /></button>}
+        {open && <ul aria-label={groupLabel}>
+          {links.map(({ href, text, en, Icon, testId }) => {
+            const name = english ? en : text;
+            const count = href === "/admin/notifications" ? unread : href === "/admin/feedback" ? access.feedbackCount : href === "/admin/comments" ? access.pending : 0;
+            const link = <Link href={href} className="dashboard-nav-link" data-testid={testId}
+                aria-current={isAdminLocation(path, href) ? "page" : undefined}
+                aria-label={compact ? name : undefined} onClick={onNavigate}>
+                <Icon aria-hidden size={18} strokeWidth={1.75} />
+                <span className={compact ? "sr-only" : "truncate"}>{name}</span>
+                {count > 0 && <>
+                  <span className="dashboard-nav-count" aria-hidden="true">{count > 99 ? "99+" : count}</span>
+                  <span className="sr-only">{href === "/admin/comments" ? (english ? `${count} pending` : `${count} menunggu`) : english ? `${count} unread` : `${count} belum dibaca`}</span>
+                </>}
+              </Link>;
+            return <li key={href}>{compact ? <Tooltip label={name}>{link}</Tooltip> : link}</li>;
+          })}
+        </ul>}
+      </div>;
     })}
   </nav>;
 }

@@ -3,7 +3,7 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { getDb } from "../../db/client";
 import { adBannerStats, categories, media, siteSettings } from "../../db/schema";
-import { adQuotaReached, adSettings, adStatus, type AdBanner, type adInput, type adPublicInput, type adTrackingInput } from "../../lib/ads-input";
+import { placements, creativeSize, adQuotaReached, adSettings, adStatus, type AdBanner, type adInput, type adPublicInput, type adTrackingInput } from "../../lib/ads-input";
 import { mediaUrl } from "../../lib/media-path";
 import { AuthError, conflict } from "../auth/errors";
 import { requireManagementPermission } from "../auth/session";
@@ -24,7 +24,7 @@ export async function adsWorkspace() {
     readAds(), getDb().select().from(adBannerStats),
     getDb().select({ id: categories.id, name: categories.name }).from(categories).orderBy(categories.name),
   ]);
-  const ids = [...new Set(initial.banners.map(({ mediaId }) => mediaId))];
+  const ids = [...new Set(initial.banners.flatMap(({ mediaId }) => mediaId ? [mediaId] : []))];
   const images = ids.length ? await getDb().select({ id: media.id, path: media.storagePath }).from(media)
     .where(and(inArray(media.id, ids), eq(media.status, "ready"), isNull(media.deletedAt))) : [];
   return { initial, previews: Object.fromEntries(images.map(({ id, path }) => [id, mediaUrl(path)])), stats: Object.fromEntries(stats.map(({ bannerId, views, clicks }) => [bannerId, { views, clicks }])),
@@ -51,11 +51,9 @@ export async function manageAds(token: string | undefined, data: z.infer<typeof 
           await tx.$count(categories, inArray(categories.id, requestedCategories)) !== requestedCategories.length) {
           throw new AuthError(400, { error: "AD_CATEGORY" });
         }
-        const [asset] = await tx.select({ width: media.width, height: media.height }).from(media).where(and(
+        if (banner.mediaId && !await tx.$count(media, and(
           eq(media.id, banner.mediaId), eq(media.kind, "image"), eq(media.status, "ready"), isNull(media.deletedAt),
-        ));
-        const ratio = asset?.width && asset.height ? asset.width / asset.height : 0;
-        if (banner.position === "right" ? ratio < 0.4 || ratio > 1.4 : ratio < 3) throw new AuthError(422, { error: "AD_DIMENSIONS" });
+        ))) throw new AuthError(422, { error: "AD_IMAGE" });
         const { days, hours, minutes } = banner.duration;
         const durationMs = (days * 1440 + hours * 60 + minutes) * 60_000;
         const scheduleChanged = !old || data.restart || banner.startAt !== old.startAt || banner.endAt !== old.endAt ||
@@ -63,7 +61,7 @@ export async function manageAds(token: string | undefined, data: z.infer<typeof 
         const startsAt = banner.startAt ?? (scheduleChanged ? new Date().toISOString() : old?.startsAt);
         const expiresAt = banner.endAt ?? (scheduleChanged ? new Date(Date.parse(startsAt!) + durationMs).toISOString() : old.expiresAt);
         if (startsAt && Date.parse(expiresAt) <= Date.parse(startsAt)) throw new AuthError(400, { error: "AD_DATES" });
-        const saved = { ...banner, categoryIds: requestedCategories, id, startsAt, expiresAt };
+        const saved = { ...banner, placement: placements[banner.position], categoryIds: requestedCategories, id, startsAt, expiresAt };
         ads.banners = old ? ads.banners.map((item) => item.id === id ? saved : item) : [...ads.banners, saved];
       }
     }
@@ -80,14 +78,16 @@ export async function manageAds(token: string | undefined, data: z.infer<typeof 
 type AdContext = z.infer<typeof adPublicInput>;
 
 function matchesAudience(banner: AdBanner, { page, category, device }: AdContext) {
-  return device === "desktop" && banner.devices.desktop && (banner.target === "all" || banner.target === page ||
+  return (page === "article" || device === "desktop") && banner.devices[device] && (banner.target === "all" || banner.target === page ||
     (banner.target === "category" && page === "article" && !!category && banner.categoryIds.includes(category)));
 }
 
-export async function publicAds(context: AdContext) {
+export async function publicAds(context: AdContext, allDevices = false) {
   const ads = await readAds();
   const now = Date.now();
-  const available = ads.banners.filter((banner) => matchesAudience(banner, context));
+  const available = ads.banners.filter((banner) => allDevices
+    ? (["desktop", "tablet", "mobile"] as const).some(device => matchesAudience(banner, { ...context, device }))
+    : matchesAudience(banner, context));
   const stats = available.length ? await getDb().select().from(adBannerStats)
     .where(inArray(adBannerStats.bannerId, available.map(({ id }) => id))) : [];
   const totals = new Map(stats.map((row) => [row.bannerId, row]));
@@ -106,21 +106,33 @@ export async function publicAds(context: AdContext) {
   }
   const upcoming = available.filter((banner) => status(banner) === "scheduled")
     .map(({ startsAt }) => Date.parse(startsAt!));
-  const assets = active.length ? await getDb().select({ id: media.id, path: media.storagePath, width: media.width, height: media.height })
-    .from(media).where(and(inArray(media.id, active.map(({ mediaId }) => mediaId)), eq(media.kind, "image"),
+  const ids = active.flatMap(({ mediaId }) => mediaId ? [mediaId] : []);
+  const assets = ids.length ? await getDb().select({ id: media.id, path: media.storagePath })
+    .from(media).where(and(inArray(media.id, ids), eq(media.kind, "image"),
       eq(media.status, "ready"), isNull(media.deletedAt))) : [];
-  const byId = new Map(assets.map((asset) => [asset.id, asset]));
-  const banners = active.flatMap(({ id, mediaId, name, url, position, expiresAt, sponsor, fallback, maxViews, maxClicks }) => {
-    const asset = byId.get(mediaId);
-    const image = asset && mediaUrl(asset.path);
-    return image && asset?.width && asset.height ? [{ id, name, url, position, expiresAt, image, sponsor, fallback, capped: !!(maxViews || maxClicks), width: asset.width, height: asset.height }] : [];
+  const byId = new Map(assets.map((asset) => [asset.id, mediaUrl(asset.path)]));
+  const banners = active.flatMap((item) => {
+    const { id, mediaId, name, url, position, expiresAt, sponsor, fallback, maxViews, maxClicks,
+      devices, kind, headline, description, cta, alt, fit, mobileImageUrl } = item;
+    const image = item.imageUrl ?? (mediaId && byId.get(mediaId));
+    if (kind === "image" && !image) return [];
+    return [{ id, name, url, position, placement: placements[position], expiresAt, image, sponsor, fallback,
+      devices, kind, headline, description, cta, alt, fit, mobileImageUrl,
+      capped: !!(maxViews || maxClicks), ...creativeSize(position, false, item), mobile: creativeSize(position, true, item) }];
   });
-  return { interval: ads.interval, closeClicks: ads.closeClicks, closeDelay: ads.closeDelay,
+  const vacancies = context.page === "article" && ads.enabled
+    ? (Object.keys(placements) as (keyof typeof placements)[]).filter(key => ads.slots[key] && ads.empty[key])
+    : [];
+  const imageOrigins = [...new Set(available
+    .filter(item => item.kind === "image" && ["active", "scheduled"].includes(status(item)))
+    .flatMap(item => [item.imageUrl, item.mobileImageUrl])
+    .flatMap(url => url && !url.startsWith("/") ? [new URL(url).origin] : []))];
+  return { vacancies, imageOrigins, minParagraphs: ads.minParagraphs, afterParagraph: ads.afterParagraph, interval: ads.interval, closeClicks: ads.closeClicks, closeDelay: ads.closeDelay,
     frequencyCap: ads.frequencyCap, transition: ads.transition, pauseOnHover: ads.pauseOnHover, now, nextStart: upcoming.length ? Math.min(...upcoming) : null, banners };
 }
 
 export async function trackAd(data: z.infer<typeof adTrackingInput>, details: RequestDetails) {
-  if (data.device !== "desktop" || !await reserveAttempt(limitKey("ad-event", details.ipHash), 60_000, 120)) return false;
+  if (!await reserveAttempt(limitKey("ad-event", details.ipHash), 60_000, 120)) return false;
   return getDb().transaction(async (tx) => {
     const [settings] = await tx.select({ value: siteSettings.value }).from(siteSettings).where(eq(siteSettings.key, key)).for("share");
     if (!settings) return true;

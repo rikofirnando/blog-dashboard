@@ -74,3 +74,14 @@
   }
 }
 @keyframes api-drift { from { transform:translateY(-12px); } to { transform:translateY(12px); } }
+.api-lab [data-method=PUT] {background:#ede9fe;color:#5b21b6}
+.api-lab [data-method=HEAD] {background:#cffafe;color:#155e75}
+.api-lab .api-jumps {display:flex;gap:.35rem;position:sticky;top:5.4rem;z-index:8;overflow-x:auto;white-space:nowrap;background:var(--color-card);border:1px solid var(--color-rule);border-radius:1rem;padding:.55rem;scrollbar-width:thin}
+.api-lab :is(section[id],#api-request){scroll-margin-top:4.5rem}
+.api-lab :is(#basics,#methods,#scripts,#negative) :is(h3,summary){font-weight:650}
+.api-lab .lesson-flow,.api-lab .lesson-url{display:flex;gap:.5rem;flex-wrap:wrap}
+.api-lab .lesson-flow>*{flex:1 1 14rem;background:var(--wash)}
+.api-lab .lesson-url details{padding:.6rem;border-radius:.5rem;background:var(--wash);border-bottom:3px solid var(--color-accent);font: .9rem/1.6 monospace}
+.api-lab .lesson-url details:nth-child(even){background:var(--color-paper);border-color:var(--color-ink)}
+.api-lab #basics :is(th,td){padding:.5rem;border-bottom:1px solid var(--color-rule)}
+@media(prefers-reduced-motion:no-preference){html:has(.api-lab){scroll-behavior:smooth}}

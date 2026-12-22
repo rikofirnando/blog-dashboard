@@ -1,3 +1,4 @@
+import { moderationTotals } from "@/server/services/comments";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { getSession, hasManagementPermission, hasPermission, readSessionCookie, type Actor } from "@/server/auth/session";
@@ -22,15 +23,19 @@ export async function adminActor(permission?: Permission | "super") {
 export async function Workspace({ actor, title, actions, children }:
   { actor: Actor; title: string; actions?: React.ReactNode; children: React.ReactNode }) {
   const feedback = canManageFeedback(actor);
-  const [profile, feedbackCount, notificationCount] = await Promise.all([profileDetails(actor.id), feedback ? unreadSubmissions("feedback") : 0, unreadNotifications(actor)]);
+  const comments = hasPermission(actor, "comment:moderate");
+  const [profile, feedbackCount, notificationCount, totals] = await Promise.all([profileDetails(actor.id), feedback ? unreadSubmissions("feedback") : 0, unreadNotifications(actor), comments ? moderationTotals() : []]);
   if (!profile) notFound();
   const access = {
     feedback, feedbackCount, notificationCount,
+    createPost: hasPermission(actor, "post:create"),
+    uploadMedia: hasPermission(actor, "media:upload"),
+    resources: hasPermission(actor, "taxonomy:manage"),
     manage: hasPermission(actor, "user:manage"),
     scheduler: hasManagementPermission(actor, "scheduler:manage"),
     ads: hasManagementPermission(actor, "ads:manage"),
     settings: hasPermission(actor, "settings:manage"),
-    comments: hasPermission(actor, "comment:moderate"),
+    comments, pending: totals.find(row => row.status === "pending")?.total ?? 0,
     audit: actor.isSuperAdmin,
     canImport: hasPermission(actor, "notion:import"),
   };

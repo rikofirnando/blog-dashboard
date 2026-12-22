@@ -3,7 +3,8 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useLab } from "../client";
 
-export const methods = ["GET","POST","PATCH","DELETE"];
+import { Jump } from "./jump";
+export const methods = ["GET","POST","PUT","PATCH","DELETE","HEAD"];
 export function Method({ name }: { name: string }) {
   return <span className="verb" data-method={name}>{name}</span>;
 }
@@ -21,7 +22,7 @@ export function Guide({ done, choose, authorize, clear }: {
   ];
   const topics = [
     [t("Apa itu REST API & OpenAPI?","What are REST APIs & OpenAPI?"), t("REST API menghubungkan UI dan server lewat HTTP. OpenAPI adalah peta operasi yang bisa diimpor ke Postman. Seperti Swagger, konsol ini bisa langsung mengirim contoh.","REST APIs connect the UI and server over HTTP. OpenAPI maps operations for import into Postman. Like Swagger, this console runs examples directly.")],
-    [t("Apa itu Endpoint & Method?","What are endpoints & methods?"), t("Endpoint adalah alamat tujuan. Method menentukan tindakan, berurutan dari baca, tambah, ubah sebagian hingga hapus.","An endpoint is a destination. The methods below read, add, update partially and delete, in order.")],
+    [t("Apa itu Endpoint & Method?","What are endpoints & methods?"), t("Endpoint adalah alamat tujuan. Method menentukan apakah kita membaca, menambah, mengganti, mengubah, menghapus, atau hanya mengecek header.","An endpoint is a destination. Methods let us read, create, replace, edit, delete or check headers.")],
     [t("Apa itu Authorize, Bearer Token & Request Body?","What are authorization, Bearer tokens & bodies?"), t("Authorize memasang bukti sesi di header. Rahasiakan token seperti kata sandi. Body berisi data JSON yang ingin dikirim.","Authorize sets the session credential in a header. Keep tokens private like passwords. A body carries the JSON you send.")],
     [t("Kamus Cepat Status Code","Status code cheat sheet"), "200 OK · 201 Created · 204 No Content · 400 Bad Request · 401 Unauthorized · 403 Forbidden · 404 Not Found"],
   ];
@@ -51,7 +52,8 @@ export function Guide({ done, choose, authorize, clear }: {
         <div>{"{"}<br/>　<span className="text-sky-300">&quot;success&quot;</span>: true,<br/>　<span className="text-sky-300">&quot;meta&quot;</span>: {"{"} {'"limit": 10, "offset": 0, "total": 24'} {"}"}<br/>{"}"}</div>
       </div>
     </header>
-    <section className="panel">
+    <Jump/>
+    <section id="flow" className="panel">
       <ol className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
         {steps.map(([title,copy,label],i) => <li key={i} className="step flex flex-col gap-2" data-testid={"api-step-" + (i+1)}>
           <div className="row font-mono text-sm font-bold text-accent">0{i+1} {Boolean(done & (1<<i)) && t("Selesai ✓","Done ✓")}</div>

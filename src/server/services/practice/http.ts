@@ -1,7 +1,7 @@
 import "server-only";
 import type { NextRequest } from "next/server";
 import type { z } from "zod";
-import { cartAdd, cartPatch, checkoutInput, idParam, loginInput, orderQuery, paymentInput, productInput, productPatch, productQuery, registerInput, type PaginationMeta } from "@/lib/practice/schemas";
+import { cartAdd, cartPatch, checkoutInput, idParam, loginInput, orderQuery, paymentInput, productInput, productReplace, productPatch, productQuery, registerInput, type PaginationMeta } from "@/lib/practice/schemas";
 import { cleanExpiredPracticeData, login, logout, rateLimit, register, sessionProfile } from "./auth";
 import { missing, PracticeError, unauthorized } from "./errors";
 import { createProduct, deleteProduct, getProduct, listProducts, updateProduct } from "./products";
@@ -99,9 +99,17 @@ const endpoints: Record<string, Endpoint> = {
   } },
   "GET products": { public: true, handler: async ({ request, profile }) => {
     const result = await listProducts(validated(productQuery, query(request)), profile?.workspaceId);
-    return success(result.rows, 200, result.meta);
+    const response = success(result.rows, 200, result.meta);
+    response.headers.set("X-Total-Count", String(result.meta.total));
+    return response;
   } },
-  "GET products/:id": { public: true, handler: async ({ rawId, profile }) => success(await getProduct(routeId(rawId), profile?.workspaceId)) },
+  "GET products/:id": { public: true, handler: async ({ rawId, profile }) => {
+    const product = await getProduct(routeId(rawId), profile?.workspaceId);
+    const response = success(product);
+    response.headers.set("X-Resource-Id", String(product.id));
+    return response;
+  } },
+  "PUT products/:id": { handler: async ({ request, rawId, workspaceId }) => success(await updateProduct(workspaceId, routeId(rawId), await body(request, productReplace))) },
   "POST products": { handler: async ({ request, workspaceId }) => success(await createProduct(workspaceId, await body(request, productInput)), 201) },
   "PATCH products/:id": { handler: async ({ request, rawId, workspaceId }) => success(await updateProduct(workspaceId, routeId(rawId), await body(request, productPatch))) },
   "DELETE products/:id": { handler: async ({ rawId, workspaceId }) => success(await deleteProduct(workspaceId, routeId(rawId))) },

@@ -13,7 +13,7 @@ export const formatDate = (value: Date | string | null, locale: Locale) => value
 
 const links = [
   ["/articles", "Artikel", "Articles"], ["/category", "Kategori", "Categories"],
-  ["/latihan", "Latihan", "Practice"], ["/about", "Tentang", "About"],
+  ["/latihan", "Latihan", "Practice"], ["/unduh", "Unduh", "Downloads"], ["/interview", "Interview", "Interview"], ["/about", "Tentang", "About"],
   ["/feedback", "Feedback", "Feedback"], ["/mau-iklan", "Mau Iklan", "Advertise"],
 ] as const;
 
@@ -25,9 +25,9 @@ export function Shell({ locale = "id", categories = [], total, email, newsletter
   const articles = /^\/(articles|category|tag)(\/|$)/.test(currentPath);
   const popular = [...categories].sort((a, b) => (b.count ?? 0) - (a.count ?? 0)).slice(0, 8);
   const navLink = (href: string, label: string) => <a className="public-nav-control" href={localized(href)}
-    data-testid={href === "/latihan" ? "public-practice-navigation-link" : undefined}
+    data-testid={href === "/latihan" ? "public-practice-navigation-link" : ["/unduh","/interview"].includes(href) ? "public-"+href.slice(1)+"-navigation-link" : undefined}
     aria-current={href === currentPath ? "page" : undefined}>{label}</a>;
-  return <div lang={locale} className="public-shell">
+  return <div lang={locale} data-ui={currentPath === "/latihan" ? undefined : "blog"} className={currentPath === "/latihan" ? "public-shell" : "public-shell public-editorial-type"}>
     <a className="public-skip sr-only focus:not-sr-only" href="#main">{en ? "Skip to content" : "Lewati ke konten"}</a>
     <header data-public-header data-testid="public-site-header" className="public-header">
       <div className="public-container public-header-inner">
@@ -76,28 +76,16 @@ export function Shell({ locale = "id", categories = [], total, email, newsletter
             </summary>
             <div className="public-nav-panel public-language-panel text-sm">
               {(["id","en"] as const).map(code => {
-                const label = <><svg width="20" height="14" viewBox="0 0 20 14" aria-hidden="true">
-                  <rect width="20" height="14" fill="white" />
-                  {code === "id" ? <path fill="#df1229" d="M0 0h20v7H0z"/> : <>
-                    <path stroke="#bc1635" d="M0 .5h20M0 2.6h20M0 4.8h20M0 7h20M0 9.2h20M0 11.4h20M0 13.5h20"/>
-                    <path fill="#18396d" d="M0 0h9v7.5H0z"/><path stroke="white" strokeDasharray="1 1" d="M1 2h7M2 4h6M1 6h7"/>
-                  </>}
-                </svg>{code === "id" ? "Bahasa Indonesia" : "English"}</>;
+                const label = <><picture><img src={code === "id" ? "/flags/id.svg" : "/flags/us.svg"}
+                  width="20" height="15" loading="lazy" decoding="async" alt="" /></picture>{code === "id" ? "Bahasa Indonesia" : "English"}</>;
                 return localeLinks ? <a key={code} href={localeLinks[code]} lang={code} aria-current={locale === code ? "page" : undefined}
                   data-testid={`public-language-${code}-link`}>{label}</a> :
                   <button key={code} type="button" lang={code} data-translate-language={code} aria-pressed={locale === code}
                     data-testid={`public-language-${code}-button`}>{label}</button>;
               })}
-              {!localeLinks && <>
-                <div className="grid gap-2 p-2">
-                  <div data-translate-picker className="min-w-0 flex-1 empty:hidden" />
-                  <button className="public-button public-secondary" type="button" data-translate-reset>{en ? "Original text" : "Teks Asli"}</button>
-                </div>
-                <p data-translate-status role="status" className="empty:hidden text-xs text-muted" />
-                <a data-translate-fallback href="https://translate.google.com/?op=websites" target="_blank" rel="noopener noreferrer"
-                  className="text-xs text-accent underline">{en ? "Open in Google Translate" : "Buka di Google Translate"}</a>
-              </>}
+              {!localeLinks && <p data-translate-status role="status" className="empty:hidden text-xs text-muted" />}
             </div>
+            {!localeLinks && <div data-translate-picker hidden inert />}
           </details>
           {themeControl ?? <button type="button" data-blog-theme className={themeButtonClass} aria-pressed={false}
             aria-label={en ? "Toggle theme" : "Ganti tema"}><ThemeGlyphs /></button>}
@@ -122,10 +110,10 @@ export function Shell({ locale = "id", categories = [], total, email, newsletter
             {!popular.length && <li><a href={localized("/category")}>{en ? "All categories" : "Semua kategori"}</a></li>}</ul>
         </nav>
         <nav aria-label={en ? "Explore" : "Jelajahi"}><h2>{en ? "Explore" : "Jelajahi"}</h2>
-          <ul>{[["/", "Beranda", "Home"], ["/articles", "Semua Artikel", "All articles"], ...links.slice(1,5),
+          <ul>{[["/", "Beranda", "Home"], ["/articles", "Semua Artikel", "All articles"], ...links.slice(1,7),
             ["/mau-iklan", "Pasang Iklan", "Advertise"], ["/rss.xml", "RSS", "RSS"], ["/atom.xml", "Atom", "Atom"],
             ["/privacy", "Privasi", "Privacy"]].map(([href,id,label]) =>
-              <li key={href}><a href={href.endsWith(".xml") ? href : localized(href)} data-testid={href === "/latihan" ? "public-practice-footer-link" : undefined}>{en ? label : id}</a></li>)}</ul>
+              <li key={href}><a href={href.endsWith(".xml") ? href : localized(href)} data-testid={href === "/latihan" ? "public-practice-footer-link" : ["/unduh","/interview"].includes(href) ? "public-"+href.slice(1)+"-footer-link" : undefined}>{en ? label : id}</a></li>)}</ul>
         </nav>
         <nav aria-label={en ? "Connect" : "Terhubung"}><h2>{en ? "Connect" : "Terhubung"}</h2>
           <ul><li><a href={portfolioUrl} target="_blank" rel="noopener noreferrer">Portfolio ({portfolioDomain})</a></li>

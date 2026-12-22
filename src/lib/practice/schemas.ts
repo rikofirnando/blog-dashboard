@@ -48,6 +48,7 @@ export const productInput = z.strictObject({
   category: z.enum(categories),
   availableDate: z.iso.date().refine((value) => value >= "0001-01-01"),
 });
+export const productReplace = productInput.extend({ description: clean(500) });
 export const productPatch = productInput.omit({ description: true }).partial().extend({ description: clean(500).optional() }).refine((value) => Object.keys(value).length > 0, {
   message: "Kirim setidaknya satu perubahan.",
 });

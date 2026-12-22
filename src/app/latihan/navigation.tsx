@@ -17,8 +17,8 @@ export function LabNavigation({ section }: { section: string }) {
   const { run, pending, error } = useLabAction();
   return <div className="border-b border-rule pb-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <nav aria-label={t("Navigasi lab", "Practice navigation")} className="practice-dock flex flex-wrap items-center gap-1">
-        {[["hub", "", "Hub"], ["shop", "/shop", "Shop"], ["orders", "/orders", "Orders"], ["api", "/api", "API"]].map(([key, url, label]) =>
+      <nav aria-label={t("Navigasi lab", "Practice navigation")} className="practice-dock [&>a]:!px-2 xl:[&>a]:!px-3 flex min-w-0 max-w-full overflow-x-auto motion-safe:scroll-smooth [&>a]:shrink-0 items-center gap-1">
+        {[["hub", "", "Hub"], ["shop", "/shop", "Shop"], ["orders", "/orders", "Orders"], ["api", "/api", "API"], ["performance", "/performance", "Performance"], ["form-mahasiswa", "/form-mahasiswa", "Form"], ["qa-manual", "/qa-manual", "QA Manual"]].map(([key, url, label]) =>
           <Button key={key} asChild variant={section === key ? "default" : "ghost"}><Link href={href(url)}
             aria-current={section === key ? "location" : undefined} data-testid={`practice-nav-${key}-link`}>{label}</Link></Button>)}
       </nav>

@@ -9,7 +9,7 @@ export type Scenario = {
   label: string; params?: Params; body?: Body; expected: number[]; code?: string;
 };
 export type Endpoint = {
-  tag: Tag; method: "GET" | "POST" | "PATCH" | "DELETE"; path: string;
+  tag: Tag; method: "GET" | "PUT" | "HEAD" | "POST" | "PATCH" | "DELETE"; path: string;
   title: string; why: string; public?: boolean; fields: string; errors?: number[];
   list?: boolean; scenarios: Scenario[];
 };
@@ -54,6 +54,16 @@ export const endpoints: Endpoint[] = [
   { tag: "Products", method: "POST", path: "/products", title: "Buat produk|Create product",
     why: "Simpan ID hasilnya untuk PATCH dan DELETE di workspace ini.|Keep the ID for PATCH and DELETE in this workspace.",
     fields: goods, errors: [409], scenarios: [{ label: "Monitor", body: product, expected: [201] }, { label: "Stock · 400", body: { ...product, stock: -1 }, expected: [400], code: "VALIDATION_ERROR" }] },
+  { tag: "Products", method: "HEAD", path: "/products", public: true, list: true, title: "Hitung produk|Count products",
+    why: "Baca X-Total-Count tanpa JSON.|Read X-Total-Count without JSON.", fields: "X-Total-Count", scenarios: [read("Total",page),invalidLimit] },
+  { tag: "Products", method: "HEAD", path: "/products/{id}", public: true, title: "Cek produk|Check product",
+    why: "Cari X-Resource-Id saat produk ditemukan.|Look for X-Resource-Id on success.", fields: "X-Resource-Id",
+    scenarios: [read("Keyboard",id),{label:"Missing · 404",params:{id:"2147483647"},expected:[404]}] },
+  { tag: "Products", method: "PUT", path: "/products/{id}", title: "Ganti produk|Replace product",
+    why: "Masukkan ID dari POST produk. Kirim keenam kolom, termasuk deskripsi.|Use the ID from POST products. Send all six fields including description.",
+    fields: goods, scenarios: [{...read("Lengkap|Complete",manual),body:product},
+      { label:"Tanpa harga · 400|Missing price · 400",params:id,body:{...product,price:undefined},expected:[400],code:"VALIDATION_ERROR" },
+      {...seed,body:product}] },
   { tag: "Products", method: "PATCH", path: "/products/{id}", title: "Edit produk|Edit product",
     why: "Bandingkan perlindungan seed dengan perubahan stok produk sendiri.|Compare seed protection with a stock update on your own product.",
     fields: goods, scenarios: [{ ...seed, body: { stock: 3 } }, { ...read("Stok saya|My stock", manual), body: { stock: 5 } }] },
@@ -99,4 +109,4 @@ export function parameters(e: Endpoint) {
     description: ({ id: "ID > 0", limit: "1–100", offset: "Lewati N hasil|Skip N results", search: "Nama produk|Product name", category: "Electronics / Accessories / Books / Software", inStock: "Stok tersedia|In stock", mine: "Produk sendiri|Owned products" } as Params)[name],
   }));
 }
-export const statuses = (e: Endpoint) => [...new Set([...e.scenarios[0].expected, 400, ...(!e.public ? [401] : []), ...(e.method !== "GET" ? [403] : []), 404, ...e.errors ?? [], 500])].sort();
+export const statuses = (e: Endpoint) => [...new Set([...e.scenarios[0].expected, 400, ...(!e.public ? [401] : []), ...(!["GET","HEAD"].includes(e.method) ? [403] : []), 404, ...e.errors ?? [], 500])].sort();

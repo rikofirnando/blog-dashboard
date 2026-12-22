@@ -2,11 +2,6 @@ function initializeTranslation() {
   const control = document.querySelector("[data-public-translate]");
   if (!control || control.dataset.initialized) return;
   control.dataset.initialized = "true";
-  const fallback = control.querySelector("[data-translate-fallback]");
-  const url = new URL("https://translate.google.com/translate");
-  url.search = new URLSearchParams({ sl: "auto", tl: navigator.language.split("-")[0], u: location.href });
-  fallback.href = url.href;
-
   const target = control.querySelector("[data-translate-picker]");
   const language = control.closest("[lang]")?.getAttribute("lang") === "en" ? "en" : "id";
   const en = language === "en";
@@ -23,7 +18,7 @@ function initializeTranslation() {
     if (!button) return;
     const selected = button.dataset.translateLanguage;
     if (selected === language) {
-      control.querySelector("[data-translate-reset]").click();
+      resetTranslation();
       return;
     }
     const option = target.querySelector("select");
@@ -38,11 +33,12 @@ function initializeTranslation() {
       if (select && [...select.options].some(({ value }) => value === language + "|" + selected)) select.value = language + "|" + selected;
       showLanguage(selected);
     } else {
-      url.searchParams.set("tl", selected);
+      const url = new URL("https://translate.google.com/translate");
+      url.search = new URLSearchParams({ sl: "auto", tl: selected, u: location.href });
       window.open(url.href, "_blank", "noopener,noreferrer");
     }
   });
-  control.querySelector("[data-translate-reset]").addEventListener("click", () => {
+  function resetTranslation() {
     const legacy = /(?:^|;\s*)googtrans=/.test(document.cookie) ||
       document.querySelector("iframe.goog-te-banner-frame, iframe.VIpgJd-ZVi9od-ORHb-OEVmcd");
     const paths = new Set(["/", location.pathname]);
@@ -66,7 +62,7 @@ function initializeTranslation() {
     translator?.translate(language, language);
     if (select) select.value = original;
     showLanguage(language);
-  });
+  }
 
   function load() {
     if (!control.open) return;
@@ -88,31 +84,45 @@ function initializeTranslation() {
       if (!select) return;
       select.setAttribute("aria-label", window.gtranslateSettings.select_language_label);
       const flags = {
-        fr: ["#002395","white","#ed2939"], it: ["#009246","white","#ce2b37"],
-        de: ["black","#d00","#ffce00"], nl: ["#ae1c28","white","#21468b"],
-        ru: ["white","#0039a6","#d52b1e"], uk: ["#0057b7","#ffdd00"],
-        pl: ["white","#dc143c"],
+        "af": "za", "sq": "al", "am": "et", "ar": "sa", "hy": "am", "az": "az", "eu": "es",
+        "be": "by", "bn": "bd", "bs": "ba", "bg": "bg", "ca": "es", "ceb": "ph", "ny": "mw",
+        "zh-cn": "cn", "zh-tw": "tw", "co": "fr", "hr": "hr", "cs": "cz", "da": "dk", "nl": "nl",
+        "en": "us", "eo": "eo", "et": "ee", "tl": "ph", "fi": "fi", "fr": "fr", "fy": "nl",
+        "gl": "es", "ka": "ge", "de": "de", "el": "gr", "gu": "in", "ht": "ht", "ha": "ng",
+        "haw": "us", "iw": "il", "hi": "in", "hmn": "la", "hu": "hu", "is": "is", "ig": "ng",
+        "id": "id", "ga": "ie", "it": "it", "ja": "jp", "jw": "id", "kn": "in", "kk": "kz",
+        "km": "kh", "ko": "kr", "ku": "iq", "ky": "kg", "lo": "la", "la": "va", "lv": "lv",
+        "lt": "lt", "lb": "lu", "mk": "mk", "mg": "mg", "ms": "my", "ml": "in", "mt": "mt",
+        "mi": "nz", "mr": "in", "mn": "mn", "my": "mm", "ne": "np", "no": "no", "ps": "af",
+        "fa": "ir", "pl": "pl", "pt": "pt", "pa": "in", "ro": "ro", "ru": "ru", "sm": "ws",
+        "gd": "gb-sct", "sr": "rs", "st": "ls", "sn": "zw", "sd": "pk", "si": "lk", "sk": "sk",
+        "sl": "si", "so": "so", "es": "es", "su": "id", "sw": "ke", "sv": "se", "tg": "tj",
+        "ta": "in", "te": "in", "th": "th", "tr": "tr", "uk": "ua", "ur": "pk", "uz": "uz",
+        "vi": "vn", "cy": "gb-wls", "xh": "za", "yi": "il", "yo": "ng", "zu": "za", "zh": "cn",
+        "fil": "ph", "he": "il", "jv": "id", "nb": "no", "rw": "rw", "pt-br": "br", "or": "in",
+        "tt": "ru", "tk": "tm", "ug": "cn",
       };
       for (const option of select.options) {
         const code = option.value.split("|").at(-1);
-        if (!Object.hasOwn(flags, code) || languages.some(item => item.lang === code)) continue;
+        if (option.disabled || !/^[a-z]{2,3}(-[a-z0-9]+)*$/i.test(code)) continue;
+        const existing = languages.find(item => item.lang === code);
+        if (existing) {
+          existing.dataset.option = option.value;
+          continue;
+        }
         const button = languages[0].cloneNode(false);
         button.lang = button.dataset.translateLanguage = code;
         button.dataset.testid = "public-language-" + code + "-button";
         button.dataset.option = option.value;
-        const svg = languages[0].querySelector("svg").cloneNode(false);
-        const vertical = code === "fr" || code === "it";
-        const colors = flags[code];
-        colors.forEach((color, index) => {
-          const rect = document.createElementNS(svg.namespaceURI, "rect");
-          rect.setAttribute("width", vertical ? 20 / colors.length : 20);
-          rect.setAttribute("height", vertical ? 14 : 14 / colors.length);
-          rect.setAttribute(vertical ? "x" : "y", index * (vertical ? 20 : 14) / colors.length);
-          rect.setAttribute("fill", color);
-          svg.append(rect);
-        });
-        button.append(svg, option.textContent);
-        control.querySelector(".public-language-panel").insertBefore(button, target.parentElement);
+        const flag = document.createElement("img");
+        flag.src = "/flags/" + (flags[code.toLowerCase()] || "xx") + ".svg";
+        flag.width = 20;
+        flag.height = 15;
+        flag.loading = "lazy";
+        flag.decoding = "async";
+        flag.alt = "";
+        button.append(flag, option.textContent);
+        status.before(button);
         languages.push(button);
       }
       status.textContent = "";

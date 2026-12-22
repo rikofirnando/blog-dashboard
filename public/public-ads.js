@@ -7,11 +7,13 @@
   const page = document.currentScript?.dataset.adPage ?? (article ? "article" : "other");
   const category = layout.dataset.adCategory;
   const desktop = matchMedia("(min-width: 1024px)");
+  const tablet = matchMedia("(min-width: 768px)");
+  const wide = matchMedia("(min-width: 1280px)");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const seen = new Set();
   const closed = new Map();
   const unavailable = new Set();
-  const context = () => ({ page, ...(category ? { category } : {}), device: "desktop" });
+  const context = () => ({ page, ...(category ? { category } : {}), device: desktop.matches ? "desktop" : tablet.matches ? "tablet" : "mobile" });
 
   function track(banner, event, audience, update) {
     void fetch("/api/public/ads", {
@@ -55,6 +57,8 @@
 
   function mount(position, banners, settings, elapsed, audience) {
     const right = position === "right";
+    const slot = article && layout.querySelector('[data-ad-slot="' + position + '"]');
+    if (article && !slot) return () => {};
     let current = 0;
     let pointer;
     let lastTurn = performance.now();
@@ -64,6 +68,7 @@
 
     const frame = node(right ? "aside" : "section", "article-ad min-w-0");
     frame.dataset.adPosition = position;
+    frame.dataset.testid = "article-" + position + "-ad";
     frame.setAttribute("aria-label", text.ad);
     const header = node("div", "ad-close-controls");
     const close = button(text.close, "×", () => {
@@ -81,7 +86,7 @@
     footer.append(button(text.previous, "‹", () => move(-1)), button(text.next, "›", () => move(1)));
     header.append(close);
     const sponsor = node("span", "mb-1 w-fit rounded-full border border-rule bg-card px-2 py-0.5 text-xs font-semibold text-muted", "Sponsor");
-    sponsor.hidden = true;
+    sponsor.className = "ad-label";
     frame.append(sponsor, viewport, footer, header);
 
     let active = [];
@@ -96,6 +101,7 @@
       window.removeEventListener("pointerup", release);
       window.removeEventListener("pointercancel", release);
       frame.remove();
+      if (slot) slot.hidden = true;
       if (right) {
         if (collapse) {
           layout.setAttribute("data-ads-collapsing", "");
@@ -127,12 +133,22 @@
       footer.hidden = active.length < 2;
       if (displayed === banner.id) return;
       displayed = banner.id;
-      sponsor.hidden = !banner.sponsor;
+      sponsor.textContent = banner.sponsor ? "Sponsor" : text.ad;
       visibility?.disconnect();
-
-      if (right) viewport.style.aspectRatio = banner.width + " / " + banner.height;
-      const img = node("img", "mx-auto block h-full w-full object-contain");
-      Object.assign(img, { src: banner.image, alt: banner.name, width: banner.width, height: banner.height, draggable: false, loading: "lazy", decoding: "async" });
+      const small = audience.device !== "desktop";
+      const size = small ? banner.mobile : banner;
+      frame.style.maxWidth = size.width + "px";
+      viewport.style.aspectRatio = size.width + " / " + size.height;
+      const promo = banner.kind === "promo";
+      viewport.classList.toggle("ad-promo", promo);
+      const img = promo ? node("div", "ad-message") : node("img", "mx-auto block h-full w-full");
+      if (promo) {
+        img.append(node("strong", "", banner.headline), node("span", "", banner.description), node("b", "", banner.cta));
+      } else {
+        img.style.objectFit = banner.fit;
+        Object.assign(img, { src: small && banner.mobileImageUrl || banner.image, alt: banner.alt || banner.name,
+          width: size.width, height: size.height, draggable: false, loading: "lazy", decoding: "async", referrerPolicy: "no-referrer" });
+      }
       if (banner.url) {
         const anchor = node("a", "block h-full");
         Object.assign(anchor, { href: banner.url, target: "_blank", rel: "sponsored noopener noreferrer", draggable: false });
@@ -156,7 +172,7 @@
         let inView = false;
         let counted = false;
         function markView() {
-          if (!inView || document.hidden || !img.complete || !img.naturalWidth || !img.isConnected || counted) return;
+          if (!inView || document.hidden || (!promo && (!img.complete || !img.naturalWidth)) || !img.isConnected || counted) return;
           counted = true;
           visibility.disconnect();
           if (settings.frequencyCap) sessionViews(banner.id, true);
@@ -192,16 +208,18 @@
     }, true);
     update();
     if (!active.length) return destroy;
-    if (position === "right") {
+    if (slot) {
+      slot.hidden = false;
+      slot.replaceChildren(frame);
+      if (right) layout.setAttribute("data-ads-right", "");
+    } else if (position === "right") {
       layout.removeAttribute("data-ads-collapsing");
       layout.setAttribute("data-ads-right", "");
       layout.append(frame);
     } else if (position === "top") {
-      if (article) body.before(frame);
-      else body.prepend(frame);
+      body.prepend(frame);
     } else if (position === "bottom") {
-      if (article) body.after(frame);
-      else body.append(frame);
+      body.append(frame);
     } else {
       const paragraphs = [...body.children].filter((child) => child.tagName === "P");
       const blocks = paragraphs.length ? paragraphs : [...body.children];
@@ -219,25 +237,51 @@
     return destroy;
   }
 
+  function vacancy(slot, position, audience) {
+    const right = position === "right";
+    const small = audience.device !== "desktop";
+    const size = small ? position === "top" ? "320×100" : "300×250" : right ? "300×600" : "728×90";
+    const frame = node("section", "article-ad");
+    const link = node("a", "ad-message ad-promo");
+    link.href = en ? "/mau-iklan?lang=en" : "/mau-iklan";
+    link.append(node("strong", "", en ? "Ad space available" : "Ruang Iklan Tersedia"),
+      node("span", "", size), node("b", "", en ? "Advertise →" : "Mau Iklan →"));
+    link.style.aspectRatio = size.replace("×", "/");
+    frame.style.maxWidth = size.split("×")[0] + "px";
+    frame.append(node("span", "ad-label", text.ad), link);
+    slot.hidden = false;
+    slot.replaceChildren(frame);
+    if (right) layout.setAttribute("data-ads-right", "");
+    return () => {
+      slot.hidden = true;
+      frame.remove();
+      if (right) layout.removeAttribute("data-ads-right");
+    };
+  }
+
   let mounted = [];
   let generation = 0;
   let nextStart;
   let request;
+  let initial = layout.dataset.adPlan ? JSON.parse(layout.dataset.adPlan) : null;
+  layout.removeAttribute("data-ad-plan");
   function loadAds() {
     const current = ++generation;
     const audience = context();
     clearTimeout(nextStart);
     request?.abort();
-    if (!desktop.matches) {
+    if (!article && !desktop.matches) {
       mounted.forEach((destroy) => destroy());
       mounted = [];
       return;
     }
     request = new AbortController();
-    fetch("/api/public/ads?" + new URLSearchParams(audience), { cache: "no-store", signal: request.signal }).then((response) => {
+    const delivery = initial ? Promise.resolve(initial) : fetch("/api/public/ads?" + new URLSearchParams(audience), { cache: "no-store", signal: request.signal }).then((response) => {
       if (!response.ok) throw new Error();
       return response.json();
-    }).then((settings) => {
+    });
+    initial = null;
+    delivery.then((settings) => {
       if (current !== generation) return;
       const loaded = performance.now();
       mounted.forEach((destroy) => destroy());
@@ -246,13 +290,18 @@
       const refreshAt = Math.min(settings.nextStart ?? Infinity, settings.banners.some((banner) => banner.capped) ? elapsed() + 30_000 : Infinity);
       if (Number.isFinite(refreshAt)) nextStart = setTimeout(loadAds, Math.min(2_147_483_647, Math.max(1, refreshAt - elapsed())));
       for (const position of ["top", "middle", "bottom", "right"]) {
-        const banners = settings.banners.filter((banner) => banner.position === position);
+        const slot = article && layout.querySelector('[data-ad-slot="' + position + '"]');
+        if (article && (!slot || (position === "right" && desktop.matches && !wide.matches))) continue;
+        const banners = settings.banners.filter((banner) => banner.position === position && banner.devices[audience.device]);
+        if (!banners.length && slot && settings.vacancies.includes(position) && (position !== "right" || wide.matches)) {
+          mounted.push(vacancy(slot, position, audience));
+        }
         if (banners.length) mounted.push(mount(position, banners, settings, elapsed, audience));
       }
     }).catch(() => {});
   }
   loadAds();
-  desktop.addEventListener("change", loadAds);
+  for (const query of [desktop, tablet, wide]) query.addEventListener("change", loadAds);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) loadAds(); });
   addEventListener("pageshow", (event) => {
     if (!event.persisted) return;

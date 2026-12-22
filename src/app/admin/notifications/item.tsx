@@ -1,3 +1,4 @@
+import { dashboardDate } from "@/lib/dashboard-format";
 import { bannerSlots } from "@/lib/public-submissions";
 import { Icon } from "@/components/ui/icon";
 import type { DashboardNotification } from "@/lib/dashboard-notifications";
@@ -15,11 +16,8 @@ const labels = {
 
 export function NotificationItem({ item, english = false }: { item: DashboardNotification; english?: boolean }) {
   const [id, en, icon] = labels[item.kind];
-  const format = new Intl.DateTimeFormat(english ? "en-GB" : "id-ID", {
-    dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta",
-  });
   const context = [item.actorName, item.rule && (item.kind === "security" ? item.rule : `Rule ${item.rule}`),
-    item.airingAt && `${item.kind === "published" ? (english ? "Published" : "Terbit") : (english ? "Scheduled for" : "Jadwal tayang")} ${format.format(new Date(item.airingAt))}`,
+    item.airingAt && `${item.kind === "published" ? (english ? "Published" : "Terbit") : (english ? "Scheduled for" : "Jadwal tayang")} ${dashboardDate(item.airingAt, english)}`,
   ].filter(Boolean).join(" · ");
   return <span className="flex min-w-0 items-start gap-3">
     <span className="grid size-10 shrink-0 place-items-center rounded-full border border-rule bg-[var(--color-hover)] text-accent relative">
@@ -36,7 +34,7 @@ export function NotificationItem({ item, english = false }: { item: DashboardNot
         className="rounded-full border border-rule bg-paper px-2 py-0.5 text-xs text-accent">{bannerSlots[slot][0]}</span>)}</span>}
       {item.missing && <span className="block text-xs text-muted">{english ? "Details are unavailable." : "Detail sudah tidak tersedia."}</span>}
       {item.snippet && <span className="block text-sm text-muted">{item.snippet}</span>}
-      <time className="block text-xs text-muted" dateTime={item.createdAt}>{format.format(new Date(item.createdAt))}</time>
+      <time className="block text-xs text-muted" dateTime={item.createdAt}>{dashboardDate(item.createdAt, english)}</time>
     </span>
     {item.unread && <span className="mt-2 size-2 shrink-0 rounded-full bg-accent" aria-label={english ? "Unread" : "Belum dibaca"} />}
   </span>;

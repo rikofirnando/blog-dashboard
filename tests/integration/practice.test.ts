@@ -5,7 +5,7 @@ import { eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { NextRequest } from "next/server";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { GET, POST, PATCH, DELETE } from "@/app/api/practice/[[...path]]/route";
+import { GET, POST, PATCH, DELETE, PUT, HEAD } from "@/app/api/practice/[[...path]]/route";
 import { closePool, getDb } from "@/db/client";
 import { practiceSessions, practiceSettings, practiceWorkspaces } from "@/db/practice-schema";
 import { auditLogs, sessions, users } from "@/db/schema";
@@ -14,7 +14,7 @@ import { managePractice } from "@/server/services/practice-administration";
 import { demoCredentials, type PracticeEnvelope } from "@/lib/practice/schemas";
 
 const base = "https://practice.test";
-const handlers = { GET, POST, PATCH, DELETE };
+const handlers = { GET, POST, PATCH, DELETE, PUT, HEAD };
 type Method = keyof typeof handlers;
 type Login = { access_token: string; token_type: string; expires_in: number; user: { workspaceId: number } };
 let container: StartedPostgreSqlContainer;
@@ -78,9 +78,10 @@ it("menjalankan preset Workbench dengan cookie Shop dan Bearer pada workspace ya
     const response = await request(target.slice(prefix.length + 1), method, scenario.body,
       useCookie ? undefined : bearer, { origin: base, ...(useCookie && { cookie }) });
     if (path === "/auth/login") cookie = response.headers.get("set-cookie")!.split(";")[0];
-    const json = await response.json();
+    const raw = await response.text();
+    const json = method === "HEAD" ? {} : JSON.parse(raw);
     const checks = assertions(endpoint, scenario, {
-      status: response.status, json, headers: Object.fromEntries(response.headers), ms: 0, kb: "0",
+      status: response.status, bodyLength:raw.length, json, headers: Object.fromEntries(response.headers), ms: 0, kb: "0",
     }, params);
     expect(checks.filter(check => !check.value)).toEqual([]);
     return json.data;
@@ -88,6 +89,11 @@ it("menjalankan preset Workbench dengan cookie Shop dan Bearer pada workspace ya
   await execute("GET", "/products");
   await execute("GET", "/products", 3);
   bearer = (await execute("POST", "/auth/login")).access_token;
+  await execute("HEAD", "/products");
+  await execute("HEAD", "/products/{id}");
+  await execute("HEAD", "/products/{id}",1);
+  await execute("PUT", "/products/{id}",1);
+  await execute("PUT", "/products/{id}",2);
   await execute("PATCH", "/products/{id}");
   await execute("POST", "/cart/items");
   expect((await execute("GET", "/cart", 0, true)).count).toBe(1);
@@ -156,6 +162,21 @@ it("mengisolasi produk, cart, stok seed, pesanan dan reset workspace; pembayaran
   const create = async (token: string) => (await data<{ id: number }>(await request("products", "POST", customProduct, token), 201)).data.id;
   const own = await create(a);
   const other = await create(b);
+  for (const [path,status,header] of [["products",200,"x-total-count"],["products/"+own,200,"x-resource-id"],["products/2147483647",404,""]] as const) {
+    const response = await request(path,"HEAD",undefined,a);
+    expect(response.status).toBe(status);
+    expect(await response.text()).toBe("");
+    if (header) expect(response.headers.get(header)).toMatch(/^\d+$/);
+  }
+  await error(await request("products/1","PUT",customProduct,a),403,"SEED_PRODUCT_READONLY");
+  await error(await request("products/"+own,"PUT",customProduct,b),404,"NOT_FOUND");
+  for (const key of Object.keys(customProduct)) {
+    const details = await error(await request("products/"+own,"PUT",{...customProduct,[key]:undefined},a),400,"VALIDATION_ERROR");
+    expect(details).toHaveProperty(key);
+  }
+  const replaced = {...customProduct,stock:4,description:"Full replacement"};
+  await data(await request("products/"+own,"PUT",replaced,a),200);
+  expect((await data(await request("products/"+own,"GET",undefined,a),200)).data).toMatchObject(replaced);
   await error(await request("products/1", "PATCH", { stock: 3 }, a), 403, "SEED_PRODUCT_READONLY");
   await error(await request("products/1", "DELETE", undefined, a), 403, "SEED_PRODUCT_READONLY");
   await error(await request("products/" + own, "GET", undefined, b), 404, "NOT_FOUND");
@@ -168,7 +189,8 @@ it("mengisolasi produk, cart, stok seed, pesanan dan reset workspace; pembayaran
 
   const ownItem = await data<{ id: number }>(await request("cart/items", "POST", { productId: own, quantity: 1 }, a), 201);
   await error(await request("cart/items/" + ownItem.data.id, "PATCH", { selected: false }, b), 404, "NOT_FOUND");
-  await data(await request("cart/items", "POST", { productId: 4, quantity: 2, selectOnly: true }, a), 201);
+  await data(await request("cart/items","POST",{productId:4,quantity:1},a),201);
+  await data(await request("cart/items", "POST", { productId: 4, quantity: 2, selectOnly: true }, a), 200);
   await error(await request("checkout", "POST", { ...checkout, promoCode: "BOGUS" }, a), 422, "PROMO_INVALID");
 
   const order = (await data<{ id: number; invoice: string; total: number; items: { productId: number }[] }>(

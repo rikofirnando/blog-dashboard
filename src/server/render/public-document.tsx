@@ -9,7 +9,7 @@ const { renderToStaticMarkup } = requireFromApp("react-dom/server") as typeof im
 
 type PublicHead = {
   title: string; description?: string | null; canonical?: string; language?: "id" | "en"; alternate?: Record<string, string>;
-  pdf?: boolean; pdfOrigins?: string[]; youtube?: boolean; robots?: string; image?: string; imageAlt?: string; avatarUrl?: string;
+  adOrigins?: string[]; pdf?: boolean; pdfOrigins?: string[]; youtube?: boolean; robots?: string; image?: string; imageAlt?: string; avatarUrl?: string;
   published?: string; modified?: string; structuredData?: object;
 };
 export function publicDocument(body: ReactNode, head: PublicHead, status = 200, cache = "public, s-maxage=3600, stale-while-revalidate=86400") {
@@ -18,6 +18,7 @@ export function publicDocument(body: ReactNode, head: PublicHead, status = 200, 
   const description = metadataText(head.description) ?? metadataText(head.title);
   const image = head.image ?? siteUrl(defaultSocialImage);
   const avatarOrigin = head.avatarUrl?.startsWith("https://") ? " " + new URL(head.avatarUrl).origin : "";
+  const adOrigins = head.adOrigins?.filter(origin => /^https?:\/\/(?:[a-z\d.-]+|\[[a-f\d:]+\])(?::\d{1,5})?$/i.test(origin)).map(origin => " " + origin).join("") ?? "";
   const youtubeOrigin = head.youtube ? " https://i.ytimg.com" : "";
   const pdfOrigins = head.pdfOrigins?.filter((origin) => /^https:\/\/(?:[a-z\d.-]+|\[[a-f\d:]+\])(?::\d{1,5})?$/i.test(origin)) ?? [];
   const pdfPolicy = head.pdf ? [...new Set(pdfOrigins)].map((origin) => " " + origin).join("") + "; worker-src 'self'" : "";
@@ -47,7 +48,7 @@ export function publicDocument(body: ReactNode, head: PublicHead, status = 200, 
         dangerouslySetInnerHTML={{ __html: JSON.stringify(head.structuredData).replace(/</g, "\\u003c") }} />}
       {/* eslint-disable-next-line @next/next/no-sync-scripts -- Apply the saved theme before painting. */}
       <script src="/public-theme.js" />
-      <link rel="preload" as="font" href="/fonts/geist.woff2" type="font/woff2" crossOrigin="anonymous" />
+      <link rel="preload" as="font" href="/fonts/plus-jakarta-sans.woff2" type="font/woff2" crossOrigin="anonymous" />
       <link rel="stylesheet" href="/public-blog.css" />
       <link rel="stylesheet" href="/fonts/ocean-blue.css" />
     </head>
@@ -59,7 +60,7 @@ export function publicDocument(body: ReactNode, head: PublicHead, status = 200, 
   </html>);
   return new Response("<!doctype html>" + html, { status, headers: {
     "Content-Type": "text/html; charset=utf-8", "Cache-Control": cache,
-    "Content-Security-Policy": "default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://cdn.gtranslate.net; style-src 'self' 'unsafe-inline'; img-src 'self' data:" + avatarOrigin + youtubeOrigin + "; frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://challenges.cloudflare.com; media-src 'self' https:; connect-src 'self' https://challenges.cloudflare.com https://translate-pa.googleapis.com" + pdfPolicy + "; form-action 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+    "Content-Security-Policy": "default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://cdn.gtranslate.net; style-src 'self' 'unsafe-inline'; img-src 'self' data:" + avatarOrigin + youtubeOrigin + adOrigins + "; frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://challenges.cloudflare.com; media-src 'self' https:; connect-src 'self' https://challenges.cloudflare.com https://translate-pa.googleapis.com" + pdfPolicy + "; form-action 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
     ...(status >= 400 && { "X-Robots-Tag": "noindex" }),
   } });
 }

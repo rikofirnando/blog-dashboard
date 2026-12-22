@@ -1,0 +1,107 @@
+.reg-lab {
+  overflow-wrap: anywhere;
+  accent-color: var(--color-accent);
+}
+.reg-card {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  background: var(--color-card);
+  border: 1px solid var(--color-rule);
+  border-radius: 1.25rem;
+  padding: clamp(0.85rem, 3vw, 2rem);
+  scroll-margin-top: 7rem;
+}
+.reg-card h2 {
+  grid-column: 1/-1;
+  font-weight: 750;
+  font-size: 1.35rem;
+  letter-spacing: -0.025em;
+  border-bottom: 1px solid var(--color-rule);
+  padding-bottom: 0.75rem;
+}
+.reg-field {
+  min-width: 0;
+  padding: 0.65rem;
+  border: 1px solid transparent;
+  border-radius: 0.8rem;
+}
+.reg-field[data-state="invalid"] {
+  border-color: var(--color-danger);
+}
+.reg-field[data-state="valid"] {
+  border-color: color-mix(in srgb, var(--color-success) 55%, transparent);
+}
+.reg-field[data-state] :is(input:not([type="radio"], [type="checkbox"]), textarea, button[aria-haspopup]) {
+  border-color: inherit;
+}
+.reg-pill {
+  display: inline-block;
+  padding: 0.15rem 0.55rem;
+  border-radius: 1rem;
+  background: var(--color-paper);
+  font-size: 0.78rem;
+  color: var(--color-muted);
+}
+.reg-pill[data-required="true"] {
+  color: var(--color-danger);
+  background: color-mix(in srgb, currentColor 10%, var(--color-card));
+}
+.reg-field input:is([type="checkbox"], [type="radio"]),
+.reg-lab [role="switch"] {
+  width: 1.15rem;
+  height: 1.15rem;
+  flex-shrink: 0;
+}
+.reg-field:has(> input[type="checkbox"]) {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 0.75rem;
+  align-items: center;
+}
+.reg-field > input[type="checkbox"] {
+  grid-area: 1/1;
+}
+.reg-field:has(> input[type="checkbox"]) > div {
+  grid-column: 2;
+}
+.reg-field textarea:read-only {
+  background: var(--color-paper);
+}
+@media (max-width: 700px) {
+  .reg-card {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.6rem;
+  }
+  .reg-field {
+    padding: 0.4rem;
+  }
+}
+.reg-lab input.reg-switch[role="switch"] {
+  appearance: none;
+  width: 2.5rem;
+  height: 1.45rem;
+  padding: 0.2rem;
+  border-radius: 2rem;
+  background: var(--color-muted);
+  cursor: pointer;
+}
+.reg-switch::before {
+  content: "";
+  display: block;
+  width: 1.05rem;
+  height: 1.05rem;
+  border-radius: 50%;
+  background: var(--color-card);
+}
+.reg-switch:checked::before {
+  transform: translateX(1.05rem);
+}
+.reg-lab input.reg-switch[role="switch"]:checked {
+  background: var(--color-accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .reg-switch::before {
+    transition: transform 0.16s;
+  }
+}

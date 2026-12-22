@@ -1,16 +1,20 @@
 "use client";
 
 import * as Dialog from "@radix-ui/react-dialog";
+import { PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { ToastRegion, LoadState } from "./ui/feedback";
+import { Action } from "./ui/controls";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { ThemeToggle } from "../(public)/theme-toggle";
 import { Avatar } from "./avatar";
 import { request } from "./client";
 import { DataPopup } from "./data-controls";
-import { AdminNavigation } from "./navigation";
+import { AdminNavigation, adminNavigation, isAdminLocation, type AdminAccess } from "./navigation";
+import { CommandPalette } from "./command-palette";
 import { NotificationItem } from "./notifications/item";
 import { EditProfileModal, type EditableProfile } from "./profile/edit-modal";
 import { useNotifications } from "./notifications/state";
@@ -33,38 +37,68 @@ const descriptions: Record<string, readonly [string, string]> = {
   Scheduler: ["Atur jadwal publikasi dan posting sosial, lalu pantau antrean.", "Schedule articles and social posts, then track the queue."],
 };
 
-const localeKey = "riko-dashboard-language";
-const localeEvent = "riko-dashboard-language-change";
-const control = "group relative size-10 min-h-0 min-w-0 justify-center rounded-full p-0 text-ink hover:bg-card";
+import { localeKey, localeEvent, useDashboardEnglish } from "./language";
+export { useDashboardEnglish } from "./language";
+
+const control = "dashboard-toolbar-icon group relative min-h-0 min-w-0 justify-center p-0 text-ink";
+const sidebarKey = "riko-dashboard-sidebar";
+const sidebarEvent = "riko-dashboard-sidebar-change";
 const menuItem = "flex min-h-10 w-full items-center gap-2 rounded-lg px-3 text-left text-sm font-medium hover:bg-paper focus-visible:outline-focus";
 
 function subscribe(onChange: () => void) {
-  window.addEventListener(localeEvent, onChange);
+  const tablet = window.matchMedia("(max-width: 1279px)");
+  tablet.addEventListener("change", onChange);
+  window.addEventListener(sidebarEvent, onChange);
   window.addEventListener("storage", onChange);
   return () => {
-    window.removeEventListener(localeEvent, onChange);
+    tablet.removeEventListener("change", onChange);
+    window.removeEventListener(sidebarEvent, onChange);
     window.removeEventListener("storage", onChange);
   };
 }
 
-function getEnglish() {
-  try { return localStorage.getItem(localeKey) === "en"; } catch { return false; }
+function getCompact() {
+  let mode;
+  try { mode = localStorage.getItem(sidebarKey); } catch {}
+  return mode === "compact" || (!mode && window.matchMedia("(max-width: 1279px)").matches);
 }
 
 export function DashboardHeader({ user, access, title, actions, children }: {
   user: EditableProfile & { email: string };
-  access: ComponentProps<typeof AdminNavigation>["access"];
+  access: AdminAccess;
   title: string;
   actions?: ReactNode; children: ReactNode;
 }) {
   const router = useRouter();
+  const path = usePathname();
+  const compact = useSyncExternalStore<boolean | null>(subscribe, getCompact, () => null);
+  const [compactFallback, setCompactFallback] = useState<boolean>();
+  const sidebarCompact = compactFallback ?? compact ?? false;
+  const [resizing, setResizing] = useState(false);
+  useEffect(() => {
+    if (compact !== null) document.querySelector("[data-initial-compact]")?.removeAttribute("data-initial-compact");
+  }, [compact]);
+  const [scrolled, setScrolled] = useState(false);
+  const scrollOrigin = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!scrollOrigin.current) return;
+    const observer = new IntersectionObserver(([entry]) => setScrolled(!entry.isIntersecting));
+    observer.observe(scrollOrigin.current);
+    return () => observer.disconnect();
+  }, []);
   const [drawer, setDrawer] = useState(false);
+  useEffect(() => {
+    const desktop = window.matchMedia("(min-width: 1024px)");
+    const closeDrawer = () => { if (desktop.matches) setDrawer(false); };
+    desktop.addEventListener("change", closeDrawer);
+    return () => desktop.removeEventListener("change", closeDrawer);
+  }, []);
   const [editing, setEditing] = useState(false);
   const profileFocus = useRef<HTMLElement | null>(null);
-  const english = useSyncExternalStore(subscribe, getEnglish, () => false);
+  const english = useDashboardEnglish();
   const [logoutError, setLogoutError] = useState("");
   const [loggingOut, setLoggingOut] = useState(false);
-  const { feed, error, mark } = useNotifications();
+  const { feed, error, mark, refresh } = useNotifications();
   const unread = feed?.unread ?? access.notificationCount;
   const notifications = english ? "Notifications" : "Notifikasi";
   const profile = english ? "Profile" : "Profil";
@@ -83,57 +117,87 @@ export function DashboardHeader({ user, access, title, actions, children }: {
     }
   }
 
-  const heading = english ? ({
-    Iklan: "Ads", Artikel: "Articles", "Trash artikel": "Trashed articles", "Pustaka Media": "Media library", "Pustaka media": "Media library",
-    "Profil saya": "My profile", Notifikasi: "Notifications", Taksonomi: "Taxonomy",
-    "Moderasi komentar": "Comment moderation", "Pengaturan situs": "Site settings", Pengguna: "Users",
-    "Editor artikel": "Article editor", "Tulis artikel": "Write an article",
-  } as Record<string, string>)[title] ?? title : title;
-
+  const translations: Record<string, readonly [string, string]> = {
+    Unduh: ["Unduhan", "Downloads"], Stats: ["Statistik", "Statistics"],
+    Iklan: ["Iklan", "Ads"], Artikel: ["Artikel", "Articles"], "Trash artikel": ["Sampah artikel", "Trashed articles"],
+    "Pustaka Media": ["Pustaka Media", "Media library"], "Pustaka media": ["Pustaka media", "Media library"],
+    "Profil saya": ["Profil saya", "My profile"], Notifikasi: ["Notifikasi", "Notifications"],
+    Taksonomi: ["Taksonomi", "Taxonomy"], Pengaturan: ["Pengaturan", "Settings"],
+    "Moderasi komentar": ["Moderasi komentar", "Comment moderation"], "Pengaturan situs": ["Pengaturan situs", "Site settings"],
+    Pengguna: ["Pengguna", "Users"], "Editor artikel": ["Editor artikel", "Article editor"], "Tulis artikel": ["Tulis artikel", "Write an article"],
+  };
+  const heading = translations[title]?.[Number(english)] ?? title;
+  const parent = adminNavigation(access).flatMap(({ links }) => links)
+    .find(({ href }) => href !== "/admin" && href !== path && isAdminLocation(path, href));
   const info = descriptions[title]?.[Number(english)];
-  const brand = <Link href="/admin" className="w-fit font-display text-lg font-bold leading-tight tracking-tight text-accent focus-visible:outline-focus">Blog Dashboard</Link>;
-  return <div lang={english ? "en" : "id"} className="dashboard-workspace grid min-w-0 lg:grid-cols-[13rem_minmax(0,1fr)] lg:items-start xl:grid-cols-[14rem_minmax(0,1fr)]">
-    <aside aria-label="Sidebar" className="hidden min-w-0 flex-col gap-4 border-r border-rule bg-card p-3 lg:sticky lg:top-0 lg:flex lg:h-dvh">
-      <div className="px-2 pt-2">{brand}</div>
-      <div className="min-h-0 flex-1 overflow-y-auto"><AdminNavigation unread={unread} access={access} english={english} /></div>
-      <div className="border-t border-rule pt-3">
-        <Button variant="ghost" className="w-full justify-start text-[var(--color-danger)]" disabled={loggingOut} onClick={() => void logout()}>
-          <Icon name="logout" />{signOut}
+  const compactLabel = sidebarCompact ? (english ? "Expand sidebar" : "Lebarkan sidebar") : (english ? "Collapse sidebar" : "Ciutkan sidebar");
+  const account = (iconOnly: boolean, onNavigate?: () => void) => <div className="dashboard-sidebar-account">
+    <Link href="/admin/profile" onClick={onNavigate} className="dashboard-nav-link" aria-current={path === "/admin/profile" ? "page" : undefined} title={iconOnly ? profile : undefined}>
+      <Avatar name={user.name} url={user.avatarUrl} className="size-7 shrink-0 text-xs" />
+      <span className={iconOnly ? "sr-only" : "truncate"}>{user.name}</span>
+    </Link>
+    <Action variant="ghost" className="dashboard-nav-link w-full" loading={loggingOut} aria-label={iconOnly ? signOut : undefined} title={iconOnly ? signOut : undefined}
+      disabled={loggingOut} onClick={() => void logout()}>
+      <Icon name="logout" /><span className={iconOnly ? "sr-only" : undefined}>{signOut}</span>
+    </Action>
+    {logoutError && <p role="alert" className="break-words px-2 text-xs">{logoutError}</p>}
+  </div>;
+
+  return <div lang={english ? "en" : "id"} className="dashboard-workspace" data-compact={sidebarCompact || undefined}
+    data-resizing={resizing || undefined} onTransitionEnd={event => {
+      if (event.propertyName === "grid-template-columns") setResizing(false);
+    }}>
+    <a href="#admin-main-content" className="dashboard-skip-link">{english ? "Skip to content" : "Langsung ke konten"}</a>
+    <aside aria-label={english ? "Sidebar" : "Bilah samping"} className="dashboard-sidebar dashboard-sidebar-desktop">
+      <div className="dashboard-sidebar-heading">
+        {!sidebarCompact && <Link href="/admin" className="dashboard-brand">Blog Dashboard</Link>}
+        <Button variant="ghost" className="dashboard-nav-link dashboard-sidebar-toggle" title={compactLabel} aria-label={compactLabel}
+          aria-expanded={!sidebarCompact} data-testid="admin-sidebar-collapse-button" onClick={() => {
+            setResizing(true);
+            try {
+              localStorage.setItem(sidebarKey, sidebarCompact ? "expanded" : "compact");
+              window.dispatchEvent(new Event(sidebarEvent));
+            } catch { setCompactFallback(!sidebarCompact); }
+          }}>
+          {sidebarCompact ? <PanelLeftOpen aria-hidden size={18} /> : <PanelLeftClose aria-hidden size={18} />}
         </Button>
-        {logoutError && <p role="alert" className="px-2 text-sm">{logoutError}</p>}
       </div>
+      <div className="dashboard-sidebar-scroll"><AdminNavigation unread={unread} access={access} english={english} compact={sidebarCompact} /></div>
+      {account(sidebarCompact)}
     </aside>
-    <div className="min-w-0 space-y-6 px-4 py-4 sm:px-6 lg:px-6 lg:py-5">
-      <header className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-rule pb-3 lg:gap-3">
-        <div className="flex min-w-0 items-center gap-1 lg:hidden">
+    <div className="min-w-0">
+      <div ref={scrollOrigin} className="dashboard-scroll-origin" aria-hidden="true" />
+      <header className="dashboard-topbar" data-scrolled={scrolled || undefined}>
         <Dialog.Root open={drawer} onOpenChange={setDrawer}>
           <Dialog.Trigger asChild>
-            <Button variant="ghost" aria-label={english ? "Open navigation" : "Buka navigasi"} className={control + " shrink-0 lg:hidden"}><Icon name="menu" /></Button>
+            <Button variant="ghost" aria-label={english ? "Open navigation" : "Buka navigasi"}
+              title={english ? "Open navigation" : "Buka navigasi"} data-testid="admin-sidebar-open-button" className={control + " lg:hidden"}><Icon name="menu" /></Button>
           </Dialog.Trigger>
           <Dialog.Portal>
-            <Dialog.Overlay className="fixed inset-0 z-40 bg-slate-950/60 lg:hidden" />
-            <Dialog.Content className="fixed inset-y-0 left-0 z-50 flex w-[min(18rem,85vw)] flex-col border-r border-rule bg-card p-4 shadow-xl lg:hidden">
-              <div className="mb-4 flex items-center justify-between gap-2">
-                <Dialog.Title className="font-display text-lg font-bold text-accent">Blog Dashboard</Dialog.Title>
-                <Dialog.Close asChild><Button variant="ghost" aria-label={english ? "Close navigation" : "Tutup navigasi"}>×</Button></Dialog.Close>
+            <Dialog.Overlay className="dashboard-overlay lg:hidden" />
+            <Dialog.Content className="dashboard-sidebar dashboard-mobile-sidebar lg:hidden">
+              <div className="dashboard-sidebar-heading">
+                <Dialog.Title className="dashboard-brand">Blog Dashboard</Dialog.Title>
+                <Dialog.Close asChild><Button variant="ghost" aria-label={english ? "Close navigation" : "Tutup navigasi"}
+                  title={english ? "Close navigation" : "Tutup navigasi"} className="dashboard-nav-link dashboard-sidebar-toggle"><X aria-hidden size={18} /></Button></Dialog.Close>
               </div>
               <Dialog.Description className="sr-only">{english ? "Administration" : "Administrasi"}</Dialog.Description>
-              <div className="min-h-0 flex-1 overflow-auto"><AdminNavigation unread={unread} access={access} english={english} onNavigate={() => setDrawer(false)} /></div>
-              <Button variant="ghost" className="mt-4 w-full justify-start border-t border-rule text-[var(--color-danger)]"
-                disabled={loggingOut} onClick={() => void logout()}><Icon name="logout" />{signOut}</Button>
-              {logoutError && <p role="alert" className="px-2 text-sm">{logoutError}</p>}
+              <div className="dashboard-sidebar-scroll">
+                <AdminNavigation unread={unread} access={access} english={english} onNavigate={() => setDrawer(false)} />
+              </div>
+              {account(false, () => setDrawer(false))}
             </Dialog.Content>
           </Dialog.Portal>
         </Dialog.Root>
-          {brand}
-        </div>
-        <div className="order-last flex w-full min-w-0 items-center gap-2 pt-1 lg:order-none lg:w-auto lg:pt-0">
-          <h1 className="font-display text-3xl font-bold tracking-tight sm:text-4xl">{heading}</h1>
-          {info && <DataPopup label={english ? "About this page" : "Informasi halaman"} tooltip={info}
-            triggerClass={control + " shrink-0 text-accent"} triggerContent={<Icon name="info" />}>{() => <p>{info}</p>}</DataPopup>}
-        </div>
+        <nav aria-label={english ? "Breadcrumb" : "Jejak navigasi"} className="dashboard-breadcrumb">
+          {path !== "/admin" && <Link href="/admin">Dashboard</Link>}
+          {parent && <><span aria-hidden>/</span><Link href={parent.href}>{english ? parent.en : parent.text}</Link></>}
+          {path !== "/admin" && <span aria-hidden>/</span>}
+          <span aria-current="page" className="truncate">{heading}</span>
+        </nav>
         <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
-        <DataPopup label={language} triggerContent={<Icon name="globe" />} triggerClass={control}>{(close) => <>
+          <CommandPalette access={access} english={english} drawerOpen={drawer} />
+        <DataPopup testId="admin-language-button" label={language} tooltip={english ? "Change language" : "Ganti bahasa"} triggerContent={<Icon name="globe" />} triggerClass={control}>{(close) => <>
           <h2 className="mb-1 px-3 pt-1 font-bold">{language}</h2>
           {([["id", "Bahasa Indonesia"], ["en", "English"]] as const).map(([locale, label]) => (
             <button key={locale} type="button" lang={locale} aria-pressed={english === (locale === "en")} className={menuItem} onClick={() => {
@@ -146,17 +210,16 @@ export function DashboardHeader({ user, access, title, actions, children }: {
             </button>
           ))}
         </>}</DataPopup>
-        <ThemeToggle locale={english ? "en" : "id"} className={`inline-flex shrink-0 items-center focus-visible:outline-focus ${control}`} />
-        <DataPopup label={unread ? `${notifications} (${unread})` : notifications} triggerClass={control} triggerContent={<>
+        <ThemeToggle testId="admin-theme-button" locale={english ? "en" : "id"} className={`inline-flex shrink-0 items-center focus-visible:outline-focus ${control}`} />
+        <DataPopup testId="admin-notifications-button" label={unread ? `${notifications} (${unread})` : notifications} triggerClass={control} triggerContent={<>
           <Icon name="bell" />
           {unread > 0 && <span className="absolute right-0.5 top-0.5 min-w-4 rounded-full bg-accent px-1 text-[10px] font-bold leading-4 text-[var(--color-on-accent)]">
             {unread > 99 ? "99+" : unread}
           </span>}
         </>}>{(close) => <>
           <h2 className="border-b border-rule px-2 pb-2 text-base font-bold">{notifications}</h2>
-          {error && <p role="alert" className="px-2 py-3 text-muted">{english ? "Unable to load notifications." : error}</p>}
-          {!error && !feed && <p role="status" className="px-2 py-3 text-muted">{english ? "Loading…" : "Memuat…"}</p>}
-          {feed?.items.length === 0 && !error && <p className="px-2 py-4 text-muted">{english ? "No notifications yet." : "Belum ada notifikasi."}</p>}
+          <LoadState loading={!error && !feed} error={error && (english ? "Unable to load notifications." : error)}
+            retry={refresh} empty={feed?.items.length === 0 ? (english ? "No notifications yet." : "Belum ada notifikasi.") : undefined} />
           {!!feed?.items.length && <ul className="max-h-[50dvh] divide-y divide-rule overflow-auto">
             {feed.items.slice(0, 5).map((item) => <li key={item.id}>
               <button className="block w-full rounded-lg p-2 text-left hover:bg-paper focus-visible:-outline-offset-2 focus-visible:outline-focus"
@@ -173,7 +236,7 @@ export function DashboardHeader({ user, access, title, actions, children }: {
             <Link href="/admin/notifications" onClick={close}>{english ? "View all" : "Lihat semua"}</Link>
           </Button>
         </>}</DataPopup>
-        <DataPopup label={profile} triggerClass={control} triggerContent={<Avatar name={user.name} url={user.avatarUrl} className="size-9 text-xs" />}>{(close) => <>
+        <DataPopup testId="admin-profile-button" label={profile} triggerClass={control} triggerContent={<Avatar name={user.name} url={user.avatarUrl} className="size-9 text-xs" />}>{(close) => <>
           <div className="mb-2 border-b border-rule px-3 pb-3 pt-1">
             <p className="break-words font-bold">{user.name}</p>
             <p className="break-all text-xs text-muted">{user.email}</p>
@@ -192,9 +255,19 @@ export function DashboardHeader({ user, access, title, actions, children }: {
         </>}</DataPopup>
         </div>
       </header>
-      {actions && <div className="flex flex-wrap justify-end gap-3">{actions}</div>}
-      {children}
+      <div id="admin-main-content" tabIndex={-1} className="dashboard-content">
+        <div className="dashboard-page-heading">
+          <div className="flex min-w-0 items-center gap-2">
+            <h1 className="font-display font-bold tracking-tight">{heading}</h1>
+            {info && <DataPopup label={english ? "About this page" : "Informasi halaman"} tooltip={info}
+              triggerClass={control + " shrink-0 text-accent"} triggerContent={<Icon name="info" />}>{() => <p>{info}</p>}</DataPopup>}
+          </div>
+          {actions && <div className="flex flex-wrap gap-3">{actions}</div>}
+        </div>
+        {children}
+      </div>
     </div>
+    <ToastRegion />
     {editing && <EditProfileModal user={user} close={() => {
       setEditing(false);
       requestAnimationFrame(() => profileFocus.current?.focus());

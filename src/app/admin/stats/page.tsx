@@ -27,7 +27,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         {rows.map(({ id, title, date, time, category, status, permalink, views, readers }) => <tr key={id}>
           <td>{title}</td><td className="whitespace-nowrap">{calendar.format(new Date(date))}</td>
           <td>{status === "draft" ? "—" : time}</td><td>{category || "—"}</td>
-          <td><StatusBadge tone={status === "published" ? "green" : status === "scheduled" ? "amber" : "gray"}>{labels[status]}</StatusBadge></td>
+          <td><StatusBadge tone={status === "published" ? "green" : status === "scheduled" ? "blue" : "gray"}>{labels[status]}</StatusBadge></td>
           <td className="tabular-nums"><span className="block">{number.format(views)}</span>
             {!!stats.maxViews && <progress aria-label={"Views relatif untuk " + title} className="block w-20 accent-accent" value={views} max={stats.maxViews} />}
           </td><td className="tabular-nums">{number.format(readers)}</td>

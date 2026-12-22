@@ -741,3 +741,51 @@ export const newsletterSubscribers = pgTable('newsletter_subscribers', {
   check('newsletter_email_normalized', sql`${table.email} = lower(btrim(${table.email}))`),
   check('newsletter_status_check', sql`${table.status} IN ('pending','active','unsubscribed')`),
 ]);
+
+const resourceColumns = () => ({
+  id: uuid("id").primaryKey().defaultRandom(),
+  slug: text("slug").notNull().unique(),
+  category: text("category").notNull(),
+  isFeatured: boolean("is_featured").notNull().default(false),
+  status: text("status", {enum:["draft","published"]}).notNull().default("draft"),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: timestamp("created_at",{withTimezone:true}).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at",{withTimezone:true}).notNull().defaultNow(),
+  publishedAt: timestamp("published_at",{withTimezone:true}),
+});
+
+export const downloadItems = pgTable("download_items", {
+  ...resourceColumns(),
+  title: text("title").notNull(),
+  summary: text("summary").notNull(),
+  description: text("description"),
+  version: text("version"),
+  platformTags: jsonb("platform_tags").$type<string[]>().notNull().default([]),
+  techStack: jsonb("tech_stack").$type<string[]>().notNull().default([]),
+  githubUrl: text("github_url"),
+  downloadUrl: text("download_url"),
+  demoUrl: text("demo_url"),
+  docsUrl: text("docs_url"),
+  coverImageUrl: text("cover_image_url"),
+  iconKey: text("icon_key"),
+  license: text("license"),
+}, t => [
+  index("downloads_listing").on(t.status,t.isFeatured,t.sortOrder),
+  check("downloads_status",sql`${t.status} in ('draft','published')`),
+]);
+
+export const interviewQuestions = pgTable("interview_questions", {
+  ...resourceColumns(),
+  question: text("question").notNull(),
+  level: text("level",{enum:["junior","mid","senior"]}).notNull(),
+  shortAnswer: text("short_answer").notNull(),
+  fullAnswer: text("full_answer").notNull(),
+  tips: text("tips"),
+  aiNotes: text("ai_notes"),
+  referencesJson: jsonb("references_json").$type<{label:string;url:string}[]>().notNull().default([]),
+  tags: jsonb("tags").$type<string[]>().notNull().default([]),
+}, t => [
+  index("interviews_listing").on(t.status,t.isFeatured,t.sortOrder),
+  check("interviews_status",sql`${t.status} in ('draft','published')`),
+  check("interviews_level",sql`${t.level} in ('junior','mid','senior')`),
+]);

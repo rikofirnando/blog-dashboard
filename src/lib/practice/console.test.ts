@@ -14,7 +14,7 @@ it("exports only lab operations, with Zod input schemas and no credentials", asy
   expect(JSON.stringify(spec)).not.toContain(demoCredentials.password);
   const operations = Object.entries(spec.paths).flatMap(([path, methods]) =>
     Object.keys(methods as object).map(method => method.toUpperCase()+" "+path));
-  expect(operations).toHaveLength(18);
+  expect(operations).toHaveLength(21);
   for (const e of endpoints) {
     expect(operations).toContain(e.method+" "+base+e.path);
     const op = spec.paths[base+e.path][e.method.toLowerCase()];
@@ -55,4 +55,13 @@ it("requires the actual validation or seed error, not just the HTTP status", () 
     expect(result(s.code!)).toBe(true);
     expect(result("INVALID_ORIGIN")).toBe(false);
   }
+});
+
+it("checks HEAD body and metadata independently", () => {
+  const e = endpoints.find(item=>item.method==="HEAD" && item.list)!;
+  const result = {...ok,json:null,bodyLength:0,headers:{...ok.headers,"cache-control":"no-store","x-total-count":"0"}};
+  const pass = (r: typeof result) => assertions(e,e.scenarios[0],r,{}).every(c=>c.value);
+  expect(pass(result)).toBe(true);
+  expect(pass({...result,bodyLength:1})).toBe(false);
+  expect(pass({...result,headers:{...result.headers,"x-total-count":""}})).toBe(false);
 });

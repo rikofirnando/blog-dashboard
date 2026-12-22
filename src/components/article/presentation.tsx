@@ -1,7 +1,7 @@
 import { Icon } from "@/components/ui/icon";
 import type { ArticlePresentation } from "@/lib/preview-input";
 
-export function ArticleView({ data, locale = data.language, prioritizeCover = false, publication, author, category, views, share, reactions, afterShare }: { data: ArticlePresentation; locale?: "id" | "en"; prioritizeCover?: boolean;
+export function ArticleView({ topAd, bottomAd, data, locale = data.language, prioritizeCover = false, publication, author, category, views, share, reactions, afterShare }: { topAd?: React.ReactNode; bottomAd?: React.ReactNode; data: ArticlePresentation; locale?: "id" | "en"; prioritizeCover?: boolean;
   publication?: { value: string; label: string }; author?: { name: string; href: string }; category?: { name: string; href?: string }; views?: number | null; share?: React.ReactNode; reactions?: React.ReactNode; afterShare?: React.ReactNode }) {
   return <article lang={data.language} data-ui-language={locale} data-article-presentation className="public-article-view mx-auto w-full max-w-3xl px-5 py-10 sm:px-8 sm:py-16">
     <header className={share ? "mb-7" : "mb-7 border-b border-rule pb-5"}>
@@ -18,9 +18,11 @@ export function ArticleView({ data, locale = data.language, prioritizeCover = fa
       </div>
 
     </header>
+    {topAd}
     {data.cover && <picture><img src={data.cover.url} alt={data.cover.alt} width={data.cover.width ?? 1200} height={data.cover.height ?? 630}
       fetchPriority={prioritizeCover ? "high" : undefined} decoding="async" className="mb-6 h-auto max-w-full rounded-card" /></picture>}
     <div className="article-body article-reading" data-article-body dangerouslySetInnerHTML={{ __html: data.html }} />
+    {bottomAd}
     {share && <div className="mt-8 grid gap-4">{reactions}{share}</div>}
     {afterShare}
   </article>;

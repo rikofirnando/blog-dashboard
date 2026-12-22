@@ -69,7 +69,7 @@
   }
   function schedule() { if (!frame) frame = requestAnimationFrame(update); }
   addEventListener("scroll", schedule, { passive: true });
-  const wide = matchMedia("(min-width: 1280px)");
+  const wide = matchMedia("(min-width: 1024px)");
   const details = toc?.closest("details");
   const syncToc = () => { if (details) details.open = wide.matches; };
   wide.addEventListener("change", syncToc);
@@ -117,7 +117,7 @@
   dialog.append(button(en ? "Close" : "Tutup", () => dialog.close()), large);
   article.append(dialog);
   for (const image of article.querySelectorAll("img")) {
-    if (image === large || image.closest("article-youtube") || image.getAttribute("role") === "presentation" || !image.alt) continue;
+    if (image === large || image.closest("article-youtube, [data-ad-slot]") || image.getAttribute("role") === "presentation" || !image.alt) continue;
     const control = button(en ? "Enlarge image" : "Perbesar gambar", () => {
       large.src = image.src;
       large.alt = image.alt;

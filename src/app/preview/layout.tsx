@@ -1,3 +1,4 @@
+import "../../../public/fonts/ocean-blue.css";
 import Script from "next/script";
 import type { Metadata } from "next";
 

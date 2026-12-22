@@ -211,3 +211,16 @@ Jalankan `npm run db:migrate` untuk PostgreSQL dev lokal. Migrasi `0020_practice
 `PRACTICE_LOGIN_LIMIT` dan `PRACTICE_REGISTER_LIMIT` opsional dan default ke 600 serta 300 permintaan per IP per 15 menit. Lab memakai konfigurasi kepercayaan IP proxy yang sudah ada. Jika keduanya nonaktif atau header IP tidak valid, permintaan berbagi bucket default. Super Admin dapat mengatur saklar lab dan performa serta mereset seluruh aktivitas workspace melalui **Pengaturan → Lab Latihan**. Reset global mempertahankan akun peserta.
 
 Untuk verifikasi manual, daftar dengan data fiktif dan uji penolakan domain disposable. Jalankan checkout dengan promo lalu coba hasil menunggu, berhasil, dan gagal. Cek riwayat, pemulihan stok, serta isolasi percobaan login demo berikutnya. Aktifkan Inspector dan salin locator dari halaman katalog atau checkout.
+
+### Lab Shop dan API
+
+- Di detail produk, pilihan varian hanya untuk simulasi UI. Keranjang menjumlahkan unit produk yang sama hingga stok tersedia atau 99. Beli Sekarang mengganti jumlah baris tersebut dan hanya memilih baris itu untuk checkout.
+- Di `/latihan/api`, gunakan POST produk lalu salin ID ke PUT. Kirim `name`, `price`, `stock`, `category`, `description` dan `availableDate`. PATCH menerima sebagian kolom. Produk seed tetap terkunci. HEAD katalog dan detail memberikan `X-Total-Count` atau `X-Resource-Id` saat sukses, tanpa body. Kontrak lengkap ada di `/api/practice/openapi.json`.
+
+### Unduh dan Interview
+
+Migrasi aditif `drizzle/0025_resources.sql` membuat dua tabel kosong. Di database pengembangan jalankan `npm run db:migrate`. Container app menjalankan migrasi Drizzle saat startup.
+
+- Super Admin dan pengguna berizin `taxonomy:manage` dapat mengelola `/admin/downloads` serta `/admin/interviews`. Isikan slug huruf kecil dengan tanda hubung. Tag, platform dan teknologi dipisahkan koma. Karya yang diterbitkan memerlukan tautan GitHub atau unduhan. Gunakan URL HTTP(S) tepercaya untuk tautan dan sampul.
+- Pilih Pratinjau untuk memeriksa Markdown. Gunakan blok kode berpagar tiga backtick. Catatan AI, tips dan referensi ikut tampil setelah soal diterbitkan. Jangan masukkan catatan privat. Urutan tampil mendahulukan unggulan, lalu angka urutan terkecil.
+- API admin menerima GET dan POST pada koleksi, GET, PATCH dan DELETE pada `/[id]`. Semua perubahan memerlukan sesi dan Origin yang sesuai. Halaman `/unduh`, `/interview` serta GET `/api/downloads`, `/api/interviews` hanya membaca konten published. Progres interview disimpan di localStorage per browser. Tidak ada seed otomatis.

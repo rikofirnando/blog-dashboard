@@ -46,8 +46,7 @@ function VisitChart({ buckets, type, selected, choose, offset, unit }: {
   const max = Math.max(1, ...buckets.map(({ count }) => count));
   const total = buckets.reduce((sum, { count }) => sum + count, 0);
   if (!buckets.length) return <p className="text-sm text-muted">Belum ada aktivitas.</p>;
-  const tones = ["var(--color-accent)", "var(--color-success)", "var(--color-warning)", "var(--color-muted)"];
-  const color = (index: number) => `color-mix(in srgb, ${tones[index % tones.length]} ${100 - 12 * (Math.floor(index / tones.length) % 4)}%, var(--color-card))`;
+  const color = (index: number) => `var(--chart-series-${index % 6 + 1})`;
   if (type === "Bar") return <Bars title={`${unit} per periode`} buckets={buckets} select={choose} selected={selected} unit={unit} />;
   if (type === "Donut/Pie") {
     const parts: (Bucket & { length: number; offset: number; color: string })[] = [];
@@ -62,12 +61,15 @@ function VisitChart({ buckets, type, selected, choose, offset, unit }: {
       <div className="relative grid size-36 shrink-0 place-items-center">
         <svg viewBox="0 0 100 100" className="absolute inset-0 size-full" aria-hidden="true">
           <circle cx="50" cy="50" r="39" fill="none" stroke="var(--color-rule)" strokeWidth="18" />
-          {parts.map(({ key, label, count, color, length, offset }) => <circle key={key}
-            cx="50" cy="50" r="39" fill="none" stroke={color} strokeWidth={selected === key ? 21 : 18} pathLength="100"
-            strokeDasharray={`${length} ${100 - length}`} strokeDashoffset={-offset} transform="rotate(-90 50 50)"
-            className="cursor-pointer hover:opacity-80" onClick={() => choose(key)}>
-            <title>{label} · {count} {unit}</title>
-          </circle>)}
+          {parts.map(({ key, label, count, color, length, offset }) => {
+            const gap = parts.length > 1 ? Math.min(.8, length / 2) : 0;
+            return <circle key={key} cx="50" cy="50" r="39" fill="none" stroke={color}
+              strokeWidth={selected === key ? 21 : 18} pathLength="100"
+              strokeDasharray={`${length - gap} ${100 - length + gap}`} strokeDashoffset={-offset - gap / 2}
+              transform="rotate(-90 50 50)" className="cursor-pointer hover:opacity-80" onClick={() => choose(key)}>
+              <title>{label} · {count} {unit}</title>
+            </circle>;
+          })}
         </svg>
         <span className="pointer-events-none text-xl font-bold tabular-nums">{total.toLocaleString("id-ID")}</span>
       </div>
@@ -82,11 +84,14 @@ function VisitChart({ buckets, type, selected, choose, offset, unit }: {
   if (type === "Heatmap") return <div className="grid grid-cols-7 gap-1.5 text-center text-xs">
     {["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"].map((day) => <span key={day} className="text-muted">{day}</span>)}
     {Array.from({ length: offset }, (_, index) => <span key={index} />)}
-    {buckets.map(({ key, label, count }) => <button type="button" key={key} aria-pressed={selected === key}
-      aria-label={`${statsDate(key)}, ${count} {unit}`} title={`${statsDate(key)} · ${count}`}
-      className="min-h-9 rounded-md border border-rule font-medium hover:border-accent aria-pressed:border-accent"
-      style={{ background: `color-mix(in srgb, var(--color-accent) ${50 * count / max}%, var(--color-paper))` }}
-      onClick={() => choose(key)}>{label}</button>)}
+    {buckets.map(({ key, label, count }) => {
+      const level = Math.ceil(5 * count / max);
+      return <button type="button" key={key} aria-pressed={selected === key}
+        aria-label={`${statsDate(key)}, ${count} ${unit}`} title={`${statsDate(key)} · ${count}`}
+        className="dashboard-heat-cell min-h-9 rounded-md border border-rule font-medium hover:border-accent aria-pressed:border-accent"
+        data-heat-level={level} style={{ background: level ? `var(--chart-heat-${level})` : "var(--color-surface-muted)" }}
+        onClick={() => choose(key)}>{label}</button>;
+    })}
   </div>;
 
   const points = buckets.map(({ count }, index) => [100 * (index + .5) / buckets.length, 94 - count / max * 86]);

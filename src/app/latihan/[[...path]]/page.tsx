@@ -15,7 +15,11 @@ import { Catalog, ProductDetail } from "../catalog";
 import { CartPage, CheckoutPage, OrderDetail, OrdersPage } from "../checkout";
 import { PracticeClient } from "../client";
 import { practiceHref, translate } from "../common";
-import { Hub, ModulePage } from "../hub";
+import { Performance } from "../performance";
+import { RegistrationLocators } from "../form-mahasiswa/locators";
+import { Registration } from "../form-mahasiswa";
+import { Academy } from "../qa-manual";
+import { Hub } from "../hub";
 import { Inspector } from "../inspector";
 import { LabNavigation } from "../navigation";
 import { WorkspaceReset } from "../reset";
@@ -40,7 +44,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   };
 }
 
-const sections = new Set(["hub", "shop", "cart", "checkout", "orders", "register", "login", "api", "performance"]);
+const sections = new Set(["hub", "shop", "cart", "checkout", "orders", "register", "login", "api", "performance", "form-mahasiswa", "qa-manual"]);
 
 export default async function PracticePage({ params, searchParams }: Props) {
   const [route, query, { enabled }, topics, total, email] = await Promise.all([
@@ -71,7 +75,9 @@ export default async function PracticePage({ params, searchParams }: Props) {
     register: <PracticeAccount register />,
     login: <PracticeAccount register={false} registered={query.registered === "1"} />,
     api: <Workbench key={string("tag")} initialTag={string("tag")} />,
-    performance: <ModulePage locale={locale} performance />,
+    "form-mahasiswa": <Registration />,
+    "qa-manual": <Academy locale={locale} />,
+    performance: <Performance locale={locale} />,
   }[section];
   const url = path.length ? "/" + path.join("/") : "";
   const preservedQuery = Object.fromEntries(Object.entries(query).filter(([key, value]) => key !== "lang" && typeof value === "string")) as Record<string, string>;
@@ -88,8 +94,9 @@ export default async function PracticePage({ params, searchParams }: Props) {
         <LabNavigation section={section} />
         {["shop", "orders", "cart"].includes(section) && <Link className="block text-right text-sm font-semibold text-accent underline underline-offset-4" data-testid={section + "-api-link"} href={practiceHref(locale, "/api", { tag: section === "shop" ? "products" : section })}>{t("Uji di API →", "Test in API →")}</Link>}
         {content}
-        <div className="flex flex-wrap items-start justify-between gap-4 rounded-card border border-rule bg-card p-4">
+        <div className="group/lab flex flex-wrap items-start justify-between gap-4 rounded-card border border-rule bg-card p-4">
           <Inspector />
+          {section === "form-mahasiswa" && <RegistrationLocators />}
           {section === "hub" && <WorkspaceReset />}
         </div>
       </PracticeClient> : <section className="space-y-4" data-testid="practice-disabled-message">
