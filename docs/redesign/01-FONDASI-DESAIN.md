@@ -47,7 +47,7 @@ Berhenti dan tanya saya hanya untuk: perubahan backend atau database, menghapus 
 
 ## 2. Arah visual
 
-**Konsep: ruang redaksi teknis.** Tenang dan rapi, informasi padat tanpa sesak. Navy sebagai rangka, biru sebagai aksi, latar netral sejuk. Satu elemen khas: **Jalur Terbit** (lihat `02`, Dashboard), ritme publikasi berupa kalender panas dan slot jadwal. Selain itu dibuat kalem.
+**Konsep: ruang redaksi teknis.** Tenang dan rapi, informasi padat tanpa sesak. Mode terang memakai permukaan putih atau sangat muda dan teks gelap; navy hanya untuk mode gelap. Biru sebagai aksi, latar netral sejuk. Satu elemen khas: **Jalur Terbit** (lihat `02`, Dashboard), ritme publikasi berupa kalender panas dan slot jadwal. Selain itu dibuat kalem.
 
 Prinsip:
 - Hierarki dari ukuran, jarak, dan posisi dulu, baru warna.
@@ -70,9 +70,9 @@ Definisikan sebagai CSS variable dengan awalan `--ui-` agar tidak bentrok. Ikuti
   --ui-danger:#B42318; --ui-on-danger:#FFFFFF;
   --ui-ring:#0369A1; --ui-overlay:rgb(7 17 31 / .55);
 
-  --ui-nav-bg:#0B1F3A; --ui-nav-text:#B8C7DD; --ui-nav-label:#8FA3C2;
-  --ui-nav-hover:#16325C; --ui-nav-active:#0369A1; --ui-nav-on:#FFFFFF;
-  --ui-nav-ring:#7DD3FC;
+  --ui-nav-bg:#FFFFFF; --ui-nav-text:#0F1B2D; --ui-nav-label:#52627A;
+  --ui-nav-hover:#EDF2F9; --ui-nav-active:#0369A1; --ui-nav-on:#FFFFFF;
+  --ui-nav-ring:#0369A1;
 
   --ui-radius-control:8px; --ui-radius-panel:12px;
   --ui-radius-modal:16px; --ui-radius-pill:999px;
@@ -93,7 +93,8 @@ Definisikan sebagai CSS variable dengan awalan `--ui-` agar tidak bentrok. Ikuti
   --ui-primary:#38BDF8; --ui-primary-hover:#7DD3FC; --ui-on-primary:#04121F;
   --ui-danger:#FDA29B; --ui-on-danger:#2A0B0A;
   --ui-ring:#38BDF8; --ui-overlay:rgb(2 8 18 / .7);
-  --ui-nav-bg:#07111F;
+  --ui-nav-bg:#07111F; --ui-nav-text:#B8C7DD; --ui-nav-label:#8FA3C2;
+  --ui-nav-hover:#16325C; --ui-nav-ring:#7DD3FC;
   --ui-shadow-pop:0 8px 24px rgb(0 0 0 / .4);
   --ui-shadow-modal:0 24px 64px rgb(0 0 0 / .55);
 }
