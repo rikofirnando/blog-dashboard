@@ -4,7 +4,7 @@ Memakai token, tipografi, dan komponen dari `01-FONDASI-DESAIN.md` agar serasi d
 
 ## Karakter
 
-Majalah teknologi yang nyaman dibaca lama. Mode terang memakai latar, header, footer, dan blok pembuka putih atau sangat muda dengan teks gelap. Navy hanya untuk mode gelap; biru untuk tautan. Judul Plus Jakarta Sans, isi Source Serif 4.
+Majalah teknologi yang nyaman dibaca lama. Latar terang dan bersih, navy untuk header/footer atau blok pembuka, biru untuk tautan. Judul Plus Jakarta Sans, isi Source Serif 4.
 
 ## Beranda
 

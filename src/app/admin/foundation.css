@@ -13,7 +13,7 @@
   --dashboard-sidebar-bg: var(--ui-nav-bg);
   --dashboard-sidebar-text: var(--ui-nav-text);
   --dashboard-sidebar-hover: var(--ui-nav-hover);
-  --dashboard-sidebar-active: var(--ui-nav-text);
+  --dashboard-sidebar-active: var(--ui-nav-on);
   --dashboard-topbar-height: 3.5rem;
   --dashboard-sidebar-width: 15.5rem;
   --dashboard-overlay-shadow: var(--ui-shadow-modal);
@@ -84,7 +84,7 @@
   padding-inline: .75rem;
   border-bottom: 1px solid rgb(184 199 221 / .16);
 }
-.dashboard-brand { color: var(--ui-nav-text); font-weight: 750; padding-inline: .5rem; font-size: .9375rem; }
+.dashboard-brand { color: var(--ui-nav-on); font-weight: 750; padding-inline: .5rem; font-size: .9375rem; }
 .dashboard-sidebar-scroll {
   flex: 1;
   min-height: 0;
