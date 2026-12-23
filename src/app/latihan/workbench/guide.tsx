@@ -29,7 +29,7 @@ export function Guide({ done, choose, authorize, clear }: {
   return <>
     <header className="grid items-center gap-8 py-5 lg:grid-cols-[1.25fr_1fr]">
       <div className="space-y-5">
-        <p className="font-mono text-xs font-bold tracking-wider text-accent">— API PLAYGROUND · {t("TERHUBUNG KE SHOP","CONNECTED TO SHOP")}</p>
+        <p className="font-mono text-xs font-bold tracking-wider text-accent">API PLAYGROUND · {t("TERHUBUNG KE SHOP","CONNECTED TO SHOP")}</p>
         <h1 className="font-display text-[clamp(2rem,5vw,4.5rem)] leading-[1.04] font-bold tracking-tight">{t("Uji endpoint.","Test endpoints.")}<br/>{t("Buktikan di","Verify in")} <span className="text-accent">Shop.</span></h1>
         <p className="max-w-xl text-lg text-muted">{t("Latihan API nggak berhenti di status 200. Kirim request langsung dari browser, cek validasi JSON dan token, lalu lihat hasilnya ikut berubah di UI Shop & Orders.","Go beyond status 200. Send requests from your browser, validate JSON and tokens, then check the results in Shop & Orders.")}</p>
         <div className="row">

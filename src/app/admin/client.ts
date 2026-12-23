@@ -65,5 +65,5 @@ export function formText(form: FormData, fieldName: string) {
 export function dateLabel(value: string | null) {
   return value ? new Intl.DateTimeFormat("id-ID", {
     dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta",
-  }).format(new Date(value)) : "—";
+  }).format(new Date(value)) : "-";
 }

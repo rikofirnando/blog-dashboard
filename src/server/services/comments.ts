@@ -1,3 +1,4 @@
+import "server-only";
 import { createHash } from "node:crypto";
 import { and, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -5,7 +6,7 @@ import { getDb } from "../../db/client";
 import { commentLikes, comments, dashboardNotifications, posts, siteSettings } from "../../db/schema";
 import { getSession, requirePermission } from "../auth/session";
 import { commentPreferences, defaultCommentSettings, type CommentSettings } from "../../lib/comment-settings";
-import type { commentLikeInput, moderationQuery, moderationInput, publicCommentInput } from "../../lib/public-input";
+import { moderationInput, type commentLikeInput, type moderationQuery, type publicCommentInput } from "../../lib/public-input";
 import { enqueue, jobNames } from "../../worker/queues";
 import { privateDigest } from "../auth/crypto";
 import { AuthError, conflict } from "../auth/errors";
@@ -223,9 +224,12 @@ export async function moderationList({ status, page, focus }: z.infer<typeof mod
   return { rows: rows.slice(0, pageSize), hasNext: rows.length > pageSize, offset: focus ? 0 : (page - 1) * pageSize };
 }
 
-export async function moderate(token: string | undefined, data: z.infer<typeof moderationInput>, details: RequestDetails) {
+export async function moderate(token: string | undefined, payload: z.infer<typeof moderationInput>, details: RequestDetails) {
   return securityTransaction(async (tx) => {
     const actor = await requirePermission("comment:moderate", token, tx);
+    const parsedInput = moderationInput.safeParse(payload);
+    if (!parsedInput.success) throw new AuthError(400, { error: "INVALID_INPUT" });
+    const data = parsedInput.data;
     if (data.action === "settings" || data.action === "reset_settings") {
       const parsed = commentPreferences.safeParse(data.action === "reset_settings" ? defaultCommentSettings : { ...await commentSettings(tx), ...data });
       if (!parsed.success) throw new AuthError(400, { error: "INVALID_INPUT" });
@@ -233,6 +237,19 @@ export async function moderate(token: string | undefined, data: z.infer<typeof m
       await tx.insert(siteSettings).values({ key: "comments", value, updatedBy: actor.id })
         .onConflictDoUpdate({ target: siteSettings.key, set: { value, updatedBy: actor.id } });
       await audit(tx, "comment.settings", details, actor.id, null);
+      return;
+    }
+    if (data.action === "delete_all") {
+      await tx.execute(sql`lock table comments in share row exclusive mode`);
+      if (await tx.$count(comments) !== data.count) throw conflict("COMMENT_COUNT_CHANGED");
+      await tx.update(dashboardNotifications).set({ commentId: null, targetRef: sql`coalesce(${dashboardNotifications.targetRef}, ${dashboardNotifications.commentId}::text)` })
+        .where(sql`${dashboardNotifications.commentId} is not null`);
+      const affected = await tx.selectDistinct({ postId: comments.postId }).from(comments);
+      await tx.delete(comments);
+      await audit(tx, "comment.delete_all", details, actor.id, null, { count: data.count }, "comment");
+      for (let offset = 0; offset < affected.length; offset += 500) {
+        await invalidateComments(tx, affected.slice(offset, offset + 500).map(row => row.postId));
+      }
       return;
     }
     if (data.action === "delete") {

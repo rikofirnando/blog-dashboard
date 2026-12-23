@@ -1,3 +1,4 @@
+import { stripEmDash } from "../../lib/display-text";
 import type { Element, Root, RootContent, Text } from "hast";
 import { toHtml } from "hast-util-to-html";
 import rehypeParse from "rehype-parse";
@@ -224,5 +225,12 @@ export async function presentArticleHtml(sanitizedHtml: string, locale: "id" | "
     const title = await remoteTitle || (caption && textOf(caption).trim()) || (locale === "en" ? "YouTube video" : "Video YouTube");
     figure.children[figure.children.indexOf(player)] = youtubeFacade(video, title, locale);
   }));
+  function cleanText(nodes: RootContent[]) {
+    for (const node of nodes) {
+      if (node.type === "text") node.value = stripEmDash(node.value);
+      if (node.type === "element" && !["pre", "code", "script", "style", "textarea"].includes(node.tagName)) cleanText(node.children);
+    }
+  }
+  cleanText(tree.children);
   return toHtml(tree);
 }

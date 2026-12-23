@@ -147,7 +147,7 @@ export function TaxonomyPanel({ kind, rows, q, sort, allowed, canRestorePreset }
             setSelection(event.target.checked ? [...selection, item.id] : selection.filter((id) => id !== item.id));
           }} /></td>}
         <td className="tabular-nums">{offset + index + 1}</td><td>{item.label}</td><td>{item.slug}</td>
-        <td className="min-w-28 whitespace-pre-wrap break-words">{item.description || "—"}</td>
+        <td className="min-w-28 whitespace-pre-wrap break-words">{item.description || "-"}</td>
         <td className="tabular-nums">{item.articleCount}</td>
         <td><div className="flex gap-0.5">
           <RowAction icon="preview" href={`/admin/posts?${postFilter[kind]}=${item.id}`} label={`Lihat artikel ${item.label}`} />

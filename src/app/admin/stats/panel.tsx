@@ -209,7 +209,7 @@ export function PublicationStats({ stats, currentYear, currentMonth, filter, chi
         ["Total Pembaca", number.format(stats.readers), "person", "text-[var(--color-success)]"],
         ["Total Postingan", number.format(total), "articles", "text-accent"],
         ["Rata-rata Posting/Bulan", number.format(total / monthCount), "chart", "text-[var(--color-warning)]"],
-        ["Tanggal Paling Produktif", busiest ? `${statsDate(busiest.day)} · ${busiest.count}` : "—", "calendar", "text-muted"],
+        ["Tanggal Paling Produktif", busiest ? `${statsDate(busiest.day)} · ${busiest.count}` : "-", "calendar", "text-muted"],
       ] as const).map(([label, value, icon, tone]) => <Card key={label}>
         <dl><dt className="flex items-center gap-1.5 text-sm text-muted"><span className={tone}><Icon name={icon} /></span>{label}</dt>
           <dd className="mt-1 text-lg font-bold tabular-nums">{value}</dd></dl>

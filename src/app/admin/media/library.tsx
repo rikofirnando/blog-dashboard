@@ -79,7 +79,7 @@ function readDimensions(url: string, kind: "image" | "video", done: (size: strin
 function MediaDimensions({ item, uploadedSize }: { item: LibraryItem; uploadedSize?: string }) {
   if (item.width && item.height) return `${item.width} × ${item.height} px`;
   if (uploadedSize) return uploadedSize;
-  if (!item.url || (item.kind !== "image" && item.kind !== "video")) return "—";
+  if (!item.url || (item.kind !== "image" && item.kind !== "video")) return "-";
   return <LegacyDimensions key={item.url} url={item.url} kind={item.kind} />;
 }
 
@@ -98,7 +98,7 @@ function LegacyDimensions({ url, kind }: { url: string; kind: "image" | "video" 
     observer.observe(element.current);
     return () => { observer.disconnect(); cleanup?.(); };
   }, [url, kind]);
-  return <span ref={element}>{dimensions || "—"}</span>;
+  return <span ref={element}>{dimensions || "-"}</span>;
 }
 
 type Detail = MediaAsset & { usage: { id: string; title: string }[]; uploaderId?: string | null; uploader?: string | null; createdAt: string };
@@ -439,9 +439,9 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
           <td>{dateLabel(item.createdAt)}</td><td><span className="rounded-full border border-rule bg-paper px-2 py-1 text-xs font-semibold">{label}</span></td>
           <td>{(item.sizeBytes / 1000).toFixed(1)} kB</td>
           <td className="whitespace-nowrap">{key === "audio" ? <AudioDuration key={item.url} value={item.durationSec} /> :
-            key === "file" ? item.url && item.mimeType === "application/pdf" ? createElement("media-page-size", { key: item.url, "data-url": item.url }, "—") : "—" :
+            key === "file" ? item.url && item.mimeType === "application/pdf" ? createElement("media-page-size", { key: item.url, "data-url": item.url }, "-") : "-" :
             <MediaDimensions item={item} uploadedSize={uploadDimensions[item.id]} />}</td>
-          <td>{item.uploader ?? "—"}</td><td>{actions(item)}</td>
+          <td>{item.uploader ?? "-"}</td><td>{actions(item)}</td>
         </tr>)}</tbody>
       </Table>
     </section>)}
@@ -492,7 +492,7 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
         <dl className="grid grid-cols-2 gap-2 rounded-lg border border-rule bg-paper p-3 text-sm sm:grid-cols-3">
           <div><dt className="text-muted">Ukuran</dt><dd>{mediaSize(detail.sizeBytes)}</dd></div>
           <div><dt className="text-muted">Diunggah</dt><dd>{dateLabel(detail.createdAt)}</dd></div>
-          <div><dt className="text-muted">Pengunggah</dt><dd>{detail.uploader || "—"}</dd></div>
+          <div><dt className="text-muted">Pengunggah</dt><dd>{detail.uploader || "-"}</dd></div>
           {detail.width && detail.height ? <div><dt className="text-muted">Dimensi</dt><dd>{detail.width} × {detail.height} px</dd></div> : null}
           {detail.durationSec && <div><dt className="text-muted">Durasi</dt><dd>{durationLabel(Number(detail.durationSec))}</dd></div>}
         </dl>

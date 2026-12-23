@@ -1,3 +1,4 @@
+import { stripEmDash } from "@/lib/display-text";
 /* eslint-disable @next/next/no-img-element -- This route renders standalone HTML. */
 import { Icon } from "@/components/ui/icon";
 import { profilePhoto, userId } from "@/lib/auth-input";
@@ -81,7 +82,7 @@ export function GET(request: Request, { params }: Props) {
             {articles.map((article) => {
               const image = articleCover(article);
               return <article key={article.id} lang={article.language} className="min-w-0 overflow-hidden rounded-card border border-rule bg-card">
-                <a className={coverLinkClass + " relative aspect-video bg-paper"} href={"/p/" + article.permalink} aria-label={(en ? "Open article: " : "Buka artikel: ") + article.title}>
+                <a className={coverLinkClass + " relative aspect-video bg-paper"} href={"/p/" + article.permalink} aria-label={(en ? "Open article: " : "Buka artikel: ") + stripEmDash(article.title)}>
                   {image && <img className="size-full object-cover" src={image.url} alt={image.alt}
                     srcSet={image.srcSet} sizes={image.srcSet ? cardImageSizes : undefined} decoding="async"
                     width={image.width ?? 1200} height={image.height ?? 630} loading="lazy" />}
@@ -95,13 +96,13 @@ export function GET(request: Request, { params }: Props) {
                     {article.publishedAt && date(article.publishedAt)}
                   </div>
                   <h3 className="break-words font-display text-xl font-bold">
-                    <a className="hover:underline" href={"/p/" + article.permalink}>{article.title}</a>
+                    <a className="hover:underline" href={"/p/" + article.permalink}>{stripEmDash(article.title)}</a>
                   </h3>
                   <p className="flex flex-wrap gap-x-2 text-sm text-muted">
                     <span>{article.readingMinutes} {en ? "min read" : "menit baca"}</span>
                     {article.publishedAt && <><span aria-hidden="true">·</span>{date(article.publishedAt)}</>}
                   </p>
-                  {article.excerpt && <p className="line-clamp-3 break-words text-sm text-muted">{article.excerpt}</p>}
+                  {article.excerpt && <p className="line-clamp-3 break-words text-sm text-muted">{stripEmDash(article.excerpt)}</p>}
                   {article.author && <p className="text-sm text-muted">{en ? "By" : "Oleh"} <a className="font-semibold text-accent hover:underline"
                     href={"/author/" + article.authorId + (en ? "?lang=en" : "")}>{article.author}</a></p>}
                 </div>

@@ -286,7 +286,7 @@ function LoginList({ heading, items }: { heading: string; items: Login[] }) {
     <h3 className="font-semibold">{heading}</h3>
     {items.length === 0 ? <p className="text-sm text-muted">Belum ada data.</p> : <ul className="divide-y divide-rule">
       {items.map((item, index) => <li key={index} className="break-all py-2 text-sm">
-        {dateLabel(item.createdAt)} · {item.userAgent || "Perangkat tidak diketahui"} · Hash IP {item.ipHash ?? "—"}
+        {dateLabel(item.createdAt)} · {item.userAgent || "Perangkat tidak diketahui"} · Hash IP {item.ipHash ?? "-"}
       </li>)}
     </ul>}
   </section>;

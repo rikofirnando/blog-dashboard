@@ -62,7 +62,7 @@ export const indentMargin = (level: number) => (level * 1.5) + "rem";
 
 export const bulletLibrary = [
   ["•", "Bulatan penuh"], ["○", "Lingkaran kosong"], ["■", "Kotak"], ["◆", "Wajik"],
-  ["➢", "Panah"], ["✓", "Centang"], ["—", "Garis"],
+  ["➢", "Panah"], ["✓", "Centang"], ["-", "Garis"],
 ] as const;
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 export function bulletSymbol(value: unknown) {

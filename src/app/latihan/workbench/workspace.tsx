@@ -121,7 +121,7 @@ export function Workspace({ initialScenario, e,revision,token,cookie,authorize,b
             <small className="text-muted">{loc(p.description)}</small></label>)}
           {!parameters(e).length && <p className="text-sm text-muted">{t("Tanpa parameter.","No parameters.")}</p>}</div>}
         {tab==="Headers" && <div className="font-mono text-sm">Accept: application/json<br/>{first.body && <>Content-Type: application/json<br/></>}
-          Authorization: {token?"Bearer ••••••":cookie?"Cookie · practice_session":"—"} <button className="action" onClick={authorize}>{t("Buka Authorize","Open Authorize")}</button></div>}
+          Authorization: {token?"Bearer ••••••":cookie?"Cookie · practice_session":"-"} <button className="action" onClick={authorize}>{t("Buka Authorize","Open Authorize")}</button></div>}
         {tab===jsonTab && <div className="space-y-2">
           <textarea aria-label="JSON" data-testid="api-body-input" rows={10} spellCheck={false} autoComplete="off" className={control+" font-mono text-sm"} value={body} onChange={event => edit(event.target.value)}/>
           <div className="row"><Button variant="outline" disabled={!!parsed.error} data-testid="api-format-button" onClick={() => edit(parsed.formatted!)}>Format JSON</Button>

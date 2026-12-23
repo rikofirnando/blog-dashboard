@@ -93,7 +93,7 @@ export function ExportPanel({ rows, categories, filters, total, firstIndex }: {
           <td className="tabular-nums">{firstIndex + index + 1}</td>
           <td><span className="font-semibold">{row.title}</span><span className="block break-all text-xs text-muted">/{row.permalink}</span></td>
           <td><StatusBadge tone={tones[status] ?? "gray"}>{statuses[status] ?? row.status}</StatusBadge></td>
-          <td>{names.get(row.categoryId ?? "") ?? "—"}</td><td>{row.language.toUpperCase()}</td>
+          <td>{names.get(row.categoryId ?? "") ?? "-"}</td><td>{row.language.toUpperCase()}</td>
           <td className="whitespace-nowrap">{dateLabel(row.updatedAt)}</td>
         </tr>;
         })}

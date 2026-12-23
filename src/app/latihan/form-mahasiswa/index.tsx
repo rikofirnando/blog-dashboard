@@ -267,13 +267,13 @@ export function Registration() {
   return (
     <section className="reg-lab space-y-5">
       <header className="space-y-3">
-        <span className="public-eyebrow">— {t("FORM SIMULASI", "SIMULATION")} · QA MANUAL & AUTOMATION</span>
+        <span className="public-eyebrow">{t("FORM SIMULASI", "SIMULATION")} · QA MANUAL & AUTOMATION</span>
         <h1 className="font-display text-4xl font-bold tracking-tight sm:text-6xl">
           {t("Form Pendaftaran", "Student")} <span className="text-accent">{t("Mahasiswa", "Registration")}</span>
         </h1>
         <p className="max-w-3xl text-muted">
           {t(
-            "Arena latihan pengisian form lengkap yang terinspirasi dari the-internet.herokuapp.com — ada field wajib & opsional, validasi email, date picker, dropdown, upload & drag-drop berkas, hingga unduh template.",
+            "Arena latihan pengisian form lengkap yang terinspirasi dari the-internet.herokuapp.com - ada field wajib & opsional, validasi email, date picker, dropdown, upload & drag-drop berkas, hingga unduh template.",
             "Practice required and optional fields, email validation, dates, dropdowns, file drops and downloads. Inspired by the-internet.herokuapp.com.",
           )}
         </p>

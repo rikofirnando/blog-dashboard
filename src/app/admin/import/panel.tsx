@@ -298,7 +298,7 @@ function NotionPanel({ initial, isSelected, source, children, counts }: {
             onChange={(event) => setSelected(event.target.checked ? [...selected, job.id] : selected.filter((id) => id !== job.id))} /></td>
           <td><time dateTime={job.createdAt}>{dateLabel(job.createdAt)}</time></td>
           <td>{job.source === "notion" ? "Notion" : "Markdown / Obsidian"}</td>
-          <td className="break-all">{job.names.join(", ") || "—"}</td>
+          <td className="break-all">{job.names.join(", ") || "-"}</td>
           <td>{good}</td><td>{failed}</td>
           <td><StatusBadge tone={job.status === "failed" ? "red" : active(job) ? "amber" : failed ? "amber" : "green"}>{statuses[job.status]}</StatusBadge></td>
           <td><RowAction icon="trash" label="Hapus riwayat" disabled={locked || active(job)} onClick={() => confirmDelete({
@@ -336,12 +336,12 @@ function NotionPanel({ initial, isSelected, source, children, counts }: {
           {!!report?.failedAssets.length && <details>
             <summary className="cursor-pointer font-semibold">Aset gagal ({report.failedAssets.length})</summary>
             <ul className="list-inside list-disc break-all text-sm">{report.failedAssets.map(({ file, message }) =>
-              <li key={file}>{file} — {message}</li>)}</ul>
+              <li key={file}>{file} - {message}</li>)}</ul>
           </details>}
           {!!report?.warnings.length && <details>
             <summary className="cursor-pointer font-semibold">Peringatan ({report.warnings.length})</summary>
             <ul className="list-inside list-disc break-all text-sm">{report.warnings.map(({ file, line, message }, index) =>
-              <li key={index}>{file}{line ? " (baris " + line + ")" : ""} — {message}</li>)}</ul>
+              <li key={index}>{file}{line ? " (baris " + line + ")" : ""} - {message}</li>)}</ul>
           </details>}
         </Card>;
       })}

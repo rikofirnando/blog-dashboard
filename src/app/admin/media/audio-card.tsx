@@ -9,7 +9,7 @@ function seconds(value: number) {
 }
 
 export function durationLabel(value: number) {
-  if (!seconds(value)) return "—";
+  if (!seconds(value)) return "-";
   const total = Math.max(1, Math.round(value));
   const hours = Math.floor(total / 3600);
   const minutes = Math.floor(total % 3600 / 60);

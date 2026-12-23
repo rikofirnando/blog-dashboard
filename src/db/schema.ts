@@ -574,6 +574,8 @@ export const importJobs = pgTable(
 
 export const adBannerStats = pgTable('ad_banner_stats', {
   bannerId: uuid('banner_id').primaryKey(),
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  deletedBanner: jsonb('deleted_banner'),
   views: bigint('views', { mode: 'number' }).notNull().default(0),
   clicks: bigint('clicks', { mode: 'number' }).notNull().default(0),
 });

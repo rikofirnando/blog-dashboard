@@ -16,8 +16,7 @@ export function articleSlot(ads: Delivery, position: keyof typeof placements) {
     }
     if (!eligible.length && ads.vacancies.includes(position) && !(small && position === "right")) {
       const { width, height } = adDimensions(position, small);
-      heights.add(`min(${height}px, ${100 * height / width}cqi)`);
-      heights.add("9rem");
+      heights.add(position === "right" ? `min(${height}px, ${100 * height / width}cqi)` : "100px");
     }
     if (heights.size) style["--" + device + "-height"] = "max(" + [...heights].join(",") + ")";
   }

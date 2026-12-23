@@ -21,3 +21,15 @@ it("menghormati posisi manual dan ambang panjang artikel", async () => {
   for (const html of [await render(article, 4), await render(article, 7), await render(article, 2, 5),
     await render(blocks + "<p>A</p><p>B</p><p>C</p><p> </p>")]) expect(html).not.toContain("data-ad-slot");
 });
+
+it("membersihkan pemisah teks dan mempertahankan kode, tautan dan ID", async () => {
+  const dash = String.fromCharCode(0x2014);
+  const url = "https://example.org/a" + dash + "b";
+  const id = "a" + dash + "b";
+  const code = "cmd " + dash + "x";
+  const html = await render(`<h2 id="${id}">Langkah ${dash} akses</h2><p><a href="${url}">${url}</a></p><pre><code>${code}</code></pre><p><code>${code}</code></p>`);
+  expect(html).toContain("Langkah - akses");
+  expect(html).toContain(`id="${id}"`);
+  expect(html).toContain(`href="${url}">${url}</a>`);
+  expect(Array.from(html.matchAll(new RegExp(`<code>${code}</code>`, "g")))).toHaveLength(2);
+});

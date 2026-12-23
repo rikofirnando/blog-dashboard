@@ -14,7 +14,7 @@ export function download(name: string, blob: Blob) {
 const templates = [
   [
     "template-surat-pernyataan-mahasiswa.txt",
-    "SURAT PERNYATAAN MAHASISWA — SIMULASI\nNama fiktif: __________\nProgram studi: __________\nSaya menyatakan seluruh data ini hanya untuk latihan QA.\nTanggal: __________\nTanda tangan simulasi: __________",
+    "SURAT PERNYATAAN MAHASISWA - SIMULASI\nNama fiktif: __________\nProgram studi: __________\nSaya menyatakan seluruh data ini hanya untuk latihan QA.\nTanggal: __________\nTanda tangan simulasi: __________",
   ],
   [
     "checklist-berkas-pendaftaran.txt",

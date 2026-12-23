@@ -169,7 +169,7 @@ export function PostsTable({ rows, authors = {}, categories = {}, trash = false,
     {titles[row.status]}
   </StatusBadge>;
   const category = (row: PostListRow) => row.categoryId && categories[row.categoryId]
-    ? <span className="rounded-full border border-rule bg-paper px-2 py-1 text-xs text-accent">{categories[row.categoryId]}</span> : "—";
+    ? <span className="rounded-full border border-rule bg-paper px-2 py-1 text-xs text-accent">{categories[row.categoryId]}</span> : "-";
   const metric = (value: number | undefined, icon: "preview" | "person") => <span className="inline-flex items-center gap-1.5 tabular-nums">
     <Icon name={icon} small />{value ?? 0}
   </span>;
@@ -216,7 +216,7 @@ export function PostsTable({ rows, authors = {}, categories = {}, trash = false,
         {onOpen && <td className="tabular-nums">{rowOffset + index + 1}</td>}
         <td>{titleLink(row)}<span className="block break-all text-xs text-muted">/{row.permalink}</span></td>
         <td>{status(row)}</td>{!onOpen && <><td>{category(row)}</td>
-          <td>{authors[row.authorId ?? ""] ?? "—"}</td><td>{row.language.toUpperCase()}</td><td>{metric(row.views, "preview")}</td><td>{metric(row.readers, "person")}</td></>}
+          <td>{authors[row.authorId ?? ""] ?? "-"}</td><td>{row.language.toUpperCase()}</td><td>{metric(row.views, "preview")}</td><td>{metric(row.readers, "person")}</td></>}
         <td className="whitespace-nowrap">{dateLabel(row.updatedAt)}</td>
         <td>{actions(row)}</td>
       </tr>)}</tbody>

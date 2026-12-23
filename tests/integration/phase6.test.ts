@@ -407,3 +407,24 @@ it("mencantumkan URL kanonis yang dapat dibuka di sitemap", async () => {
     { url: "https://blog.test/p/sitemap-kanonis", lastModified: articleDates.updatedAt },
   ]);
 });
+
+it("membatasi hapus massal komentar dan memvalidasi konfirmasi serta jumlah", async () => {
+  const { PATCH } = await import("../../src/app/api/admin/comments/route");
+  const patch = (cookie: string, payload: object) => PATCH(new Request("https://blog.test/api/admin/comments", {
+    method: "PATCH", headers: { Origin: "https://blog.test", Cookie: "__Host-riko-session=" + cookie, "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  }), {});
+  const db = getDb();
+  const other = newToken();
+  const [user] = await db.insert(users).values({ name: "Pembaca", email: "reader-delete@example.com" }).returning();
+  await db.insert(sessions).values({ id: digest(other), userId: user.id, expiresAt: new Date(Date.now() + 3600_000) });
+  const all = { action: "delete_all", confirmation: "HAPUS", count: await db.$count(comments) };
+  for (const payload of [all, { action: "delete", ids: [randomUUID()] }]) {
+    expect((await patch("", payload)).status).toBe(401);
+    expect((await patch(other, payload)).status).toBe(403);
+  }
+  expect((await patch(token, { ...all, confirmation: "hapus" })).status).toBe(400);
+  expect((await patch(token, { ...all, count: all.count + 1 })).status).toBe(409);
+  expect((await patch(token, all)).status).toBe(200);
+  expect(await db.$count(comments)).toBe(0);
+});

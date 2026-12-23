@@ -240,8 +240,8 @@ export function ProductDetail({ id }: { id: number }) {
         </div>
         {!!stock && !quantity && <p id="qty-error" data-testid="product-qty-error" role="alert">{t("Masukkan bilangan bulat 1–","Enter a whole number from 1–")}{limit}.</p>}
         <div className="flex flex-wrap justify-between gap-2 border-t border-rule pt-4" aria-live="polite" data-testid="product-subtotal">
-          <span>{t(selected[1],selected[2])} · {money(product.price)} × {quantity ?? "—"}</span>
-          <strong>Subtotal {quantity ? money(product.price*quantity) : "—"}</strong>
+          <span>{t(selected[1],selected[2])} · {money(product.price)} × {quantity ?? "-"}</span>
+          <strong>Subtotal {quantity ? money(product.price*quantity) : "-"}</strong>
         </div>
         {profile ? <div className="flex flex-wrap gap-2">
           <Button variant="outline" disabled={!canBuy || pending} onClick={() => void add(false)} data-testid="product-add-cart-button">

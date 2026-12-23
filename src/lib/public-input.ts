@@ -28,7 +28,8 @@ export const publicCommentInput = z.object({
 });
 export const moderationInput = z.discriminatedUnion("action", [
   z.object({ action: z.literal("status"), ids: z.array(z.uuid()).min(1).max(100), status: commentStatus }),
-  z.object({ action: z.literal("delete"), ids: z.array(z.uuid()).min(1).max(100) }),
+  z.strictObject({ action: z.literal("delete_all"), confirmation: z.literal("HAPUS"), count: z.number().int().nonnegative() }),
+  z.strictObject({ action: z.literal("delete"), ids: z.array(z.uuid()).min(1).max(100) }),
   z.object({ action: z.literal("reply"), id: z.uuid(), body: z.string().trim().min(1).max(2000) }),
   commentPreferenceUpdate,
   z.object({ action: z.literal("reset_settings") }),

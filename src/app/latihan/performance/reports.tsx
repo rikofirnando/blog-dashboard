@@ -59,7 +59,7 @@ export function Reports({ t }: { t: Translate }) {
       </section>
       <section id="cycles">
         <small>07 / Cycle 1–4</small>
-        <h2>{t("Contoh Studi Kasus — API Katalog & Checkout", "Sample case — Catalog & Checkout API")}</h2>
+        <h2>{t("Contoh Studi Kasus - API Katalog & Checkout", "Sample case - Catalog & Checkout API")}</h2>
         <p>
           {t(
             "Simulasi 5 menit stabil per cycle. Target bisnis",

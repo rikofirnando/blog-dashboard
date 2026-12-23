@@ -81,14 +81,14 @@ export function Academy({ locale }: { locale: Locale }) {
   return (
     <article className="qa-book" lang="id">
       <header className="space-y-4">
-        <span className="public-eyebrow">— AKADEMI QA MANUAL · DARI NOL SAMPAI DUNIA KERJA</span>
+        <span className="public-eyebrow">AKADEMI QA MANUAL · DARI NOL SAMPAI DUNIA KERJA</span>
         <h1 className="font-display text-4xl font-bold tracking-tight sm:text-6xl">
           Pahami alur.
           <br />
           Temukan celah sebelum <span className="text-accent">user.</span>
         </h1>
         <p className="max-w-3xl text-lg text-muted">
-          Panduan berurutan belajar QA Manual dengan bahasa santai — dari cara berpikir, bikin test case di
+          Panduan berurutan belajar QA Manual dengan bahasa santai, dari cara berpikir, bikin test case di
           spreadsheet, bedain Bug vs Blocker, sampai cara lapor ke grup WhatsApp & email kantor.
         </p>
         <div className="qa-actions">
@@ -420,7 +420,7 @@ export function Academy({ locale }: { locale: Locale }) {
             ["Blocked", "Dev menunggu perubahan pustaka validasi."],
           ]}
         />
-        <h3>Bug report · dari bukti ke tindakan</h3>
+        <h3>Bug report dari bukti ke tindakan</h3>
         <p>
           Tulis ID dan dampak di awal. Sertakan lingkungan, cara mengulang, harapan, hasil, bukti dan PIC. Contoh
           ini memperlakukan Mode Bug sebagai temuan latihan.
@@ -440,7 +440,7 @@ export function Academy({ locale }: { locale: Locale }) {
           <br />
           <b>Cc</b> · Engineering Manager, BA, UI/UX, stakeholder UAT dan DevOps/SRE bila ada masalah environment.
           <br />
-          <b>Subject</b> · [QA Report][SIT/UAT][Nama Fitur][Env] Status — DD Mon YYYY
+          <b>Subject</b> · [QA Report][SIT/UAT][Nama Fitur][Env] Status - DD Mon YYYY
         </aside>
         <Messages items={emails} id="email" />
       </Chapter>

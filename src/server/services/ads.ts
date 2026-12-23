@@ -1,9 +1,9 @@
-import { randomInt, randomUUID } from "node:crypto";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { createHash, randomInt, randomUUID } from "node:crypto";
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { getDb } from "../../db/client";
 import { adBannerStats, categories, media, siteSettings } from "../../db/schema";
-import { placements, creativeSize, adQuotaReached, adSettings, adStatus, type AdBanner, type adInput, type adPublicInput, type adTrackingInput } from "../../lib/ads-input";
+import { storedBanner, placements, creativeSize, adQuotaReached, adSettings, adStatus, type AdBanner, type adInput, type adPublicInput, type adTrackingInput } from "../../lib/ads-input";
 import { mediaUrl } from "../../lib/media-path";
 import { AuthError, conflict } from "../auth/errors";
 import { requireManagementPermission } from "../auth/session";
@@ -15,35 +15,87 @@ const key = "article.ads";
 const fallback = { enabled: false, slots: { top: true, middle: true, bottom: true, right: true }, interval: 5, closeClicks: 5, banners: [] };
 
 export async function readAds(db: Database | Transaction = getDb()) {
-  const [row] = await db.select({ value: siteSettings.value }).from(siteSettings).where(eq(siteSettings.key, key));
+  const [row] = await db.select({ value: sql`jsonb_set(${siteSettings.value}, '{banners}', coalesce((
+    select jsonb_agg(banner order by ordinal)
+    from jsonb_array_elements(${siteSettings.value}->'banners') with ordinality as inventory(banner, ordinal)
+    where not exists (select 1 from ${adBannerStats} where ${adBannerStats.bannerId} = (banner->>'id')::uuid
+      and ${adBannerStats.deletedAt} is not null)
+  ), '[]'::jsonb))` }).from(siteSettings).where(eq(siteSettings.key, key));
   return adSettings.parse(row?.value ?? fallback);
 }
 
+function trashRevision(rows: { id: string; deletedAt: string }[]) {
+  return createHash("sha256").update(rows.map(row => row.id + row.deletedAt).sort().join("|")).digest("hex");
+}
+
 export async function adsWorkspace() {
-  const [initial, stats, options] = await Promise.all([
-    readAds(), getDb().select().from(adBannerStats),
+  const [[initial, stats], options] = await Promise.all([
+    getDb().transaction(async tx => [await readAds(tx), await tx.select().from(adBannerStats)] as const,
+      { isolationLevel: "repeatable read", accessMode: "read only" }),
     getDb().select({ id: categories.id, name: categories.name }).from(categories).orderBy(categories.name),
   ]);
   const ids = [...new Set(initial.banners.flatMap(({ mediaId }) => mediaId ? [mediaId] : []))];
   const images = ids.length ? await getDb().select({ id: media.id, path: media.storagePath }).from(media)
     .where(and(inArray(media.id, ids), eq(media.status, "ready"), isNull(media.deletedAt))) : [];
-  return { initial, previews: Object.fromEntries(images.map(({ id, path }) => [id, mediaUrl(path)])), stats: Object.fromEntries(stats.map(({ bannerId, views, clicks }) => [bannerId, { views, clicks }])),
+  const trash = stats.flatMap(row => row.deletedAt ? [{ ...storedBanner.parse(row.deletedBanner), deletedAt: row.deletedAt.toISOString() }] : []);
+  trash.sort((a, b) => b.deletedAt.localeCompare(a.deletedAt) || a.id.localeCompare(b.id));
+  return { initial, trash, revision: trashRevision(trash), previews: Object.fromEntries(images.map(({ id, path }) => [id, mediaUrl(path)])), stats: Object.fromEntries(stats.map(({ bannerId, views, clicks }) => [bannerId, { views, clicks }])),
     categories: options, serverNow: Date.now() };
 }
 
 export async function manageAds(token: string | undefined, data: z.infer<typeof adInput>, details: RequestDetails) {
   return securityTransaction(async (tx) => {
     const actor = await requireManagementPermission("ads:manage", token, tx);
-    const ads = await readAds(tx);
-    let id: string | null = null;
+    const [settings] = await tx.select({ value: siteSettings.value }).from(siteSettings).where(eq(siteSettings.key, key)).for("update");
+    const ads = adSettings.parse(settings?.value ?? fallback);
+    let count = 0;
+    let id: string | null = "id" in data ? data.id ?? null : null;
     if (data.action === "settings") Object.assign(ads, data.preferences);
-    else {
+    else if (data.action === "trash" || data.action === "trash_all" || data.action === "delete") {
+      const ids = "ids" in data ? data.ids : "id" in data ? [data.id] : ads.banners.map(item => item.id);
+      const selected = ads.banners.filter(item => ids.includes(item.id));
+      count = selected.length;
+      for (const banner of selected) {
+        const archived = { deletedAt: new Date(), deletedBanner: banner };
+        await tx.insert(adBannerStats).values({ bannerId: banner.id, ...archived })
+          .onConflictDoUpdate({ target: adBannerStats.bannerId, set: archived });
+      }
+      ads.banners = ads.banners.filter(item => !ids.includes(item.id));
+    } else if (data.action === "restore" || data.action === "purge" || data.action === "empty_trash") {
+      const filter = and(isNotNull(adBannerStats.deletedAt), "ids" in data ? inArray(adBannerStats.bannerId, data.ids) : undefined);
+      if (data.action === "empty_trash") {
+        const archived = await tx.select({ id: adBannerStats.bannerId, deletedAt: adBannerStats.deletedAt }).from(adBannerStats).where(filter);
+        if (trashRevision(archived.map(row => ({ id: row.id, deletedAt: row.deletedAt!.toISOString() }))) !== data.revision) throw conflict("TRASH_CHANGED");
+      }
+      if (data.action === "restore") {
+        const rows = await tx.select().from(adBannerStats).where(filter);
+        count = rows.length;
+        if (ads.banners.length + rows.length > 100) throw conflict("AD_LIMIT");
+        ads.banners.push(...rows.map(row => ({ ...storedBanner.parse(row.deletedBanner), enabled: false, draft: false })));
+        await tx.update(adBannerStats).set({ deletedAt: null, deletedBanner: null }).where(filter);
+      } else count = (await tx.delete(adBannerStats).where(filter)).rowCount ?? 0;
+    } else if (data.action === "status") {
+      const banner = ads.banners.find(item => item.id === data.id);
+      if (!banner) throw new AuthError(404, { error: "AD_NOT_FOUND" });
+      banner.enabled = data.status === "active";
+      banner.draft = data.status === "draft";
+      count = 1;
+    } else if (data.action === "disable_all" || data.action === "disable") {
+      const counters = data.action === "disable_all" ? await tx.select().from(adBannerStats).where(isNull(adBannerStats.deletedAt)) : [];
+      const totals = new Map(counters.map(row => [row.bannerId, row]));
+      const now = Date.now();
+      const selected = ads.banners.filter(banner => data.action === "disable"
+        ? data.ids.includes(banner.id) : adStatus(ads, banner, now, totals.get(banner.id)) === "active");
+      count = selected.length;
+      for (const banner of selected) {
+        banner.enabled = false;
+        banner.draft = false;
+      }
+    } else if (data.action === "save" || data.action === "reset_stats") {
       id = data.id ?? randomUUID();
       const old = ads.banners.find((banner) => banner.id === id);
       if (data.id && !old) throw new AuthError(404, { error: "AD_NOT_FOUND" });
-      if (data.action !== "save") {
-        if (data.action === "delete") ads.banners = ads.banners.filter((banner) => banner.id !== id);
-      } else {
+      if (data.action === "save") {
         if (!old && ads.banners.length >= 100) throw conflict("AD_LIMIT");
         const { banner } = data;
         const requestedCategories = [...new Set(banner.categoryIds)];
@@ -67,10 +119,10 @@ export async function manageAds(token: string | undefined, data: z.infer<typeof 
     }
     await tx.insert(siteSettings).values({ key, value: ads, updatedBy: actor.id })
       .onConflictDoUpdate({ target: siteSettings.key, set: { value: ads, updatedBy: actor.id } });
-    if (data.action === "delete" || data.action === "reset_stats") {
+    if (data.action === "reset_stats") {
       await tx.delete(adBannerStats).where(eq(adBannerStats.bannerId, data.id));
     }
-    await audit(tx, "ads." + data.action, details, actor.id, id, {}, "ads");
+    await audit(tx, "ads." + data.action, details, actor.id, id, { count, ...("ids" in data ? { ids: data.ids } : {}) }, "ads");
     return ads;
   });
 }
@@ -89,7 +141,7 @@ export async function publicAds(context: AdContext, allDevices = false) {
     ? (["desktop", "tablet", "mobile"] as const).some(device => matchesAudience(banner, { ...context, device }))
     : matchesAudience(banner, context));
   const stats = available.length ? await getDb().select().from(adBannerStats)
-    .where(inArray(adBannerStats.bannerId, available.map(({ id }) => id))) : [];
+    .where(and(isNull(adBannerStats.deletedAt), inArray(adBannerStats.bannerId, available.map(({ id }) => id)))) : [];
   const totals = new Map(stats.map((row) => [row.bannerId, row]));
   const status = (banner: AdBanner) => adStatus(ads, banner, now, totals.get(banner.id));
   const ctr = (id: string) => {
@@ -142,7 +194,7 @@ export async function trackAd(data: z.infer<typeof adTrackingInput>, details: Re
       (data.event === "click" && !banner.url)) return true;
     const column = data.event === "view" ? "views" : "clicks";
     const [total] = await tx.insert(adBannerStats).values({ bannerId: banner.id, [column]: 1 })
-      .onConflictDoUpdate({ target: adBannerStats.bannerId, set: { [column]: sql`${adBannerStats[column]} + 1` }, setWhere: and(
+      .onConflictDoUpdate({ target: adBannerStats.bannerId, set: { [column]: sql`${adBannerStats[column]} + 1` }, setWhere: and(isNull(adBannerStats.deletedAt),
         banner.maxViews ? sql`${adBannerStats.views} < ${banner.maxViews}` : undefined,
         banner.maxClicks ? sql`${adBannerStats.clicks} < ${banner.maxClicks}` : undefined,
       ) }).returning();

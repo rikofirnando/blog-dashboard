@@ -2,15 +2,16 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { Table } from "@/components/ui/surface";
 import { ApiError, dateLabel, field, request } from "../client";
+import { useDashboardEnglish } from "../language";
 import { Modal } from "@/components/ui/dialog";
 import { StatusBadge } from "../status-badge";
 import { RowAction, SelectAll, TableHeading } from "../data-controls";
-import { useUndoDelete } from "../undo-delete";
+
 
 const states: Record<string, string> = {
   pending: "Menunggu", approved: "Disetujui", hidden: "Disembunyikan", rejected: "Ditolak", spam: "Spam",
@@ -30,10 +31,11 @@ type Row = {
   createdAt: string; parentId: string | null; replies: number; status: string;
 };
 
-export function ModerationPanel({ rows, settings, status, page, offset, hasNext, focus }: {
-  rows: Row[]; settings: CommentSettings; status: string; focus?: string; page: number; offset: number; hasNext: boolean;
+export function ModerationPanel({ rows, settings, status, page, offset, hasNext, focus, total }: {
+  total: number; rows: Row[]; settings: CommentSettings; status: string; focus?: string; page: number; offset: number; hasNext: boolean;
 }) {
   const router = useRouter();
+  const en = useDashboardEnglish();
   useEffect(() => {
     if (!focus) return;
     const row = document.getElementById("comment-" + focus);
@@ -42,14 +44,14 @@ export function ModerationPanel({ rows, settings, status, page, offset, hasNext,
   }, [focus]);
   const [reply, setReply] = useState<Row>();
   const [selected, select] = useState<string[]>([]);
-  const [removed, setRemoved] = useState<string[]>([]);
+  const [refreshing, startRefresh] = useTransition();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const { queue, waiting, toast } = useUndoDelete();
+
   const { confirmDelete, confirmation } = useConfirmDelete();
-  const items = rows.filter((row) => !removed.includes(row.id));
+  const items = rows;
   const chosen = items.filter((row) => selected.includes(row.id));
-  const locked = busy || waiting;
+  const locked = busy || refreshing;
 
   async function save(data: object) {
     setBusy(true);
@@ -57,11 +59,13 @@ export function ModerationPanel({ rows, settings, status, page, offset, hasNext,
     try {
       await request("/api/admin/comments", "PATCH", data);
       select([]);
-      router.refresh();
+      startRefresh(() => router.refresh());
       return true;
     } catch (cause) {
-      setRemoved([]);
-      setError(cause instanceof ApiError && cause.code === "COMMENT_CONTENT_REJECTED"
+      if (cause instanceof ApiError && cause.code === "COMMENT_COUNT_CHANGED") router.refresh();
+      setError(cause instanceof ApiError && cause.code === "COMMENT_COUNT_CHANGED"
+        ? (en ? "The comment count changed. Review the updated total and confirm again." : "Jumlah komentar berubah. Periksa total terbaru dan konfirmasi ulang.")
+        : cause instanceof ApiError && cause.code === "COMMENT_CONTENT_REJECTED"
         ? "Komentar yang ditolak filter konten tidak dapat ditampilkan."
         : cause instanceof Error ? cause.message : "Tindakan gagal.");
       return false;
@@ -72,9 +76,8 @@ export function ModerationPanel({ rows, settings, status, page, offset, hasNext,
     if (!ids.length) return;
     const row = rows.find(({ id }) => id === ids[0]);
     const label = ids.length === 1 && row ? `komentar dari ${row.name} pada “${row.title}”` : `${ids.length} komentar terpilih`;
-    confirmDelete({ description: `Hapus ${label} beserta balasannya?`, onConfirm: () => {
-      setRemoved(ids);
-      queue(`${ids.length} komentar akan dihapus.`, () => void save({ action: "delete", ids }), () => setRemoved([]));
+    confirmDelete({ description: `Hapus ${label} beserta balasannya secara permanen?`, onConfirm: () => {
+      void save({ action: "delete", ids });
     } });
   }
 
@@ -85,8 +88,8 @@ export function ModerationPanel({ rows, settings, status, page, offset, hasNext,
         return <Button key={label} type="button" variant="outline" disabled={locked || !ids.length}
           onClick={() => void save({ action: "status", status: newStatus, ids })}><Icon name={icon} />{label}</Button>;
       })}
-      <Button type="button" variant="destructive" disabled={locked || !target.length}
-        onClick={() => remove(target.map((row) => row.id))}><Icon name="trash" />Hapus</Button>
+      <Button type="button" variant="destructive" data-testid="comments-delete-selected-button" disabled={locked || !target.length}
+        onClick={() => remove(target.map((row) => row.id))}><Icon name="trash" />{en ? "Delete selected" : "Hapus terpilih"}</Button>
     </>;
   }
 
@@ -102,7 +105,11 @@ export function ModerationPanel({ rows, settings, status, page, offset, hasNext,
     </nav>
     <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Aksi massal">
       {controls(chosen)}
-      {!!chosen.length && <span role="status" className="text-sm text-muted">{chosen.length} terpilih</span>}
+      <Button variant="destructive" data-testid="comments-delete-all-button" disabled={locked || !total} onClick={() => confirmDelete({
+        all: true, description: en ? `Permanently delete all ${total} comments and replies across all statuses?` : `Hapus permanen seluruh ${total} komentar dari semua status, termasuk balasan?`,
+        onConfirm: () => void save({ action: "delete_all", confirmation: "HAPUS", count: total }),
+      })}>{en ? "Delete all" : "Hapus semua"} ({total})</Button>
+      {!!chosen.length && <span role="status" data-testid="comments-selected-count-status" className="text-sm text-muted">{chosen.length} {en ? "selected" : "terpilih"}</span>}
       <Button className="ml-auto" variant="outline" disabled={locked} onClick={() => { select([]); router.refresh(); }}>
         <Icon name="refresh" />Reload
       </Button>
@@ -126,7 +133,7 @@ export function ModerationPanel({ rows, settings, status, page, offset, hasNext,
               select(event.target.checked ? [...selected, row.id] : selected.filter((id) => id !== row.id))} /></td>
           <td className="tabular-nums text-muted">{offset + index + 1}</td>
           <td className="font-semibold">{row.name}</td>
-          <td className="break-all">{row.email ?? "—"}</td>
+          <td className="break-all">{row.email ?? "-"}</td>
           <td className="min-w-44">
             <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{row.body}</p>
             {(row.parentId || row.replies > 0) && <p className="mt-1 text-xs text-muted">
@@ -168,6 +175,6 @@ export function ModerationPanel({ rows, settings, status, page, offset, hasNext,
         <Button type="submit" disabled={locked}>Balas</Button>
       </form>}
     </Modal>
-    {toast}
+
   </>;
 }

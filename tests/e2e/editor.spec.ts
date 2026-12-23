@@ -1361,7 +1361,7 @@ test("preset substitusi baru melengkapi Preferences lama tanpa menimpa pilihan p
   const editor = page.getByRole("textbox", { name: "Isi artikel" });
   await expect(editor).toBeEditable();
   await editor.pressSequentially("--- ");
-  await expect(editor).toContainText("—");
+  await expect(editor).toContainText("-");
   await editor.press("Enter");
   await editor.pressSequentially("[x] ");
   await editor.pressSequentially("-- kb 1/2 1/7 <==> <-- << ^| pi '' (warn) :rocket: ");

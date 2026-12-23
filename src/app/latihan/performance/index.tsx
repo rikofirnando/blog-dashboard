@@ -24,7 +24,7 @@ export function Performance({ locale }: { locale: Locale }) {
     <div className="perf" data-testid="performance-academy-page">
       <header className="perf-pair items-center py-8">
         <div>
-          <small>— PERFORMANCE TESTING · {t("PANDUAN PRAKTIK", "PRACTICAL GUIDE")}</small>
+          <small>PERFORMANCE TESTING · {t("PANDUAN PRAKTIK", "PRACTICAL GUIDE")}</small>
           <h1 className="font-display">
             {t("Uji batas sistem.", "Test system limits.")}
             <br />

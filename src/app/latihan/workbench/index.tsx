@@ -124,7 +124,7 @@ export function Workbench({ initialTag }: { initialTag: string }) {
       {expired && <p className="panel" role="alert">{t("Bearer ditolak. Buka Authorize untuk mengganti atau menghapus token.","Bearer rejected. Open Authorize to replace or remove the token.")}</p>}
       {mismatch && <p role="alert" className="panel">{t("Workspace Bearer berbeda dari Shop. Pilih Pakai akun lab agar hasil terlihat di UI.","Bearer workspace differs from Shop. Use your lab account to see changes in the UI.")}</p>}
       <div className="row justify-between">
-        <span className="font-mono text-xs text-muted">● Current Origin — Sandbox Lab</span>
+        <span className="font-mono text-xs text-muted">● Current Origin - Sandbox Lab</span>
         <div className="row">{methods.map(name => <button key={name} className="chip" data-testid={"api-method-"+name.toLowerCase()} aria-pressed={verb===name} disabled={busy} onClick={()=>{
           setVerb(verb===name?"":name); setFilter(""); search(""); expand(true);
           loadChallenge(undefined); if (verb!==name) setActive(endpoints.find(e=>e.method===name)!);

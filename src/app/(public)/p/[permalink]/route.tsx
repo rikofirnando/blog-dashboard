@@ -1,3 +1,4 @@
+import { stripEmDash } from "@/lib/display-text";
 import { publicAds } from "@/server/services/ads";
 import { articleSlot } from "@/server/render/article-ads";
 import { presentArticleHtml } from "@/server/render/article-presentation";
@@ -24,8 +25,9 @@ async function renderArticle(params: Props["params"]) {
   const key = slug.safeParse((await params).permalink);
   const redirect = key.success ? await publicRedirect(key.data) : undefined;
   if (redirect) return new Response(null, { status: 301, headers: { Location: articlePath(redirect), "Cache-Control": "no-store" } });
-  const article = key.success ? await cachedArticle(key.data) : null;
-  if (!article) return publicNotFound();
+  const record = key.success ? await cachedArticle(key.data) : null;
+  if (!record) return publicNotFound();
+  const article = { ...record, title: stripEmDash(record.title), seoTitle: record.seoTitle && stripEmDash(record.seoTitle) };
   const locale = article.language === "en" ? "en" : "id";
   const en = locale === "en";
   const delivery = publicAds({ page: "article", device: "desktop", category: article.categoryId ?? undefined }, true).catch(() => null);
@@ -37,6 +39,7 @@ async function renderArticle(params: Props["params"]) {
     } : undefined })),
   ]);
   const rail = ads && articleSlot(ads, "right");
+  const hasRightRail = rail && "--desktop-height" in rail.style;
   const publication = new Date(article.publishedAt!);
   const updated = new Date(Math.max(+publication, +new Date(article.updatedAt)));
   const published = wibDate(publication);
@@ -45,11 +48,11 @@ async function renderArticle(params: Props["params"]) {
   const url = articleCanonical(article.permalink, article.canonical);
   const seoTitle = metadataText(article.seoTitle) ?? article.title;
   const titleDetail = article.matchingTitle === 2 ? article.permalink : article.matchingTitle === 1 ? formatDate(publication, locale) : undefined;
-  const description = metadataText(article.description) ?? metadataText(article.excerpt) ?? metadataText(article.title);
+  const description = stripEmDash(metadataText(article.description) ?? metadataText(article.excerpt) ?? article.title);
   const socialImage = siteUrl("/og/" + article.permalink + ".png");
   const cover = articleCover(article);
   const author = article.author && article.authorId
-    ? { name: article.author.trim(), href: "/author/" + article.authorId + (en ? "?lang=en" : "") } : undefined;
+    ? { name: stripEmDash(article.author.trim()), href: "/author/" + article.authorId + (en ? "?lang=en" : "") } : undefined;
   const variants = translations.filter((item) => item.language !== locale);
   const indexableVariants = variants.flatMap((item) => {
     if (item.noindex || item.redirected || !slug.safeParse(item.permalink).success) return [];
@@ -59,7 +62,7 @@ async function renderArticle(params: Props["params"]) {
   const alternate = !article.noindex && url === ownUrl && indexableVariants.length
     ? { [locale]: ownUrl, ...Object.fromEntries(indexableVariants) } : undefined;
   const category = article.category && article.categorySlug
-    ? { name: article.category, href: "/category/" + article.categorySlug + (en ? "?lang=en" : "") }
+    ? { name: stripEmDash(article.category), href: "/category/" + article.categorySlug + (en ? "?lang=en" : "") }
     : { name: en ? "No category" : "Tanpa kategori" };
   const categoryCrumb = {
     name: category.href ? category.name : en ? "Categories" : "Kategori",
@@ -140,7 +143,7 @@ async function renderArticle(params: Props["params"]) {
           <Icon name="globe" small />{row.language === "en" ? "Read in English" : "Baca dalam Bahasa Indonesia"}
         </a>)}
     </div>
-    <div data-article-ad-layout data-ads-right={rail && "--desktop-height" in rail.style ? "" : undefined} data-ad-plan={ads ? JSON.stringify(ads) : undefined} data-ad-category={article.categoryId ?? undefined} data-with-toc={sections.length ? "" : undefined} className="public-reading-layout">
+    <div data-article-ad-layout data-ads-right={hasRightRail ? "" : undefined} data-ad-plan={ads ? JSON.stringify(ads) : undefined} data-ad-category={article.categoryId ?? undefined} data-with-toc={sections.length ? "" : undefined} className="public-reading-layout">
       {sections.length > 0 && <aside className="public-toc lg:sticky lg:self-start" data-testid="article-toc-panel">
         <progress data-toc-progress className="public-toc-progress block w-full" value={0} max={100} aria-label={en ? "Reading progress" : "Progres baca"} />
         <details data-article-toc className="public-toc-card rounded-card border border-rule bg-card p-4">
@@ -149,7 +152,7 @@ async function renderArticle(params: Props["params"]) {
           </summary>
           <nav data-toc-scroll aria-label={en ? "Contents" : "Daftar Isi"} className="public-toc-index mt-1.5 space-y-px overflow-y-auto overscroll-contain pr-1 text-sm">
             {sections.map((entry) => <a key={entry.id} href={"#" + encodeURIComponent(entry.id)}
-              className="public-toc-link block py-1 text-muted hover:text-accent" style={{ paddingLeft: 7 + (entry.level - 2) * 8 }}>{entry.text}</a>)}
+              className="public-toc-link block py-1 text-muted hover:text-accent" style={{ paddingLeft: 7 + (entry.level - 2) * 8 }}>{stripEmDash(entry.text)}</a>)}
           </nav>
         </details>
       </aside>}
@@ -157,21 +160,21 @@ async function renderArticle(params: Props["params"]) {
         prioritizeCover views={article.views} category={category}
         share={<ArticleShareBar en={en} title={article.title} url={url} />} reactions={reactions} afterShare={<>
     {(previous || next) && <nav aria-label={en ? "Adjacent articles" : "Navigasi antarartikel"}
-      data-testid="article-adjacent-navigation" className="mx-auto mt-6 grid max-w-3xl gap-3 sm:grid-cols-2">
+      data-testid="article-adjacent-navigation" className="mt-6 grid w-full min-w-0 gap-3 sm:grid-cols-2">
       {([["prev", previous, en ? "← Previous" : "← Sebelumnya"],
         ["next", next, en ? "Next →" : "Selanjutnya →"]] as const).map(([rel, post, label]) =>
         post && <a key={rel} rel={rel} href={articlePath(post.permalink)}
           className="min-w-0 break-words rounded-card border border-rule bg-card p-4 adjacent-post">
-          <span className="public-eyebrow">{label}</span><strong className="line-clamp-2">{post.title}</strong>
+          <span className="public-eyebrow">{label}</span><strong className="line-clamp-2">{stripEmDash(post.title)}</strong>
         </a>)}
     </nav>}
     {commentSection}</>} publication={{ value: published, label: formatDate(publication, locale) }}
         author={author} data={{ title: article.title, language: locale, readingMinutes: article.readingMinutes, html, cover }} />
       {rail && <div {...rail} />}
     </div>
-    <div className="mx-auto max-w-3xl space-y-7 px-4 sm:px-8">
+    <div className="w-full max-w-none min-w-0 space-y-7">
       {+updated - +publication >= 86_400_000 && <p className="text-sm text-muted">{en ? "Updated" : "Diperbarui"} <time dateTime={modified}>{formatDate(updated, locale)}</time></p>}
-      {article.seriesSlug && <a className="font-semibold text-accent underline" href={"/series/" + article.seriesSlug + (en ? "?lang=en" : "")}>{article.seriesTitle}</a>}
+      {article.seriesSlug && <a className="font-semibold text-accent underline" href={"/series/" + article.seriesSlug + (en ? "?lang=en" : "")}>{article.seriesTitle && stripEmDash(article.seriesTitle)}</a>}
     </div>
     {related.length > 0 && <section aria-labelledby="related-title" className="my-8 space-y-4">
       <h2 id="related-title" className="font-display text-2xl font-bold">{en ? "Related articles" : "Artikel Terkait"}</h2>

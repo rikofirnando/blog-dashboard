@@ -28,7 +28,7 @@ const cjkRegular = "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc";
 const cjkBold = "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc";
 const dejavu = "/usr/share/fonts/truetype/dejavu/";
 const cjkText = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
-const nonLatin = /[^\u0000-\u00ff–—‘’“”•…€]/u;
+const nonLatin = /[^\u0000-\u00ff–\u{2014}‘’“”•…€]/u;
 
 const mime: Record<ExportFormat, string> = { md: "text/markdown; charset=utf-8", html: "text/html; charset=utf-8", pdf: "application/pdf" };
 

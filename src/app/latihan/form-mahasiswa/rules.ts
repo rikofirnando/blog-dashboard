@@ -196,7 +196,7 @@ export function receipt(data: Values, t: T) {
           : typeof value === "string"
             ? value.trim()
             : value && [value.name, size(value.size), value.type].join(" · ");
-    return [t(labels[key][0], labels[key][1]), text || t("— (dikosongkan)", "— (blank)")];
+    return [t(labels[key][0], labels[key][1]), text || t("- (dikosongkan)", "- (blank)")];
   });
   return {
     number: "REG-2026-" + Math.floor(1000 + Math.random() * 9000),

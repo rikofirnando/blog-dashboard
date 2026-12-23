@@ -205,7 +205,7 @@ export function Theory() {
               <code>✓ {positive}</code>
               <details>
                 <summary data-testid={"api-spoiler-" + name.toLowerCase()}>
-                  {l("Coba pikir dulu — Lihat 2 contoh skenario negatif ▾|Think first — Reveal two negative cases ▾")}
+                  {l("Coba pikir dulu - Lihat 2 contoh skenario negatif ▾|Think first - Reveal two negative cases ▾")}
                 </summary>
                 <p>{l(a)}</p>
                 <p>{l(b)}</p>

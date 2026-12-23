@@ -10,8 +10,10 @@
   const tablet = matchMedia("(min-width: 768px)");
   const wide = matchMedia("(min-width: 1280px)");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const dismissed = new Set();
   const seen = new Set();
   const closed = new Map();
+  const lastClosed = new Map();
   const unavailable = new Set();
   const context = () => ({ page, ...(category ? { category } : {}), device: desktop.matches ? "desktop" : tablet.matches ? "tablet" : "mobile" });
 
@@ -62,7 +64,6 @@
     let current = 0;
     let pointer;
     let lastTurn = performance.now();
-    let lastClose = -Infinity;
     let suppressClick = false;
     const clicks = (id) => closed.get(id) ?? 0;
 
@@ -70,25 +71,24 @@
     frame.dataset.adPosition = position;
     frame.dataset.testid = "article-" + position + "-ad";
     frame.setAttribute("aria-label", text.ad);
-    const header = node("div", "ad-close-controls");
-    const close = button(text.close, "×", () => {
+    const close = button(text.close, "×", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
       const banner = active[current];
       const now = performance.now();
-      if (!banner || now - lastClose < settings.closeDelay * 1000) return;
-      lastClose = now;
+      if (!banner || now - (lastClosed.get(position) ?? -Infinity) < settings.closeDelay * 1000) return;
+      lastClosed.set(position, now);
       closed.set(banner.id, clicks(banner.id) + 1);
-      update(true);
+      if (right && clicks(banner.id) >= settings.closeClicks) { dismissed.add(position); destroy(true); }
+      else update(true);
     });
     close.className = "ad-close-button";
+    close.dataset.testid = "article-" + position + "-ad-close";
     close.removeAttribute("title");
     const viewport = node("div", "article-ad-image overflow-hidden");
     const footer = node("div", "ad-slide-controls");
     footer.append(button(text.previous, "‹", () => move(-1)), button(text.next, "›", () => move(1)));
-    header.append(close);
-    const sponsor = node("span", "mb-1 w-fit rounded-full border border-rule bg-card px-2 py-0.5 text-xs font-semibold text-muted", "Sponsor");
-    sponsor.className = "ad-label";
-    frame.append(sponsor, viewport, footer, header);
-
+    frame.append(viewport, footer);
     let active = [];
     let displayed;
     let interval;
@@ -133,24 +133,26 @@
       footer.hidden = active.length < 2;
       if (displayed === banner.id) return;
       displayed = banner.id;
-      sponsor.textContent = banner.sponsor ? "Sponsor" : text.ad;
       visibility?.disconnect();
       const small = audience.device !== "desktop";
       const size = small ? banner.mobile : banner;
-      frame.style.maxWidth = size.width + "px";
+      if (!article) frame.style.maxWidth = size.width + "px";
+      viewport.style.maxHeight = banner.kind === "image" ? size.height + "px" : "";
       viewport.style.aspectRatio = size.width + " / " + size.height;
       const promo = banner.kind === "promo";
       viewport.classList.toggle("ad-promo", promo);
-      const img = promo ? node("div", "ad-message") : node("img", "mx-auto block h-full w-full");
+      const img = promo ? node("div", "ad-message") : node("img", "block h-auto w-full max-w-full");
       if (promo) {
         img.append(node("strong", "", banner.headline), node("span", "", banner.description), node("b", "", banner.cta));
       } else {
         img.style.objectFit = banner.fit;
+        img.style.maxHeight = size.height + "px";
         Object.assign(img, { src: small && banner.mobileImageUrl || banner.image, alt: banner.alt || banner.name,
           width: size.width, height: size.height, draggable: false, loading: "lazy", decoding: "async", referrerPolicy: "no-referrer" });
       }
       if (banner.url) {
-        const anchor = node("a", "block h-full");
+        const anchor = node("a", "block w-full max-w-full");
+        anchor.setAttribute("aria-label", text.ad);
         Object.assign(anchor, { href: banner.url, target: "_blank", rel: "sponsored noopener noreferrer", draggable: false });
         const countClick = (event) => {
           if (!event.defaultPrevented && (event.type === "click" || event.button === 1)) track(banner, "click", audience, update);
@@ -160,6 +162,7 @@
         anchor.append(img);
         viewport.replaceChildren(anchor);
       } else viewport.replaceChildren(img);
+      viewport.append(close);
       if (!reduced.matches && settings.transition !== "none") {
         const starts = settings.transition === "slide" ? { opacity: 0, transform: "translateX(12%)" } : { opacity: 0 };
         img.animate([starts, { opacity: 1, transform: "translateX(0)" }], { duration: 240, easing: "ease-out" });
@@ -188,7 +191,7 @@
     }
 
     viewport.addEventListener("pointerdown", (event) => {
-      if (!event.isPrimary || event.button !== 0) return;
+      if (!event.isPrimary || event.button !== 0 || close.contains(event.target)) return;
       suppressClick = false;
       pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
     });
@@ -237,22 +240,41 @@
     return destroy;
   }
 
-  function vacancy(slot, position, audience) {
+  function vacancy(slot, position, audience, settings) {
     const right = position === "right";
     const small = audience.device !== "desktop";
     const size = small ? position === "top" ? "320×100" : "300×250" : right ? "300×600" : "728×90";
     const frame = node("section", "article-ad");
+    frame.dataset.adPosition = position;
+    frame.dataset.testid = "article-" + position + "-ad";
     const link = node("a", "ad-message ad-promo");
+    link.setAttribute("aria-label", text.ad);
     link.href = en ? "/mau-iklan?lang=en" : "/mau-iklan";
     link.append(node("strong", "", en ? "Ad space available" : "Ruang Iklan Tersedia"),
       node("span", "", size), node("b", "", en ? "Advertise →" : "Mau Iklan →"));
     link.style.aspectRatio = size.replace("×", "/");
-    frame.style.maxWidth = size.split("×")[0] + "px";
-    frame.append(node("span", "ad-label", text.ad), link);
+    if (!right) link.style.aspectRatio = "auto";
+    frame.setAttribute("aria-label", text.ad);
+    const viewport = node("div", "article-ad-image ad-vacancy");
+    const close = button(text.close, "×", event => {
+      event.preventDefault();
+      event.stopPropagation();
+      const now = performance.now();
+      if (now - (lastClosed.get(position) ?? -Infinity) < settings.closeDelay * 1000) return;
+      lastClosed.set(position, now);
+      const key = "vacancy:" + position;
+      closed.set(key, (closed.get(key) || 0) + 1);
+      if (closed.get(key) >= settings.closeClicks) { dismissed.add(position); destroy(); }
+    });
+    close.className = "ad-close-button";
+    close.dataset.testid = "article-" + position + "-ad-close";
+    viewport.append(link, close);
+    frame.append(viewport);
     slot.hidden = false;
     slot.replaceChildren(frame);
     if (right) layout.setAttribute("data-ads-right", "");
-    return () => {
+    return destroy;
+    function destroy() {
       slot.hidden = true;
       frame.remove();
       if (right) layout.removeAttribute("data-ads-right");
@@ -291,10 +313,13 @@
       if (Number.isFinite(refreshAt)) nextStart = setTimeout(loadAds, Math.min(2_147_483_647, Math.max(1, refreshAt - elapsed())));
       for (const position of ["top", "middle", "bottom", "right"]) {
         const slot = article && layout.querySelector('[data-ad-slot="' + position + '"]');
-        if (article && (!slot || (position === "right" && desktop.matches && !wide.matches))) continue;
+        if (dismissed.has(position) || (article && (!slot || (position === "right" && !wide.matches)))) {
+          if (position === "right") layout.removeAttribute("data-ads-right");
+          continue;
+        }
         const banners = settings.banners.filter((banner) => banner.position === position && banner.devices[audience.device]);
         if (!banners.length && slot && settings.vacancies.includes(position) && (position !== "right" || wide.matches)) {
-          mounted.push(vacancy(slot, position, audience));
+          mounted.push(vacancy(slot, position, audience, settings));
         }
         if (banners.length) mounted.push(mount(position, banners, settings, elapsed, audience));
       }

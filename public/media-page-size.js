@@ -44,7 +44,7 @@
           Math.abs(Math.min(width, height) - short) < 5 && Math.abs(Math.max(width, height) - long) < 5)?.[0];
         this.textContent = [paper, pdf.numPages + " halaman"].filter(Boolean).join(" · ");
       } catch {
-        if (generation === this.#generation) this.textContent = "—";
+        if (generation === this.#generation) this.textContent = "-";
       } finally {
         if (generation === this.#generation) {
           void this.#task?.destroy().catch(() => {});

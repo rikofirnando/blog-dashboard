@@ -16,7 +16,7 @@ describe("Form mahasiswa", () => {
     expect(validate(data, false, t, now)).toEqual({});
     const proof = receipt(data, t);
     expect(proof.number).toMatch(/^REG-2026-\d{4}$/);
-    expect(proof.rows.filter(([, v]) => v === "— (dikosongkan)")).toHaveLength(5);
+    expect(proof.rows.filter(([, v]) => v === "- (dikosongkan)")).toHaveLength(5);
     expect(proof.rows.flat().join(" ")).toContain("contoh.png");
   });
   it.each(["abc", "budi.mahasiswa.com", "a@", "a@b", "a@b..com", "a..b@c.net", "a b@c.com", "a@b.com "])(

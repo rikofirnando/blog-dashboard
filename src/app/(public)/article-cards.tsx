@@ -1,4 +1,5 @@
 /* eslint-disable @next/next/no-img-element -- Document responses use fixed-size native images. */
+import { stripEmDash } from "@/lib/display-text";
 import { Icon } from "@/components/ui/icon";
 import { articleCover, type browsePosts } from "@/server/services/public-blog";
 import { formatDate, type Locale } from "./shell";
@@ -39,7 +40,7 @@ export function ArticleCards({ rows, locale = "id", heading: Heading = "h2", sea
       const reading = row.readingMinutes + (en ? " min read" : " menit baca");
       const excerpt = row.highlighted?.includes("⟦") ? row.highlighted : searchHighlights(row.excerpt || "", search);
       return <article key={row.id} lang={row.language} className="public-post-card">
-        <a className="public-card-cover" href={href} aria-label={(en ? "Open article: " : "Buka artikel: ") + row.title}>
+        <a className="public-card-cover" href={href} aria-label={(en ? "Open article: " : "Buka artikel: ") + stripEmDash(row.title)}>
           {image ? <img src={image.url} alt={image.alt} width={image.width ?? 1200} height={image.height ?? 675}
             srcSet={image.srcSet} sizes={image.srcSet ? cardImageSizes : undefined} loading="lazy" decoding="async" />
             : <div className="public-cover-pattern public-motif" data-cover={row.categorySlug ? "category" : "general"} aria-hidden="true"><svg viewBox="0 0 24 24" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" fill="none">
@@ -52,8 +53,8 @@ export function ArticleCards({ rows, locale = "id", heading: Heading = "h2", sea
             {row.categorySlug && <a className="public-pill" href={"/category/" + row.categorySlug + (en ? "?lang=en" : "")}>{row.category}</a>}
             {row.featured && <span className="public-pill"><Icon name="star" small />{en ? "Featured" : "Unggulan"}</span>}
           </div>}
-          <Heading><a href={href}>{search ? <Highlights value={searchHighlights(row.title, search)} /> : row.title}</a></Heading>
-          {excerpt && <p className="public-post-excerpt line-clamp-2 break-words text-sm leading-relaxed text-muted"><Highlights value={excerpt} /></p>}
+          <Heading><a href={href}>{search ? <Highlights value={searchHighlights(stripEmDash(row.title), search)} /> : stripEmDash(row.title)}</a></Heading>
+          {excerpt && <p className="public-post-excerpt line-clamp-2 break-words text-sm leading-relaxed text-muted"><Highlights value={stripEmDash(excerpt)} /></p>}
           {showTags && row.tagLinks?.length ? <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-accent">
             {row.tagLinks.map((tag) => <a key={tag.slug} className="hover:underline" href={"/tag/" + tag.slug}>{tag.name}</a>)}
           </div> : null}
@@ -65,7 +66,7 @@ export function ArticleCards({ rows, locale = "id", heading: Heading = "h2", sea
               {row.views != null && <span className="inline-flex items-center gap-1" title={en ? "Views" : "Tayangan"}>
                 <Icon name="preview" small /><span className="sr-only">{en ? "Views" : "Tayangan"} </span>{numbers.format(row.views)}</span>}
             </div>
-            <a className="public-arrow-link" href={href} aria-label={(en ? "Read: " : "Baca: ") + row.title}>{en ? "Read" : "Baca"}<span className="spotlight-word">{en ? " article" : " artikel"}</span> <Icon name="arrow" small /></a>
+            <a className="public-arrow-link" href={href} aria-label={(en ? "Read: " : "Baca: ") + stripEmDash(row.title)}>{en ? "Read" : "Baca"}<span className="spotlight-word">{en ? " article" : " artikel"}</span> <Icon name="arrow" small /></a>
           </div>
         </div>
       </article>;

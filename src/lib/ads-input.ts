@@ -72,8 +72,10 @@ export const adPreferences = z.object({
   enabled: z.boolean(), slots: z.record(position, z.boolean()),
   interval: z.number().int().min(1).max(300), closeClicks: z.number().int().min(1).max(20),
 });
+export const storedBanner = banner.extend({ id: z.uuid(), startsAt: dateTime.optional(), expiresAt: dateTime });
+const ids = z.array(z.uuid()).min(1).max(100);
 export const adSettings = adPreferences.extend({
-  banners: z.array(banner.extend({ id: z.uuid(), startsAt: dateTime.optional(), expiresAt: dateTime })).max(100),
+  banners: z.array(storedBanner).max(100),
 });
 export const adInput = z.discriminatedUnion("action", [
   z.object({ action: z.literal("settings"), preferences: adPreferences }),
@@ -88,7 +90,12 @@ export const adInput = z.discriminatedUnion("action", [
     (kind === "promo" ? !!(url && headline && description && cta) : !!(mediaId || imageUrl)) &&
     ((preset !== "custom" && mobilePreset !== "custom") || !!(maxWidth && maxHeight)) &&
     (target !== "category" || categoryIds.length > 0) && Object.values(devices).some(Boolean))), restart: z.boolean().default(false) }),
-  z.object({ action: z.enum(["delete", "reset_stats"]), id: z.uuid() }),
+  z.strictObject({ action: z.enum(["trash", "restore", "purge", "disable"]), ids }),
+  z.strictObject({ action: z.literal("disable_all") }),
+  z.strictObject({ action: z.literal("trash_all"), confirmation: z.literal("HAPUS") }),
+  z.strictObject({ action: z.literal("empty_trash"), confirmation: z.literal("HAPUS"), revision: z.hex().length(64) }),
+  z.strictObject({ action: z.literal("status"), id: z.uuid(), status: z.enum(["active", "disabled", "draft"]) }),
+  z.strictObject({ action: z.enum(["delete", "reset_stats"]), id: z.uuid() }),
 ]);
 export type AdSettings = z.infer<typeof adSettings>;
 export type AdBanner = AdSettings["banners"][number];
