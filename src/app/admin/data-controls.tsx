@@ -141,20 +141,27 @@ export function ItemsCount({ count }: { count: number }) {
   return <span className="ml-auto rounded-full border border-rule bg-card px-3 py-1 text-sm font-medium tabular-nums text-muted">{dashboardNumber.format(count)} item</span>;
 }
 
-export function DeleteActions({ count, disabled, empty, permanent, total, itemLabel = "item", onSelected, onAll }: {
-  count: number; disabled: boolean; empty: boolean; permanent?: boolean; total?: number; itemLabel?: string; onSelected: () => void; onAll: () => void;
+export function DeleteActions({ count, disabled, empty, permanent, total, itemLabel = "item", reserveCount = false, onSelected, onAll }: {
+  count: number; disabled: boolean; empty: boolean; permanent?: boolean; total?: number; itemLabel?: string; reserveCount?: boolean;
+  onSelected: () => void; onAll: () => void;
 }) {
   const { confirmDelete, confirmation } = useConfirmDelete();
   const en = useDashboardEnglish();
   const operation = permanent ? (en ? "Permanently delete" : "Hapus permanen") : (en ? "Move to Trash" : "Pindahkan ke Sampah");
   const amount = total === undefined ? (en ? "all items" : "semua item") : dashboardNumber.format(total) + " " + (en ? "item(s)" : itemLabel);
+  const label = en ? "Delete selected" : "Hapus terpilih";
+  const selectedLabel = count > 0 ? `${label} (${count})` : label;
   return <>
     {confirmation}
     <Button variant="destructive" disabled={disabled || !count} onClick={() => {
       confirmDelete({ description: en ? `${operation} ${count} selected item(s)?` : `${operation} ${count} ${itemLabel} terpilih?`,
         all: permanent && count > 1, onConfirm: onSelected });
     }}>
-      <Icon name="trash" />{en ? "Delete selected" : "Hapus terpilih"}{count > 0 ? ` (${count})` : ""}
+      <Icon name="trash" />
+      {reserveCount ? <span className="inline-grid tabular-nums">
+        <span className="col-start-1 row-start-1">{selectedLabel}</span>
+        <span className="invisible col-start-1 row-start-1" aria-hidden="true">{label} ({Math.max(total ?? 0, count)})</span>
+      </span> : selectedLabel}
     </Button>
     <DataPopup label={en ? "More actions" : "Aksi lainnya"} disabled={disabled || empty} triggerContent={<Ellipsis size={16} />}>
       {close => <div className="border-t border-rule pt-2"><Button variant="destructive" onClick={() => {

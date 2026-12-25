@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { eq } from "drizzle-orm";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import PDFDocument from "pdfkit";
 import sharp from "sharp";
 import { closePool, getDb } from "../../src/db/client";
 import { categories, media, permissions, posts, sessions, userPermissions, users } from "../../src/db/schema";
@@ -1008,6 +1009,90 @@ test("pintasan toolbar mengubah format dan menampilkan bantuan", async ({ page }
   await expect(page.getByRole("dialog", { name: "Bantuan shortcut" }).getByText("Ctrl+Alt+Enter")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Terbitkan", exact: true })).toHaveText("Terbitkan");
+});
+
+test("Pustaka media membuka PDF inline dan mempertahankan bingkai seleksi", async ({ page }) => {
+  const pdf = new PDFDocument();
+  pdf.text("Halaman pertama").addPage().text("Halaman kedua");
+  pdf.end();
+  const chunks: Buffer[] = [];
+  for await (const chunk of pdf) chunks.push(Buffer.from(chunk));
+
+  const filename = "PDF E2E " + randomUUID() + ".pdf";
+  const endpoint = "/api/admin/media";
+  const uploaded = await page.request.post(endpoint, {
+    headers: { ...originHeader, "Content-Type": "application/pdf", "X-Filename": filename },
+    data: Buffer.concat(chunks),
+  });
+  expect(uploaded.status()).toBe(202);
+  const { id } = await uploaded.json();
+  try {
+    await expect.poll(async () => (await (await page.request.get(endpoint + "/" + id)).json()).status,
+      { timeout: 20_000 }).toBe("ready");
+    const { url } = await (await page.request.get(endpoint + "/" + id)).json();
+    const preview = url + "?preview=1";
+    const response = await page.request.get(preview, { headers: { Range: "bytes=0-4" } });
+    expect(response.status()).toBe(206);
+    expect(response.headers()).toMatchObject({
+      "content-type": "application/pdf",
+      "content-disposition": "inline",
+      "x-frame-options": "SAMEORIGIN",
+      "x-content-type-options": "nosniff",
+      "content-security-policy": expect.stringContaining("frame-ancestors 'self'"),
+    });
+    expect(await response.text()).toBe("%PDF-");
+    const download = await page.request.head(url + "?download=1");
+    expect(download.headers()["content-disposition"]).toMatch(/^attachment;/);
+    expect(download.headers()["x-frame-options"]).toBe("DENY");
+
+    // Headless browsers may advertise no native PDF plugin; test iframe wiring separately from rendering.
+    await page.addInitScript(() => Object.defineProperty(navigator, "pdfViewerEnabled", { value: true }));
+    await page.goto("/admin/media");
+    const filenameButton = page.getByRole("button", { name: new RegExp(filename) });
+    await filenameButton.click();
+    const dialog = page.getByTestId("media-detail-dialog");
+    await expect(dialog.getByTestId("media-pdf-preview")).toHaveAttribute("src", preview + "#view=FitH");
+    await expect(dialog.getByRole("link", { name: "Unduh" })).toHaveAttribute("href", url + "?download=1");
+    await dialog.getByRole("button", { name: "Tutup" }).click();
+
+    const bar = page.getByTestId("media-bulk-bar");
+    const select = bar.getByRole("checkbox", { name: "Pilih Semua" });
+    const appearance = (control: typeof bar) => control.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { width: style.borderTopWidth, color: style.borderTopColor, radius: style.borderTopLeftRadius,
+        background: style.backgroundColor, shadow: style.boxShadow, padding: style.padding, align: style.alignItems };
+    });
+    const unchecked = await appearance(bar);
+    expect(parseFloat(unchecked.width)).toBeGreaterThan(0);
+    expect(parseFloat(unchecked.radius)).toBeGreaterThan(0);
+    await expect(bar.getByRole("button", { name: "Hapus terpilih" })).toBeDisabled();
+    const initialHeight = await bar.evaluate((element) => element.getBoundingClientRect().height);
+    await select.click();
+    await expect(select).toBeChecked();
+    await expect(bar.getByRole("button", { name: /Hapus terpilih \(\d+\)/ })).toBeEnabled();
+    expect(await appearance(bar)).toEqual(unchecked);
+    expect(await bar.evaluate((element) => element.getBoundingClientRect().height)).toBe(initialHeight);
+    await select.click();
+    await expect(select).not.toBeChecked();
+    expect(await appearance(bar)).toEqual(unchecked);
+
+    await page.goto("/admin/posts");
+    const articlesBar = page.locator(".ui-bulk").filter({ has: page.getByRole("button", { name: "Hapus terpilih" }) });
+    expect(await appearance(articlesBar)).toEqual(unchecked);
+
+    const trashed = await page.request.patch(endpoint, { headers: originHeader, data: { ids: [id], action: "trash" } });
+    expect(trashed.ok()).toBeTruthy();
+    await page.goto("/admin/media");
+    await page.getByRole("button", { name: "Sampah", exact: true }).click();
+    await expect(filenameButton).toBeVisible();
+    expect(await appearance(bar)).toEqual(unchecked);
+    await select.click();
+    await expect(select).toBeChecked();
+    expect(await appearance(bar)).toEqual(unchecked);
+  } finally {
+    const trashed = await page.request.patch(endpoint, { headers: originHeader, data: { ids: [id], action: "trash" } });
+    if (trashed.ok()) await page.request.delete(endpoint + "/" + id, { headers: originHeader });
+  }
 });
 
 test("Pustaka media mengelola seleksi, Undo, dan Trash", async ({ page }) => {

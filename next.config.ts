@@ -43,6 +43,12 @@ const config: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: siteHeaders },
+      {
+        source: "/uploads/:path+/:file([a-f0-9-]{36}\\.pdf)",
+        has: [{ type: "query", key: "preview", value: "1" }],
+        missing: [{ type: "query", key: "download", value: "1" }],
+        headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }],
+      },
       ...["/login", "/register", "/admin/:path*", "/api/admin/:path*", "/api/auth/:path*"].map((source) => ({
         source, headers: [...adminHeaders, noIndex, ...(process.env.NODE_ENV === "production" ? [reportOnlyCsp] : [])],
       })),

@@ -81,7 +81,7 @@ export function MediaTile({ item, select, actions, open, uploadedSize, fit }: {
     </button>
     {item.kind === "file" && item.url && <div className="flex flex-wrap gap-3 px-3 pb-3 text-xs text-accent">
       <a className="underline focus-visible:outline-focus" href={item.url} target="_blank" rel="noopener noreferrer">Buka</a>
-      <a className="underline focus-visible:outline-focus" href={item.url} download={name}>Unduh</a>
+      <a className="underline focus-visible:outline-focus" href={item.mimeType === "application/pdf" ? item.url + "?download=1" : item.url} download={name}>Unduh</a>
     </div>}
     {item.kind === "audio" && item.url && <AudioControls key={item.url} url={item.url} playing={playing}
       knownDuration={Number(item.durationSec)} onPlaying={setPlaying} />}

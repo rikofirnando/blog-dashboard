@@ -20,6 +20,7 @@ import { useUndoDelete } from "../undo-delete";
 import { useConfirmDelete } from "../confirm-delete";
 import { AudioControls, AudioDuration, durationLabel } from "./audio-card";
 import { uploadAsset, type MediaAsset } from "./upload";
+import { PdfPreview } from "./pdf-preview";
 
 import { MediaTile, mediaSize, type LibraryItem } from "./media-tile";
 
@@ -353,6 +354,7 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
     setKind(""); setOrphan(false); setQuery(""); setPage(1); resetSelection();
   }
   const currentIndex = detail ? ordered.findIndex((item) => item.id === detail.id) : -1;
+  const pdfUrl = detail?.mimeType === "application/pdf" && detail.url?.endsWith(".pdf") ? detail.url : undefined;
   const previous = currentIndex > 0 ? ordered[currentIndex - 1] : undefined;
   const next = currentIndex >= 0 ? ordered[currentIndex + 1] : undefined;
 
@@ -416,7 +418,7 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
     {!trash && orphan && <FilterChips filters={[{ id: "orphan", label: orphanLabel }]}
       remove={() => { setOrphan(false); setPage(1); resetSelection(); }} reset={clearFilters} />}
     {error && !detail && !uploadOpen && <p role="alert" className="break-words text-[var(--ui-danger)]">{error}</p>}
-    <div className={(selected.length ? "ui-bulk " : "") + "flex flex-wrap items-center gap-2"}>
+    <div className="ui-bulk flex flex-wrap items-center gap-2" data-testid="media-bulk-bar">
       {remove && <>
         {view === "grid" && <GridSelectAll>{selectAll}</GridSelectAll>}
         {view === "list" && visibleGroups.length > 0 && <DataPopup label={en ? "Select by type" : "Pilih per jenis"} disabled={locked}>
@@ -425,7 +427,7 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
           </label>)}</div>}
         </DataPopup>}
         {trash && <Button variant="outline" disabled={locked || !selected.length} onClick={() => void runBatch(selected, "restore")}>Pulihkan</Button>}
-        <DeleteActions count={selected.length} disabled={locked} empty={!current?.total} permanent={trash} total={current?.total} itemLabel="media"
+        <DeleteActions count={selected.length} disabled={locked} empty={!current?.total} permanent={trash} total={current?.total} itemLabel="media" reserveCount
           onSelected={() => queue(selected, trash, true)} onAll={() => void selectMatching(true)} />
       </>}
       {current && !current.error && <ItemsCount count={Math.max(0, current.total - hidden.length)} />}
@@ -499,7 +501,9 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
         {error && <p role="alert" className="break-words text-[var(--ui-danger)]">{error}</p>}
       </div>
     </Modal>
-    <Modal drawer open={!!detail} onOpenChange={(open) => { if (!open) setDetail(undefined); }} dismissible={!busy}
+    <Modal drawer={!pdfUrl} wide={!!pdfUrl}
+      preview={pdfUrl && detail && <PdfPreview key={detail.id} url={pdfUrl + "?preview=1"} name={detail.originalName ?? "PDF"} en={en} />}
+      open={!!detail} onOpenChange={(open) => { if (!open) setDetail(undefined); }} dismissible={!busy}
       returnFocus={() => focusReturn.current?.focus()}
       onKeyDown={(event) => {
         if ((event.target as HTMLElement).closest("input,textarea,select,video,audio,[role=slider]")) return;
@@ -518,7 +522,12 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
           src={detail.url} poster={detail.posterUrl} controls playsInline preload="metadata" />
           : detail.kind === "audio" ? <AudioControls key={detail.url} url={detail.url} playing={detailPlaying}
             knownDuration={Number(detail.durationSec)} onPlaying={setDetailPlaying} />
-            : <a className="text-accent underline focus-visible:outline-focus" href={detail.url} target="_blank" rel="noopener noreferrer">Buka dokumen</a>)}
+            : <div className="space-y-1">
+              <a className="text-accent underline focus-visible:outline-focus" href={detail.url} target="_blank" rel="noopener noreferrer">
+                {en ? "Open document" : "Buka dokumen"}
+              </a>
+              {pdfUrl && <p className="text-sm text-muted">{en ? "If the preview is blank, open or download the PDF." : "Jika pratinjau kosong, buka atau unduh PDF."}</p>}
+            </div>)}
         <dl className="grid grid-cols-2 gap-3 rounded-panel border border-rule bg-ui-surface-2 p-3 text-sm [overflow-wrap:anywhere] sm:grid-cols-3">
           <div><dt className="text-muted">Ukuran</dt><dd>{mediaSize(detail.sizeBytes)}</dd></div>
           <div><dt className="text-muted">Diunggah</dt><dd>{dateLabel(detail.createdAt)}</dd></div>
@@ -541,7 +550,7 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
         {detail.url && <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => void copy(detail)}><Icon name="copy" />Salin URL</Button>
           <Button variant="outline" onClick={() => void copy(detail, true)}><Icon name="code" />Salin Markdown</Button>
-          <Button asChild variant="outline"><a href={detail.url} download={detail.originalName ?? "media"}><Icon name="download" />Unduh</a></Button>
+          <Button asChild variant="outline"><a href={pdfUrl ? pdfUrl + "?download=1" : detail.url} download={detail.originalName ?? "media"}><Icon name="download" />{en ? "Download" : "Unduh"}</a></Button>
         </div>}
         <section><h3 className="font-bold">Dipakai oleh</h3>
           {detail.usage.length ? <ul className="space-y-1">{detail.usage.map((post) =>

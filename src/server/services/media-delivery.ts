@@ -29,7 +29,12 @@ export async function deliverAsset(request: Request, relative: string) {
     "Cache-Control": "public, max-age=31536000, immutable", "Accept-Ranges": "bytes",
     "Content-Length": String(metadata.size),
   });
-  if (!/^(image|video|audio)\//.test(mime)) {
+  const query = new URL(request.url).searchParams;
+  const isPdf = mime === "application/pdf" && relative.endsWith(".pdf");
+  if (isPdf && query.get("download") !== "1") {
+    headers.set("Content-Disposition", "inline");
+    headers.set("Content-Security-Policy", "frame-ancestors 'self'; base-uri 'none'");
+  } else if (!/^(image|video|audio)\//.test(mime)) {
     headers.set("Content-Disposition", `attachment; filename="attachment.${relative.split(".").at(-1)}"`);
     headers.set("Content-Security-Policy", "sandbox");
   }

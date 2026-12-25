@@ -244,10 +244,12 @@ Susunan:
 - Tabel: kolom detail menyesuaikan tab (dimensi, halaman, durasi). Format ukuran konsisten.
 - Unggah: seret ke mana saja di halaman, progres per file, coba lagi per file.
 - Drawer: pratinjau besar, metadata, aksi.
+- PDF siap langsung terbuka di penampil browser: dokumen di kiri dan detail yang dapat digulir di kanan pada desktop, bertumpuk pada layar sempit. Jika penampil inline tidak tersedia, gunakan Buka dokumen atau Unduh.
+- Bilah seleksi Pustaka dan Sampah memakai kotak luar yang sama dengan Artikel, termasuk saat belum ada pilihan.
 - Sebelum hapus, peringatkan bahwa file mungkin dipakai artikel.
 - Alt text, "dipakai di", deteksi duplikat **[BACKEND]**.
 
-**Cek manual:** unggah tiap tipe, salin URL/embed, hapus lalu pulihkan.
+**Cek manual:** buka PDF beberapa halaman dan gulir, pindah PDF dengan Sebelumnya/Berikutnya, dan coba Buka dokumen serta Unduh. Cek bilah seleksi sebelum/sesudah mencentang di Pustaka dan Sampah; unggah tiap tipe, salin URL/embed, hapus lalu pulihkan.
 
 ## Taksonomi
 
