@@ -1,5 +1,6 @@
 "use client";
 
+import { SingleSelect } from "@/components/ui/single-select";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -239,13 +240,13 @@ export function ResourcePanel({ kind, initial }: { kind: Kind; initial: Resource
           onChange={(e) => search(e.target.value)}
         />
         {(downloads ? ["status", "category"] : ["status", "category", "level"]).map((key) => (
-          <select
+          <SingleSelect
             key={key}
             data-testid={kind + "-filter-" + key}
-            className={field}
+            className="mt-1 block min-w-0"
             aria-label={t(labels[key])}
             value={filters[key] ?? ""}
-            onChange={(e) => filter({ ...filters, [key]: e.target.value })}
+            onValueChange={nextValue => filter({ ...filters, [key]: nextValue })}
           >
             <option value="">
               {t(labels[key])} · {t("Semua|All")}
@@ -253,7 +254,7 @@ export function ResourcePanel({ kind, initial }: { kind: Kind; initial: Resource
             {(options[key] ?? [...new Set(rows.map((r) => r.category))]).map((v) => (
               <option key={v}>{v}</option>
             ))}
-          </select>
+          </SingleSelect>
         ))}
       </div>
       {!edit && message}
@@ -411,27 +412,27 @@ export function ResourcePanel({ kind, initial }: { kind: Kind; initial: Resource
                   className: field,
                   required: required.includes(key),
                   "data-testid": kind + "-" + keyOf(key) + "-input",
-                  onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
-                    show(undefined);
-                    setEdit({ ...edit, values: { ...edit.values, [key]: e.target.value } });
-                  },
+                };
+                const changeValue = (value: string) => {
+                  show(undefined);
+                  setEdit({ ...edit, values: { ...edit.values, [key]: value } });
                 };
                 return (
                   <label key={key} className={long ? "sm:col-span-2" : ""}>
                     {t(labels[key])}
                     {props.required ? " *" : arrays.includes(key) ? " (a, b)" : ""}
                     {options[key] ? (
-                      <select {...props}>
+                      <SingleSelect {...props} className="mt-1 block min-w-0" onValueChange={changeValue}>
                         {options[key].map((v) => (
                           <option key={v} value={v}>
                             {v || "Auto"}
                           </option>
                         ))}
-                      </select>
+                      </SingleSelect>
                     ) : long ? (
-                      <textarea rows={["fullAnswer", "description"].includes(key) ? 9 : 3} {...props} />
+                      <textarea rows={["fullAnswer", "description"].includes(key) ? 9 : 3} {...props} onChange={event => changeValue(event.currentTarget.value)} />
                     ) : (
-                      <input type={key.endsWith("Url") ? "url" : key === "sortOrder" ? "number" : "text"} {...props} />
+                      <input type={key.endsWith("Url") ? "url" : key === "sortOrder" ? "number" : "text"} {...props} onChange={event => changeValue(event.currentTarget.value)} />
                     )}
                   </label>
                 );

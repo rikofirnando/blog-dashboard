@@ -1,5 +1,6 @@
 "use client";
 
+import { SingleSelect } from "@/components/ui/single-select";
 import type { CSSProperties, ReactNode } from "react";
 import { twMerge } from "tailwind-merge";
 import type { Editor } from "@tiptap/react";
@@ -16,7 +17,6 @@ import { ColorPicker } from "./color-picker";
 import { BulletTools, NumberedListTools } from "./bullet-tools";
 import { shortcutFor } from "./shortcuts";
 
-const toolbarField = twMerge(field, "w-auto max-w-full min-h-8 rounded-md px-2 py-1 text-xs");
 const inlineOptions = [
   ["Tebal", "B", "bold"], ["Miring", "I", "italic"], ["Garis bawah", "U", "underline"],
   ["Coret", "S", "strike"], ["Kode inline", "< >", "code"], ["Subscript", "x₂", "subscript"], ["Superscript", "x²", "superscript"],
@@ -137,10 +137,10 @@ export function Toolbar({ editor, open, paint }: { editor: Editor; open: (panel:
         <ToolbarPicker label="Blok teks" value={preset} options={documentFormats} text active={preset !== "paragraph"}
           change={applyFormat}>{preset === "paragraph" ? "Paragraf" : chosenFormat?.label}</ToolbarPicker>
         <EditorFontPicker value={mark.fontFamily ?? ""} change={(value) => changeFontStyle({ fontFamily: value || null })} />
-        <select aria-label="Ukuran huruf" title="Ukuran huruf (Ctrl+Alt+Shift+F)" className={toolbarField} value={mark.fontSize ?? ""}
-          onChange={(event) => changeFontStyle({ fontSize: event.target.value || null })}>
+        <SingleSelect aria-label="Ukuran huruf" title="Ukuran huruf (Ctrl+Alt+Shift+F)" size="sm" className="inline-block min-w-0 max-w-full" value={mark.fontSize ?? ""}
+          onValueChange={nextValue => changeFontStyle({ fontSize: nextValue || null })}>
           <option value="">Ukuran</option><option value="small">Kecil</option><option value="normal">Normal</option><option value="large">Besar</option><option value="xlarge">Ekstra besar</option>
-        </select>
+        </SingleSelect>
       </ToolGroup>
       <ToolGroup label="Format teks">
         {inlineFormats.map(([label, name, glyph]) => {
@@ -199,10 +199,10 @@ export function Toolbar({ editor, open, paint }: { editor: Editor; open: (panel:
     </div>
     {editor.isActive("table") && <TableTools editor={editor} />}
     {editor.isActive("callout") && <div className="flex gap-2">
-      <select aria-label="Jenis callout" className={toolbarField} value={editor.getAttributes("callout").tone ?? "info"} onChange={(e) => {
-        const tone = e.target.value as keyof typeof callouts;
+      <SingleSelect aria-label="Jenis callout" size="sm" className="inline-block min-w-0 max-w-full" value={editor.getAttributes("callout").tone ?? "info"} onValueChange={nextValue => {
+        const tone = nextValue as keyof typeof callouts;
         editor.chain().focus().updateAttributes("callout", { tone, emoji: callouts[tone] }).run();
-      }}>{Object.keys(callouts).map((value) => <option key={value}>{value}</option>)}</select>
+      }}>{Object.keys(callouts).map((value) => <option key={value}>{value}</option>)}</SingleSelect>
       <input className={twMerge(field, "w-24 text-sm")} aria-label="Emoji callout" maxLength={16} value={editor.getAttributes("callout").emoji ?? ""}
         onChange={(e) => editor.commands.updateAttributes("callout", { emoji: e.target.value })} />
     </div>}

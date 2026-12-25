@@ -6,6 +6,7 @@ import { Ellipsis } from "lucide-react";
 import { dashboardNumber } from "@/lib/dashboard-format";
 import { useDashboardEnglish } from "./language";
 import { useConfirmDelete } from "./confirm-delete";
+import { SingleSelect } from "@/components/ui/single-select";
 import { Button } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
 
@@ -78,12 +79,10 @@ export function DataPopup({ label, testId, icon, triggerContent, triggerClass, d
 export function SortMenu({ value, options, onChange, disabled }:
   { value: string; options: readonly (readonly [string, string])[]; onChange: (value: string) => void; disabled?: boolean }) {
   const en = useDashboardEnglish();
-  return <DataPopup label={en ? "Sort" : "Urutkan"} icon="sort" disabled={disabled}>{(close) => options.map(([key, label]) =>
-    <Button key={key} variant="ghost" className="w-full justify-start" aria-pressed={value === key} onClick={() => {
-      onChange(key);
-      close();
-    }}><span aria-hidden="true" className="w-4">{value === key && <Icon name="check" small />}</span>{label}</Button>)}
-  </DataPopup>;
+  return <SingleSelect size="sm" aria-label={en ? "Sort" : "Urutkan"} disabled={disabled} value={value} notifyOnReselect
+    onValueChange={onChange} className="inline-block min-w-0 max-w-full">
+    {options.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+  </SingleSelect>;
 }
 
 export type DataLayout = "list" | "grid";
@@ -141,8 +140,8 @@ export function ItemsCount({ count }: { count: number }) {
   return <span className="ml-auto rounded-full border border-rule bg-card px-3 py-1 text-sm font-medium tabular-nums text-muted">{dashboardNumber.format(count)} item</span>;
 }
 
-export function DeleteActions({ count, disabled, empty, permanent, total, itemLabel = "item", reserveCount = false, onSelected, onAll }: {
-  count: number; disabled: boolean; empty: boolean; permanent?: boolean; total?: number; itemLabel?: string; reserveCount?: boolean;
+export function DeleteActions({ count, disabled, empty, permanent, total, itemLabel = "item", reserveCount = false, showDeleteAll = false, onSelected, onAll }: {
+  count: number; disabled: boolean; empty: boolean; permanent?: boolean; total?: number; itemLabel?: string; reserveCount?: boolean; showDeleteAll?: boolean;
   onSelected: () => void; onAll: () => void;
 }) {
   const { confirmDelete, confirmation } = useConfirmDelete();
@@ -151,6 +150,11 @@ export function DeleteActions({ count, disabled, empty, permanent, total, itemLa
   const amount = total === undefined ? (en ? "all items" : "semua item") : dashboardNumber.format(total) + " " + (en ? "item(s)" : itemLabel);
   const label = en ? "Delete selected" : "Hapus terpilih";
   const selectedLabel = count > 0 ? `${label} (${count})` : label;
+  function confirmAll() {
+    confirmDelete({ description: en ? `${operation} ${amount} across all filtered pages?` :
+      `${operation} ${amount} pada hasil filter, termasuk di halaman lain?`, all: true, onConfirm: onAll });
+  }
+
   return <>
     {confirmation}
     <Button variant="destructive" disabled={disabled || !count} onClick={() => {
@@ -163,12 +167,13 @@ export function DeleteActions({ count, disabled, empty, permanent, total, itemLa
         <span className="invisible col-start-1 row-start-1" aria-hidden="true">{label} ({Math.max(total ?? 0, count)})</span>
       </span> : selectedLabel}
     </Button>
-    <DataPopup label={en ? "More actions" : "Aksi lainnya"} disabled={disabled || empty} triggerContent={<Ellipsis size={16} />}>
+    {showDeleteAll ? <Button variant="destructive" disabled={disabled || empty} onClick={confirmAll}>
+      <Icon name="trash" />{en ? "Delete all" : "Hapus semua"}
+    </Button> : <DataPopup label={en ? "More actions" : "Aksi lainnya"} disabled={disabled || empty} triggerContent={<Ellipsis size={16} />}>
       {close => <div className="border-t border-rule pt-2"><Button variant="destructive" onClick={() => {
         close();
-        confirmDelete({ description: en ? `${operation} ${amount} across all filtered pages?` :
-          `${operation} ${amount} pada hasil filter, termasuk di halaman lain?`, all: true, onConfirm: onAll });
+        confirmAll();
       }}><Icon name="trash" />{en ? "Delete all" : "Hapus semua"}</Button></div>}
-    </DataPopup>
+    </DataPopup>}
   </>;
 }

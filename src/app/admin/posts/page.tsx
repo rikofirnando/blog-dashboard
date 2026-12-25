@@ -1,3 +1,4 @@
+import { SingleSelect } from "@/components/ui/single-select";
 import { Suspense } from "react";
 import Link from "next/link";
 import { Pagination } from "@/components/ui/pagination";
@@ -6,12 +7,12 @@ import { Button } from "@/components/ui/button";
 import { postListInput } from "@/lib/article-input";
 import { hasPermission } from "@/server/auth/session";
 import { authorOptions } from "@/server/services/admin-workspace";
-import { countPosts, listPosts } from "@/server/services/posts";
+import { countPosts, countPostTabs, listPosts } from "@/server/services/posts";
 import { listTaxonomy } from "@/server/services/taxonomy";
-import { field } from "../client";
 import { CollectionError, CollectionLoading } from "../ui/feedback";
 import { adminActor, Workspace } from "../workspace";
-import { PostFilters } from "./post-filters";
+import { TabPanel } from "../ui/animated-tabs";
+import { PostFilters, PostStatusTabs } from "./post-filters";
 import { PostsTable } from "./posts-table";
 
 const statuses = [
@@ -40,8 +41,7 @@ async function ArticleCollection({ actor, params, filter, view }: {
   const data = await (async () => {
     const [cats, authors, total, counts] = await Promise.all([
       listTaxonomy("categories", undefined, 100), authorOptions(), countPosts(actor, filter),
-      Promise.all(statuses.map(([status]) => !trash && status !== (filter.status ?? "")
-        ? countPosts(actor, { ...filter, status: status || undefined }) : undefined)),
+      countPostTabs(actor),
     ]);
     const { current } = paginate(total, params.page);
     const rows = await listPosts(actor, { ...filter, page: current, limit: PAGE_SIZE });
@@ -49,19 +49,21 @@ async function ArticleCollection({ actor, params, filter, view }: {
   })().catch(() => null);
   if (!data) return <CollectionError page="posts" message="Daftar artikel gagal dimuat." englishMessage="Could not load articles." />;
   const { cats, authors, total, counts, current, rows } = data;
-  const statusTabs = [...statuses.map(([status, label, englishLabel], index) => {
+  const trashQuery = new URLSearchParams(params);
+  trashQuery.delete("page");
+  trashQuery.delete("status");
+  trashQuery.set("trash", "true");
+  const statusTabs = [...statuses.map(([status, label, englishLabel]) => {
     const query = new URLSearchParams(params);
     query.delete("page");
     query.delete("trash");
     if (status) query.set("status", status);
     else query.delete("status");
-    return { label, englishLabel, href: "/admin/posts?" + query, active: !trash && status === (filter.status ?? ""),
-      count: trash ? undefined : counts[index] ?? total };
+    return { id: status, label, englishLabel, href: "/admin/posts?" + query, active: !trash && status === (filter.status ?? ""),
+      count: counts[status || "all"] };
   }), {
-    label: "Sampah", englishLabel: "Trash", active: trash, count: trash ? total : undefined,
-    href: "/admin/posts?" + new URLSearchParams(Object.fromEntries(
-      Object.entries({ ...params, trash: "true" }).filter(([key]) => key !== "page"),
-    )),
+    id: "trash", label: "Sampah", englishLabel: "Trash", active: trash, count: counts.trash,
+    href: "/admin/posts?" + trashQuery,
   }];
   const query = new URLSearchParams(params);
   query.delete("view");
@@ -80,26 +82,31 @@ async function ArticleCollection({ actor, params, filter, view }: {
   ].flatMap(({ id, label }) => label ? [{ id, label }] : []);
   const hasFilters = Boolean(filter.q || filter.status || filter.categoryId || filter.authorId || filter.language || filter.tagId || filter.seriesId || filter.permalink);
   return <>
-    <PostFilters key={[trash, filter.status, filter.categoryId, filter.authorId, filter.language, filter.permalink].join(":")}
-      statusTabs={statusTabs} activeFilters={activeFilters} q={filter.q} sort={filter.sort} view={view} trash={trash} canCreate={hasPermission(actor, "post:create")}>
-      <label>Status<select className={field} name="status" aria-label="Status" defaultValue={filter.status ?? ""}><option value="">Semua</option>
+    <PostStatusTabs items={statusTabs} />
+    <TabPanel group="posts-status" value={trash ? "trash" : filter.status ?? ""}>
+    <PostFilters filterFormKey={[trash, filter.status, filter.categoryId, filter.authorId, filter.language, filter.permalink].join(":")}
+      activeFilters={activeFilters} q={filter.q} sort={filter.sort} view={view} canCreate={hasPermission(actor, "post:create")}>
+      <label>Status<SingleSelect className="mt-1 block min-w-0" name="status" aria-label="Status" defaultValue={filter.status ?? ""}><option value="">Semua</option>
         {Object.entries({ draft: "Draf", scheduled: "Terjadwal", published: "Terbit", archived: "Arsip" }).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-      </select></label>
-      <label>Kategori<select className={field} name="categoryId" aria-label="Kategori" defaultValue={filter.categoryId ?? ""}><option value="">Semua</option>
-        {cats.map((category) => <option key={category.id} value={category.id}>{"name" in category ? category.name : ""}</option>)}</select></label>
-      <label>Penulis<select className={field} name="authorId" aria-label="Penulis" defaultValue={filter.authorId ?? ""}><option value="">Semua</option>
-        {authors.map((user) => <option key={user.id} value={user.id}>{user.name}</option>)}</select></label>
-      <label>Bahasa<select className={field} name="language" aria-label="Bahasa" defaultValue={filter.language ?? ""}><option value="">Semua</option>
-        <option value="id">Indonesia</option><option value="en">English</option></select></label>
+      </SingleSelect></label>
+      <label>Kategori<SingleSelect className="mt-1 block min-w-0" name="categoryId" aria-label="Kategori"
+        searchable defaultValue={filter.categoryId ?? ""}><option value="">Semua</option>
+        {cats.map((category) => <option key={category.id} value={category.id}>{"name" in category ? category.name : ""}</option>)}</SingleSelect></label>
+      <label>Penulis<SingleSelect className="mt-1 block min-w-0" name="authorId" aria-label="Penulis"
+        searchable defaultValue={filter.authorId ?? ""}><option value="">Semua</option>
+        {authors.map((user) => <option key={user.id} value={user.id}>{user.name}</option>)}</SingleSelect></label>
+      <label>Bahasa<SingleSelect className="mt-1 block min-w-0" name="language" aria-label="Bahasa" defaultValue={filter.language ?? ""}><option value="">Semua</option>
+        <option value="id">Indonesia</option><option value="en">English</option></SingleSelect></label>
     </PostFilters>
     {(filter.tagId || filter.seriesId) && <Button asChild variant="outline">
       <Link href={"/admin/posts?" + withoutRelation}>Hapus filter taksonomi</Link>
     </Button>}
-    <PostsTable total={total} filters={filters} rows={rows.map((row) => ({ ...row, updatedAt: row.updatedAt.toISOString() }))}
+    <PostsTable total={total} trashTotal={counts.trash} filters={filters} rows={rows.map((row) => ({ ...row, updatedAt: row.updatedAt.toISOString() }))}
       authors={Object.fromEntries(authors.map((user) => [user.id, user.name]))}
       categories={Object.fromEntries(cats.map((row) => [row.id, "name" in row ? row.name : ""]))}
       hasFilters={hasFilters} canCreate={hasPermission(actor, "post:create")} canDelete={hasPermission(actor, "post:delete")} canPublish={hasPermission(actor, "post:publish")} trash={trash} view={view} actorId={actor.id}
       editAny={hasPermission(actor, "post:update:any")} editOwn={hasPermission(actor, "post:update:own")} />
     {total > 0 && <Pagination total={total} page={current} itemLabel="artikel" href={pageLink} />}
+    </TabPanel>
   </>;
 }

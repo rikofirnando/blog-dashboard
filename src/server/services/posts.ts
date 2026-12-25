@@ -36,9 +36,13 @@ const publicationFailures: Record<string, string> = {
   MEDIA_NOT_READY: "Media belum siap. Periksa Pustaka Media, lalu jadwalkan ulang.",
 };
 
+function postReadScope(actor: Actor) {
+  return hasPermission(actor, "post:read") ? undefined : eq(posts.authorId, actor.id);
+}
+
 function postFilters(db: DB, actor: Actor, filter: z.infer<typeof postListInput>) {
   return and(
-    hasPermission(actor, "post:read") ? undefined : eq(posts.authorId, actor.id),
+    postReadScope(actor),
     filter.authorId ? eq(posts.authorId, filter.authorId) : undefined,
     filter.status ? eq(posts.status, filter.status) : undefined,
     filter.categoryId ? eq(posts.categoryId, filter.categoryId) : undefined,
@@ -55,6 +59,22 @@ function postFilters(db: DB, actor: Actor, filter: z.infer<typeof postListInput>
 export async function countPosts(actor: Actor, filter: z.infer<typeof postListInput>) {
   const db = getDb();
   return db.$count(posts, postFilters(db, actor, filter));
+}
+
+export async function countPostTabs(actor: Actor) {
+  const active = isNull(posts.deletedAt);
+  function countStatus(status: Post["status"]) {
+    return sql<number>`count(*) filter (where ${active} and ${eq(posts.status, status)})`.mapWith(Number);
+  }
+  const [counts] = await getDb().select({
+    all: sql<number>`count(*) filter (where ${active})`.mapWith(Number),
+    published: countStatus("published"),
+    scheduled: countStatus("scheduled"),
+    draft: countStatus("draft"),
+    archived: countStatus("archived"),
+    trash: sql<number>`count(*) filter (where ${isNotNull(posts.deletedAt)})`.mapWith(Number),
+  }).from(posts).where(postReadScope(actor));
+  return counts;
 }
 
 export async function listPosts(actor: Actor, filter: z.infer<typeof postListInput>) {

@@ -1,4 +1,5 @@
 "use client";
+import { SingleSelect } from "@/components/ui/single-select";
 import Image from "next/image";
 import Link from "next/link";
 import Script from "next/script";
@@ -12,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/dialog";
 import { dashboardNumber } from "@/lib/dashboard-format";
 import { CollectionError, CollectionLoading, LoadState } from "../ui/feedback";
+import { AnimatedTabs, TabPanel } from "../ui/animated-tabs";
 import { CollectionTable, FilterChips } from "../ui/list";
 import { useDashboardEnglish } from "../language";
 import { Search } from "lucide-react";
@@ -359,17 +361,19 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
   const next = currentIndex >= 0 ? ordered[currentIndex + 1] : undefined;
 
   return <div className="min-w-0 space-y-4">
-    <div role="group" aria-label={en ? "Media type" : "Jenis media"} className="flex gap-4 overflow-x-auto border-b border-rule p-1">
-      {tabs.map(([id, label, icon]) => {
+    <AnimatedTabs group="media-kind" label={en ? "Media type" : "Jenis media"} value={kind} disabled={locked}
+      items={tabs.map(([id, label, icon]) => {
         const totals = summary.filter((entry) => !id || entry.kind === id);
         const count = totals.reduce((sum, entry) => sum + entry.count, 0);
         const bytes = totals.reduce((sum, entry) => sum + entry.bytes, 0);
-        return <button key={id} type="button" className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-none border-b-2 border-transparent px-1 font-semibold hover:text-accent focus-visible:outline-focus aria-pressed:border-accent aria-pressed:text-accent disabled:opacity-60"
-          aria-pressed={kind === id} disabled={locked} data-testid={`media-type-${id || "all"}-button`}
-          onClick={() => { setKind(id); setPage(1); resetSelection(); }}><Icon name={icon} />{en ? englishKinds[id] : label}
-          {summary.length > 0 && id !== "cover" && <span className="text-xs font-normal text-muted">{dashboardNumber.format(count)} · {mediaSize(bytes)}</span>}</button>;
-      })}
-    </div>
+        return {
+          id, testId: `media-type-${id || "all"}-button`,
+          onSelect: () => { setKind(id); setPage(1); resetSelection(); },
+          label: <><Icon name={icon} />{en ? englishKinds[id] : label}
+            {summary.length > 0 && id !== "cover" && <span className="text-xs font-normal text-muted">{dashboardNumber.format(count)} · {mediaSize(bytes)}</span>}</>,
+        };
+      })} />
+    <TabPanel group="media-kind" value={kind} transitionKey={`${trash}:${kind}`} ready={!!current}>
     <div className="flex flex-wrap items-center justify-between gap-3">
       <label className="relative min-w-0 max-w-sm flex-1 basis-48">
         <span className="sr-only">{en ? "Search media" : "Cari media"}</span>
@@ -395,9 +399,9 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
             const values = new FormData(event.currentTarget);
             apply(String(values.get("kind") ?? ""), values.has("orphan"));
           }}>
-            <label className="block">Jenis media<select className={field} name="kind" defaultValue={kind}>
+            <label className="block">Jenis media<SingleSelect className="mt-1 block min-w-0" name="kind" defaultValue={kind}>
               {([["", "Semua"], ...categories] as const).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select></label>
+            </SingleSelect></label>
             {!trash && <label className="flex items-center gap-2"><input type="checkbox" name="orphan" defaultChecked={orphan} /> Tanpa referensi &gt;30 hari</label>}
             <div className="flex justify-end gap-2">
               <Button variant="ghost" onClick={() => apply("", false)}>Reset</Button><Button type="submit">Terapkan</Button>
@@ -484,6 +488,7 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
       {page > 1 && <Button disabled={locked} variant="outline" onClick={() => setPage(page - 1)}>Sebelumnya</Button>}
       {(current?.total ?? 0) > page * 24 && <Button disabled={locked} variant="outline" onClick={() => setPage(page + 1)}>Berikutnya</Button>}
     </div>
+    </TabPanel>
     <Modal open={uploadOpen} onOpenChange={(open) => setUploadOpen(open)} dismissible={progress === undefined}
       title="Unggah Media" titleAside={<UploadFormats />} fitContent description="Pilih file dari perangkat atau seret ke area unggah.">
       <div className="space-y-3 rounded-md border border-dashed border-rule bg-paper p-4"

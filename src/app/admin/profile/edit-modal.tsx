@@ -1,5 +1,6 @@
 "use client";
 
+import { SingleSelect } from "@/components/ui/single-select";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { profilePhotoMaxBytes } from "@/lib/auth-input";
@@ -120,10 +121,10 @@ export function EditProfileModal({ user, close, saved }: {
           </label>)}
         </div>
         <label className="block text-xs font-bold">SKILLS
-          <select className={field + " rounded-full text-sm font-normal"} value="" disabled={skills.length >= 20} onChange={(event) => addSkill(event.target.value)}>
+          <SingleSelect className="mt-1 block min-w-0" value="" disabled={skills.length >= 20} onValueChange={addSkill} searchable>
             <option value="">Pilih skill dari katalog...</option>
             {catalog.filter((skill) => !skills.some((value) => value.toLowerCase() === skill.toLowerCase())).map((skill) => <option key={skill} value={skill}>{skill}</option>)}
-          </select>
+          </SingleSelect>
         </label>
         {skills.length > 0 && <ul className="flex flex-wrap gap-2">
           {skills.map((skill) => <li key={skill}><button type="button" className="rounded-full border border-rule bg-paper px-3 py-1.5 text-sm text-accent"

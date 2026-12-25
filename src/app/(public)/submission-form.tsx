@@ -67,9 +67,9 @@ export function SubmissionPage({ kind, locale }: { kind: "feedback" | "ad_reques
         </div>
         <p className="mt-3 text-sm text-muted">.png, .jpg, .webp, .gif · {en ? "Up to 2 MB" : "Maksimal 2 MB"}</p>
       </fieldset> : <Field id="submission-category" label={en ? "Category" : "Kategori Masukan"} icon="tag">
-        <select id="submission-category" name="category" required data-testid="feedback-category-select">
+        <select data-single-select id="submission-category" name="category" required data-testid="feedback-category-select">
           {feedbackCategories.map((label, index) => <option key={label} value={label}>{en ? categoryLabels[index] : label}</option>)}
-        </select><span className="public-field-chevron"><Icon name="chevron" small /></span>
+        </select>
       </Field>}
       <div>
         <Field id="submission-body" label={ad ? en ? "Description" : "Deskripsi" : en ? "Your feedback" : "Deskripsi Saran & Masukan"}

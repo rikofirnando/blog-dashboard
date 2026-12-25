@@ -85,6 +85,16 @@ function bindPublicShell() {
     sort.addEventListener("change", () => sort.form.requestSubmit(), { signal });
   }
 
+  const selects = shell.querySelectorAll("select[data-single-select]");
+  if (selects.length) void import("/code-tools/single-select.js").then(({ mountSingleSelect }) => {
+    if (signal.aborted) return;
+    for (const select of selects) {
+      if (!select.isConnected) continue;
+      const control = mountSingleSelect(select);
+      signal.addEventListener("abort", control.destroy, { once: true });
+    }
+  }).catch(() => { /* Keep the native controls if the module cannot load. */ });
+
   const drawer = header.querySelector("[data-mobile-menu]");
   const nav = header.querySelector(".public-main-nav");
   const search = header.querySelector(".public-header-search");

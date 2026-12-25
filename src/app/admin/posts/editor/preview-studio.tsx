@@ -1,4 +1,5 @@
 "use client";
+import { SingleSelect } from "@/components/ui/single-select";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/dialog";
@@ -151,14 +152,14 @@ export function PreviewStudio({ draft, id, share, close, canPublish }:
           variant={mode === value ? "default" : "outline"} onClick={() => setMode(value as PreviewMode)}>{label}</Button>)}
         <Button variant="outline" onClick={toggleTheme}>{theme === "light" ? "Dark" : "Light"}</Button>
         <label className="flex items-center gap-2 text-sm">
-          Zoom <select className="rounded border border-rule bg-card p-1" value={zoom} onChange={(event) => setZoom(Number(event.target.value))}>
+          Zoom <SingleSelect size="sm" className="inline-block min-w-0 max-w-full" value={zoom} onValueChange={nextValue => setZoom(Number(nextValue))}>
             <option value={100}>100%</option><option value={85}>85%</option><option value={70}>70%</option><option value={55}>55%</option>
-          </select>
+          </SingleSelect>
         </label>
         <label className="flex items-center gap-2 text-sm">{en ? "Language" : "Bahasa preview"}
-          <select aria-label="Bahasa preview" className="rounded border border-rule bg-card p-1" value={locale} onChange={(e) => language(e.target.value === "en" ? "en" : "id")}>
+          <SingleSelect aria-label="Bahasa preview" size="sm" className="inline-block min-w-0 max-w-full" value={locale} onValueChange={nextValue => language(nextValue === "en" ? "en" : "id")}>
             <option value="id">ID</option><option value="en">EN</option>
-          </select>
+          </SingleSelect>
         </label>
         <Button variant="ghost" className={rotatable ? undefined : "invisible"} disabled={!rotatable} onClick={() => rotate(!rotated)}>{en ? "Rotate" : "Rotasi"}</Button>
         <Button variant="outline" disabled={sharing} onClick={() => void makeLink()}>{en ? "Share preview" : "Bagikan preview"}</Button>

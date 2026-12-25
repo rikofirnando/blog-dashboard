@@ -20,14 +20,13 @@ import { coverActionsClass, GridSelectAll, ItemsCount, RowAction, SelectAll, Tab
 import { useUndoDelete } from "../undo-delete";
 import { useConfirmDelete } from "../confirm-delete";
 import { dateLabel, request } from "../client";
-import { ToolbarControl } from "./editor/toolbar-controls";
-import { ToolbarIcon } from "./editor/toolbar-icons";
 
 export type PostListRow = {
   id: string; title: string; permalink: string; authorId: string | null; categoryId: string | null;
   status: string; version: number; language: string; updatedAt: string; coverUrl?: string; coverAlt?: string | null; views?: number; readers?: number;
 };
 const titles: Record<string, string> = { draft: "Draf", scheduled: "Terjadwal", published: "Terbit", archived: "Arsip" };
+const bulkPageSize = 50;
 
 export async function fetchPosts(filters: string, page: number, limit: number, signal?: AbortSignal) {
   const query = new URLSearchParams(filters);
@@ -38,9 +37,9 @@ export async function fetchPosts(filters: string, page: number, limit: number, s
   return response.json() as Promise<PostListRow[]>;
 }
 
-export function PostsTable({ rows, authors = {}, categories = {}, trash = false, canDelete, canPublish, filters, total,
+export function PostsTable({ rows, authors = {}, categories = {}, trash = false, trashTotal, canDelete, canPublish, filters, total,
   onOpen, onRefresh, rowOffset = 0, view = "list", actorId, editAny, editOwn, hasFilters = true, canCreate }: {
-  hasFilters?: boolean; canCreate?: boolean; total?: number; rows: PostListRow[]; authors?: Record<string, string>; categories?: Record<string, string>;
+  hasFilters?: boolean; canCreate?: boolean; total?: number; trashTotal?: number; rows: PostListRow[]; authors?: Record<string, string>; categories?: Record<string, string>;
   trash?: boolean; canDelete: boolean; canPublish?: boolean; filters: string; view?: DataLayout; actorId?: string; editAny?: boolean; editOwn?: boolean; rowOffset?: number; onOpen?: (id: string) => void; onRefresh?: () => void;
 }) {
   const router = useRouter();
@@ -66,6 +65,7 @@ export function PostsTable({ rows, authors = {}, categories = {}, trash = false,
     if (!waiting && !busy && hidden) setHidden(undefined);
   }
   const items = rows.filter((row) => hidden?.trash !== trash || !hidden.ids.includes(row.id));
+  const deleteAllTotal = trash ? trashTotal ?? total : total;
 
   async function selectAll(removeAll = false) {
     if (allSelected && !removeAll) {
@@ -77,10 +77,11 @@ export function PostsTable({ rows, authors = {}, categories = {}, trash = false,
     setMessage("");
     try {
       const matches = new Map<string, PostListRow>();
+      const scope = removeAll && trash ? "trash=true" : filters;
       for (let page = 1; page <= 10_000; page++) {
-        const batch = await fetchPosts(filters, page, 100);
+        const batch = await fetchPosts(scope, page, bulkPageSize);
         for (const row of batch) matches.set(row.id, row);
-        if (batch.length < 100) break;
+        if (batch.length < bulkPageSize) break;
       }
       if (activeFilter.current === filters) {
         if (removeAll) queueTrash([...matches.keys()], trash, true);
@@ -106,7 +107,10 @@ export function PostsTable({ rows, authors = {}, categories = {}, trash = false,
       group.forEach((id, index) => { if (result[index].status === "rejected") failed.push(id); });
     }
     if (action !== "restore") setHidden({ trash, ids: ids.filter((id) => !failed.includes(id)) });
-    if (activeFilter.current === filters) setSelected(failed);
+    if (activeFilter.current === filters) {
+      setSelected(failed);
+      setAllSelected(false);
+    }
     setMessage(`${ids.length - failed.length} selesai${failed.length ? `, ${failed.length} gagal` : ""}.`);
     setBusy(false);
     if (onRefresh) onRefresh();
@@ -185,6 +189,8 @@ export function PostsTable({ rows, authors = {}, categories = {}, trash = false,
             onClick={() => { close(); setScheduledPosts([row]); }}><Icon name="calendar" />{en ? "Schedule" : "Jadwalkan"}</Button>}
           {!trash && canDelete && <Button variant="ghost" className="justify-start" disabled={busy || waiting}
             onClick={() => { close(); queueTrash([row.id]); }}><Icon name="trash" />{en ? "Move to Trash" : "Pindahkan ke Sampah"}</Button>}
+          {trash && canDelete && <Button variant="destructive" className="justify-start" disabled={busy || waiting}
+            onClick={() => { close(); queueTrash([row.id], true); }}><Icon name="trash" />{en ? "Delete permanently" : "Hapus permanen"}</Button>}
         </div>}
       </DataPopup>
     </div>;
@@ -222,27 +228,33 @@ export function PostsTable({ rows, authors = {}, categories = {}, trash = false,
     </tr>)}</tbody>
   </>;
   return <div className="min-w-0 space-y-3">
-    {(canSelect || total !== undefined) && <div className={(!onOpen ? "ui-bulk " : "") + "flex flex-wrap items-center gap-2"}>
-      {canSelect && view === "grid" && !onOpen && <GridSelectAll>{select}</GridSelectAll>}
+    {(canSelect || total !== undefined) && <div data-testid={trash ? "trash-bulk-actions" : undefined}
+      className={(!onOpen ? "ui-bulk " : "") + "flex flex-wrap items-center gap-2" + (trash ? " !justify-start" : "")}>
+      {canSelect && view === "grid" && !onOpen && !trash && <GridSelectAll>{select}</GridSelectAll>}
       {canSchedule && <Button variant="outline" disabled={!selected.length || busy || waiting} onClick={openSchedule}>
         <Icon name="calendar" />Jadwalkan Terpilih
       </Button>}
       {canDelete && <>
-      {trash && <ToolbarControl label="Pulihkan terpilih" variant="outline" disabled={!selected.length || busy || waiting}
-        onClick={() => void batch(selected, "restore")}><ToolbarIcon name="restore" /></ToolbarControl>}
+      {trash && <Button variant="outline" disabled={!selected.length || busy || waiting}
+        onClick={() => void batch(selected, "restore")}>
+        <Icon name="restore" />{en ? "Restore selected" : "Pulihkan terpilih"}{selected.length > 0 ? ` (${selected.length})` : ""}
+      </Button>}
       <Button variant="destructive" disabled={busy || waiting || !selected.length} onClick={() => {
         const operation = trash ? (en ? "Permanently delete" : "Hapus permanen") : (en ? "Move to Trash" : "Pindahkan ke Sampah");
         confirmDelete({ description: en ? `${operation} ${selected.length} selected item(s)?` : `${operation} ${selected.length} artikel terpilih?`,
           all: trash && selected.length > 1, onConfirm: () => queueTrash(selected, trash, true) });
       }}><Icon name="trash" />{en ? "Delete selected" : "Hapus terpilih"}{selected.length > 0 ? ` (${selected.length})` : ""}</Button>
-      <Button variant="destructive" disabled={busy || waiting || !(total ?? items.length)} onClick={() => {
+      <Button variant="destructive" disabled={busy || waiting || !(deleteAllTotal ?? items.length)} onClick={() => {
         const operation = trash ? (en ? "Permanently delete" : "Hapus permanen") : (en ? "Move to Trash" : "Pindahkan ke Sampah");
-        const amount = total === undefined ? (en ? "all items" : "semua item") : dashboardNumber.format(total) + (en ? " item(s)" : " artikel");
-        confirmDelete({ description: en ? `${operation} ${amount} across all filtered pages?` : `${operation} ${amount} pada hasil filter, termasuk di halaman lain?`,
+        const amount = deleteAllTotal === undefined ? (en ? "all items" : "semua item") : dashboardNumber.format(deleteAllTotal) + (en ? " item(s)" : " artikel");
+        const scope = trash ? (en ? "in Trash, including items outside the current filter" : "di Sampah, termasuk di luar filter saat ini")
+          : (en ? "across all filtered pages" : "pada hasil filter, termasuk di halaman lain");
+        confirmDelete({ description: `${operation} ${amount} ${scope}?`,
           all: true, onConfirm: () => void selectAll(true) });
       }}><Icon name="trash" />{en ? "Delete all" : "Hapus semua"}</Button>
       </>}
-      {total !== undefined && <ItemsCount count={Math.max(0, total - (hidden?.trash === trash ? hidden.ids.length : 0))} />}
+      {canSelect && view === "grid" && !onOpen && trash && <GridSelectAll>{select}</GridSelectAll>}
+      {total !== undefined && <ItemsCount count={total} />}
     </div>}
     {busy && <p role="status" className="text-muted">{en ? "Processing articles…" : "Memproses artikel…"}</p>}
     {message && <p role="status">{message}</p>}

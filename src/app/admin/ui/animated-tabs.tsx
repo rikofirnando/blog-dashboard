@@ -1,0 +1,116 @@
+"use client";
+
+import { dashboardNumber } from "@/lib/dashboard-format";
+import Link from "next/link";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+
+type Item = {
+  id: string;
+  label: ReactNode;
+  count?: number;
+  href?: string;
+  prefetch?: boolean;
+  onSelect?: () => void;
+  testId?: string;
+};
+
+const easing = "cubic-bezier(0.22, 1, 0.36, 1)";
+const tabId = (group: string, value: string) => `${group}-tab-${value || "all"}`;
+
+export function AnimatedTabs({ group, label, items, value, disabled }: {
+  group: string; label: string; items: Item[]; value: string; disabled?: boolean;
+}) {
+  const track = useRef<HTMLDivElement>(null);
+  const underline = useRef<HTMLSpanElement>(null);
+  const [focused, setFocused] = useState<string>();
+  const ids = JSON.stringify(items.map(item => item.id));
+
+  useLayoutEffect(() => {
+    const strip = track.current;
+    const indicator = underline.current;
+    if (!strip || !indicator) return;
+    const active = strip.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!active) {
+      indicator.style.visibility = "hidden";
+      return;
+    }
+
+    function measure() {
+      if (!strip || !indicator || !active) return;
+      const rect = active.getBoundingClientRect();
+      indicator.style.transform = `translateX(${rect.left - strip.getBoundingClientRect().left}px)`;
+      indicator.style.width = `${rect.width}px`;
+      indicator.style.visibility = "visible";
+    }
+
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(strip);
+    strip.querySelectorAll('[role="tab"]').forEach(node => observer.observe(node));
+    return () => observer.disconnect();
+  }, [ids, value]);
+
+  function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    const tabs = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]:not(:disabled)')];
+    const index = tabs.indexOf(event.target as HTMLElement);
+    if (index < 0) return;
+    event.preventDefault();
+    const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1
+      : (index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+    tabs[next].focus();
+  }
+
+  return <div role="tablist" aria-label={label} onKeyDown={moveFocus}
+    onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(undefined); }}
+    className="min-w-0 overflow-x-auto border-b border-rule">
+    <div ref={track} className="relative flex min-w-max gap-2">
+      {items.map(item => {
+        const active = value === item.id;
+        const props = {
+          role: "tab",
+          id: tabId(group, item.id),
+          "aria-controls": group + "-panel",
+          "aria-selected": active,
+          "data-testid": item.testId,
+          tabIndex: item.id === (focused ?? value) ? 0 : -1,
+          onFocus: () => setFocused(item.id),
+          className: "inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap px-2 font-semibold hover:text-accent focus-visible:outline-offset-[-2px] aria-selected:text-accent disabled:opacity-60 motion-safe:transition-colors motion-safe:duration-200",
+        };
+        const content = <>{item.label}{item.count != null && <span className={`text-xs tabular-nums ${active ? "text-accent" : "text-muted"}`}>
+          {dashboardNumber.format(item.count)}
+        </span>}</>;
+        return item.href
+          ? <Link key={item.id} {...props} href={item.href} scroll={false} prefetch={item.prefetch}
+              aria-current={active ? "page" : undefined} onKeyDown={event => {
+                if (event.key === " ") { event.preventDefault(); event.currentTarget.click(); }
+              }}>{content}</Link>
+          : <button key={item.id} {...props} type="button" disabled={disabled} onClick={item.onSelect}>{content}</button>;
+      })}
+      <span ref={underline} aria-hidden="true"
+        className="invisible pointer-events-none absolute bottom-0 left-0 h-0.5 bg-accent motion-safe:transition-[transform,width] motion-safe:duration-[220ms]"
+        style={{ transitionTimingFunction: easing }} />
+    </div>
+  </div>;
+}
+
+export function TabPanel({ group, value, transitionKey = value, ready = true, children }: {
+  group: string; value: string; transitionKey?: string; ready?: boolean; children: ReactNode;
+}) {
+  const panel = useRef<HTMLDivElement>(null);
+  const previous = useRef(transitionKey);
+
+  useLayoutEffect(() => {
+    if (!ready || previous.current === transitionKey) return;
+    previous.current = transitionKey;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const animation = panel.current?.animate([
+      { opacity: 0.65, transform: "translateY(6px)" },
+      { opacity: 1, transform: "translateY(0)" },
+    ], { duration: 220, easing });
+    return () => animation?.cancel();
+  }, [ready, transitionKey]);
+
+  return <div ref={panel} id={group + "-panel"} role="tabpanel" aria-labelledby={tabId(group, value)} tabIndex={0}
+    className="min-h-40 min-w-0 space-y-4">{children}</div>;
+}

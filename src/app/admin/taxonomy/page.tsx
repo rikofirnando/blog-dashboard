@@ -4,7 +4,8 @@ import { taxonomyWorkspaceQuery } from "@/lib/article-input";
 import { hasPermission } from "@/server/auth/session";
 import { isTaxonomyEmpty, taxonomyWorkspace } from "@/server/services/taxonomy";
 import { adminActor, Workspace } from "../workspace";
-import { TaxonomyPanel } from "./panel";
+import { TabPanel } from "../ui/animated-tabs";
+import { TaxonomyPanel, TaxonomyTabs } from "./panel";
 
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const actor = await adminActor();
@@ -26,6 +27,11 @@ async function TaxonomyCollection({ actor, tab, q, sort }: {
   ]).catch(() => null);
   if (!result) return <CollectionError page="taxonomy" message="Daftar taksonomi gagal dimuat." englishMessage="Could not load taxonomy." />;
   const [rows, empty] = result;
-  return <TaxonomyPanel key={JSON.stringify([tab, q, sort])} kind={tab} q={q} sort={sort} allowed={allowed}
-    canRestorePreset={empty} rows={rows} />;
+  return <>
+    <TaxonomyTabs kind={tab} />
+    <TabPanel group="taxonomy-kind" value={tab}>
+      <TaxonomyPanel key={JSON.stringify([tab, q, sort])} kind={tab} q={q} sort={sort} allowed={allowed}
+    canRestorePreset={empty} rows={rows} />
+    </TabPanel>
+  </>;;
 }

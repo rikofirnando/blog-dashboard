@@ -1,5 +1,6 @@
 "use client";
 
+import { SingleSelect } from "@/components/ui/single-select";
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -86,11 +87,11 @@ export function ApprovalPanel({ rows }: { rows: RegistrationRow[] }) {
       title={review.action === "approve" ? "Setujui & atur izin" : "Tolak pendaftaran"} description={review.row.email}>
       <form method="post" onSubmit={submit} className="space-y-4">
         {review.action === "approve" ? <>
-          <label className="block">Preset peran<select className={field} value={role} onChange={(event) => {
-            const value = event.target.value as keyof typeof approvalPresets;
+          <label className="block">Preset peran<SingleSelect className="mt-1 block min-w-0" value={role} onValueChange={nextValue => {
+            const value = nextValue as keyof typeof approvalPresets;
             setRole(value);
             setGrants(approvalPresets[value]);
-          }}>{roles.map((value) => <option key={value}>{value}</option>)}</select></label>
+          }}>{roles.map((value) => <option key={value}>{value}</option>)}</SingleSelect></label>
           <fieldset className="grid gap-2 sm:grid-cols-2">
             <legend className="mb-2 font-semibold">Izin akses</legend>
             {permissionCatalog.map(([code, label]) => <label key={code} className="flex gap-2 rounded border border-rule p-2 text-sm">
@@ -171,9 +172,9 @@ export function SecurityPanel({ policy, secretConfigured }: { policy: AuthPolicy
       <fieldset className="space-y-3 border-t border-rule pt-3">
         <legend className="pr-2 font-display text-lg font-bold">CAPTCHA</legend>
         {toggle("captchaRequired", policy)}
-        <label className="block">Penyedia<select className={field} value={provider} onChange={(e) => setProvider(e.target.value as AuthPolicy["provider"])}>
+        <label className="block">Penyedia<SingleSelect className="mt-1 block min-w-0" value={provider} onValueChange={nextValue => setProvider(nextValue as AuthPolicy["provider"])}>
           <option value="builtin">Kode gambar bawaan</option><option value="turnstile">Cloudflare Turnstile</option>
-        </select></label>
+        </SingleSelect></label>
         {provider === "turnstile" && <div className="grid gap-3 sm:grid-cols-2">
           <label>Site key<input className={field} name="siteKey" defaultValue={policy.siteKey} /></label>
           <label>Secret key<input className={field} name="secretKey" type="password" autoComplete="new-password"

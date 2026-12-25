@@ -1,11 +1,13 @@
 "use client";
 
+import { SingleSelect } from "@/components/ui/single-select";
 import { useDashboardEnglish } from "../language";
 import { LoadState, toast } from "../ui/feedback";
 import { Action } from "../ui/controls";
 import { Dropzone } from "../ui/dropzone";
+import { AnimatedTabs, TabPanel } from "../ui/animated-tabs";
 import { CollectionTable } from "../ui/list";
-import { MetricCard, ViewTabs } from "../ui/summary";
+import { MetricCard } from "../ui/summary";
 import { BannerPerformance } from "./performance";
 import { bannerPerformanceRows, summarizePerformance } from "./performance-data";
 import Image from "next/image";
@@ -113,13 +115,13 @@ function BannerForm({ banner, previews, categories, canUpload, busy, save }: {
   }}>
     <label className="block">Nama kampanye / pengiklan<input className={field} name="name" defaultValue={banner.name} required maxLength={120} /></label>
     <label className="block">URL tujuan {kind === "image" && "(opsional)"}<input required={kind === "promo"} type="url" className={field} name="url" defaultValue={banner.url} maxLength={2048} /></label>
-    <label className="block">Posisi<select className={field} value={position} onChange={(event) => { setPosition(event.target.value as Banner["position"]); setPreset(undefined); setMobilePreset(undefined); }}>
+    <label className="block">Posisi<SingleSelect className="mt-1 block min-w-0" value={position} onValueChange={nextValue => { setPosition(nextValue as Banner["position"]); setPreset(undefined); setMobilePreset(undefined); }}>
       {positions.map(([id, label]) => <option value={id} key={id}>{label}</option>)}
-    </select></label>
+    </SingleSelect></label>
     <p className="text-sm text-muted">{placements[position]} · {bannerSlots[position].join(" · ")}</p>
-    <label className="block">Jenis iklan<select data-testid="ads-kind-select" className={field} value={kind} onChange={e => setKind(e.target.value as Banner["kind"])}>
+    <label className="block">Jenis iklan<SingleSelect data-testid="ads-kind-select" className="mt-1 block min-w-0" value={kind} onValueChange={nextValue => setKind(nextValue as Banner["kind"])}>
       <option value="image">Banner gambar</option><option value="promo">Kartu sponsor / promosi</option>
-    </select></label>
+    </SingleSelect></label>
     {kind === "promo" ? <div className="grid gap-2">
       {([["headline", "Judul", 70], ["description", "Deskripsi", 160], ["cta", "Teks tombol", 32]] as const).map(([key, label, max]) =>
         <label key={key}>{label}<input data-testid={`ads-${key}-input`} className={field} required maxLength={max} value={promo[key]}
@@ -130,11 +132,12 @@ function BannerForm({ banner, previews, categories, canUpload, busy, save }: {
     <label className="block">Teks alternatif<input data-testid="ads-alt-input" className={field} name="alt" maxLength={200} defaultValue={banner.alt || banner.name} placeholder="Nama kampanye jika kosong" /></label>
     <label className="block">Cari gambar di Pustaka Media<input type="search" className={field} maxLength={100} value={query}
       onChange={(event) => { setQuery(event.target.value); setPage(1); }} /></label>
-    <label className="block">Gambar banner<select className={field} required={!imageUrl} value={imageUrl ? "" : mediaId} onChange={(event) => { setMediaId(event.target.value); setSelectedUrl(assets.find(asset => asset.id === event.target.value)?.url); setImageUrl(""); }}>
+    <label className="block">Gambar banner<SingleSelect className="mt-1 block min-w-0" required={!imageUrl} value={imageUrl ? "" : mediaId}
+      searchable onValueChange={nextValue => { setMediaId(nextValue); setSelectedUrl(assets.find(asset => asset.id === nextValue)?.url); setImageUrl(""); }}>
       <option value="">Pilih gambar</option>
       {mediaId && !assets.some(({ id }) => id === mediaId) && <option value={mediaId}>Gambar terpilih</option>}
       {assets.map((asset) => <option value={asset.id} key={asset.id}>{asset.originalName ?? "Gambar"} · {asset.width} × {asset.height}</option>)}
-    </select></label>
+    </SingleSelect></label>
     {(page > 1 || more) && <div className="flex gap-2">
       <Button variant="outline" disabled={page === 1} onClick={() => setPage(page - 1)}>Sebelumnya</Button>
       <Button variant="outline" disabled={!more} onClick={() => setPage(page + 1)}>Berikutnya</Button>
@@ -153,18 +156,18 @@ function BannerForm({ banner, previews, categories, canUpload, busy, save }: {
           setImageUrl("");
         } finally { setUploading(false); }
       }} />}
-    <label className="block">Mode gambar<select data-testid="ads-fit-select" className={field} value={fit} onChange={e => setFit(e.target.value as Banner["fit"])}>
+    <label className="block">Mode gambar<SingleSelect data-testid="ads-fit-select" className="mt-1 block min-w-0" value={fit} onValueChange={nextValue => setFit(nextValue as Banner["fit"])}>
       <option value="contain">Utuh (contain)</option><option value="cover">Penuhi bingkai (cover)</option>
-    </select></label>
+    </SingleSelect></label>
     </>}
     <fieldset className="grid min-w-0 gap-3 sm:grid-cols-2 [&_input]:min-w-0">
       <legend className="font-semibold">Ukuran kreatif</legend>
       {[false, true].map(small => <label key={String(small)}>{small ? "Ponsel dan tablet" : "Desktop"}
-        <select data-testid={small ? "ads-mobile-size-select" : "ads-desktop-size-select"} className={field}
+        <SingleSelect data-testid={small ? "ads-mobile-size-select" : "ads-desktop-size-select"} className="mt-1 block min-w-0"
           value={(small ? mobilePreset : preset) ?? defaultSize(position, small)}
-          onChange={e => (small ? setMobilePreset : setPreset)(e.target.value as Banner["preset"])}>
+          onValueChange={nextValue => (small ? setMobilePreset : setPreset)(nextValue as Banner["preset"])}>
           {sizes.map(value => <option key={value} value={value}>{value === "auto" ? "Responsif / Auto" : value === "custom" ? "Kustom" : value.replace("x", " × ")}</option>)}
-        </select></label>)}
+        </SingleSelect></label>)}
       <label>Lebar maks. (px)<input data-testid="ads-width-input" className={field} type="number" min={120} max={1200} required={custom}
         value={maxWidth ?? ""} onChange={e => setMaxWidth(e.target.value ? Number(e.target.value) : undefined)} /></label>
       <label>Tinggi maks. (px)<input data-testid="ads-height-input" className={field} type="number" min={50} max={900} required={custom}
@@ -190,10 +193,10 @@ function BannerForm({ banner, previews, categories, canUpload, busy, save }: {
       <label>Jam Mulai (WIB)<input className={field} name="startTime" type="time" defaultValue={start.time} /></label>
       <p className="text-xs text-muted sm:col-span-2">Kosongkan untuk mulai saat banner pertama kali disimpan.</p>
     </fieldset>
-    <label className="block">Jadwal berakhir<select className={field} value={explicitEnd ? "end" : "duration"}
-      onChange={(event) => setExplicitEnd(event.target.value === "end")}>
+    <label className="block">Jadwal berakhir<SingleSelect className="mt-1 block min-w-0" value={explicitEnd ? "end" : "duration"}
+      onValueChange={nextValue => setExplicitEnd(nextValue === "end")}>
       <option value="duration">Durasi Tayang</option><option value="end">Tanggal & Waktu Berakhir</option>
-    </select></label>
+    </SingleSelect></label>
     {explicitEnd ? <fieldset className="grid min-w-0 gap-2 sm:grid-cols-2 [&_input]:min-w-0"><legend className="font-semibold">Tanggal & Waktu Berakhir WIB</legend>
       <label>Tanggal Berakhir<input className={field} name="endDate" type="date" required defaultValue={end.date} /></label>
       <label>Jam Berakhir (WIB)<input className={field} name="endTime" type="time" required defaultValue={end.time} /></label>
@@ -203,9 +206,9 @@ function BannerForm({ banner, previews, categories, canUpload, busy, save }: {
           defaultValue={banner.duration?.[key] ?? (key === "days" ? 1 : 0)} /></label>)}
     </fieldset>}
     <div className="grid min-w-0 gap-3 sm:grid-cols-2 [&_input]:min-w-0">
-      <label>Target halaman<select className={field} value={target} onChange={(event) => setTarget(event.target.value as Banner["target"])}>
+      <label>Target halaman<SingleSelect className="mt-1 block min-w-0" value={target} onValueChange={nextValue => setTarget(nextValue as Banner["target"])}>
         {Object.entries(adTargets).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-      </select></label>
+      </SingleSelect></label>
       <label>Prioritas Urutan Slide<input className={field} name="priority" type="number" min={1} max={9999} required defaultValue={banner.priority ?? 1} /></label>
     </div>
     {target === "category" && <label className="block">Kategori artikel
@@ -226,9 +229,9 @@ function BannerForm({ banner, previews, categories, canUpload, busy, save }: {
     </div>
     <label className="flex items-center gap-2"><input type="checkbox" name="fallback" defaultChecked={banner.fallback} />Banner fallback saat slot kosong</label>
     <label className="flex items-center gap-2"><input className="accent-accent" type="checkbox" name="sponsor" defaultChecked={banner.sponsor} />Gunakan label Sponsor pada halaman selain artikel</label>
-    <label className="block">Status<select data-testid="ads-status-select" name="status" className={field} defaultValue={banner.draft ? "draft" : banner.enabled === false ? "disabled" : "active"}>
+    <label className="block">Status<SingleSelect data-testid="ads-status-select" name="status" className="mt-1 block min-w-0" defaultValue={banner.draft ? "draft" : banner.enabled === false ? "disabled" : "active"}>
       <option value="active">Aktif</option><option value="disabled">Nonaktif</option><option value="draft">Draft</option>
-    </select></label>
+    </SingleSelect></label>
     {banner.id && !explicitEnd && !banner.startAt && <label className="flex items-center gap-2"><input type="checkbox" name="restart" />Mulai ulang durasi dari sekarang</label>}
     <Action type="submit" loading={busy || uploading}>Simpan banner</Action>
   </form>;
@@ -306,10 +309,11 @@ export function AdsPanel({ initial: ads, trash, revision, canUpload, serverNow, 
 
   return <div className="space-y-4">
     {confirmation}
-    <ViewTabs label={en ? "Advertising" : "Iklan"} value={view} onChange={setView} items={[
+    <AnimatedTabs group="ads-view" label={en ? "Advertising" : "Iklan"} value={view} items={([
       { id: "banner", label: "Banner" }, { id: "requests", label: en ? "Requests" : "Pengajuan", count: requests.newCount },
       { id: "slots", label: en ? "Slot settings" : "Pengaturan slot" },
-    ]} />
+    ] as const).map(item => ({ ...item, onSelect: () => setView(item.id) }))} />
+    <TabPanel group="ads-view" value={view}>
     {view === "requests" && <SubmissionInbox inbox={requests} page={requestPage} ad focus={focus} onBanner={(entry: InboxRow) => {
       setFeedback("");
       setEditing({ name: entry.name, position: readAdPositions(entry.positions, entry.category)[0] });
@@ -368,12 +372,12 @@ export function AdsPanel({ initial: ads, trash, revision, canUpload, serverNow, 
           <Card className="space-y-4">
             <h2 className="flex items-center gap-2 border-b border-rule pb-3 font-display text-lg font-bold"><Icon name="play" />Slideshow</h2>
             <label className="block">Interval slideshow (detik)<input className={field} name="interval" type="number" min={1} max={300} defaultValue={ads.interval} required /></label>
-            <label className="block">Mode rotasi slot<select className={field} name="rotation" defaultValue={ads.rotation}>
+            <label className="block">Mode rotasi slot<SingleSelect className="mt-1 block min-w-0" name="rotation" defaultValue={ads.rotation}>
               <option value="priority">Prioritas Urutan</option><option value="random">Acak</option><option value="ctr">CTR Tertinggi</option>
-            </select></label>
-            <label className="block">Efek transisi slideshow<select className={field} name="transition" defaultValue={ads.transition}>
+            </SingleSelect></label>
+            <label className="block">Efek transisi slideshow<SingleSelect className="mt-1 block min-w-0" name="transition" defaultValue={ads.transition}>
               <option value="fade">Fade Halus</option><option value="slide">Geser Horizontal</option><option value="none">Tanpa Efek</option>
-            </select></label>
+            </SingleSelect></label>
             <label className="flex items-center gap-2"><input type="checkbox" name="pauseOnHover" defaultChecked={ads.pauseOnHover} />Jeda slideshow saat kursor hover</label>
           </Card>
           </div>
@@ -451,16 +455,16 @@ export function AdsPanel({ initial: ads, trash, revision, canUpload, serverNow, 
             <td data-label="Aksi"><div className="flex flex-wrap items-center gap-1">{showTrash ? <>
               <Button disabled={busy} onClick={() => void save({ action: "restore", ids: [banner.id] })}>{en ? "Restore" : "Pulihkan"}</Button>
               <Button disabled={busy} variant="destructive" onClick={() => purge([banner.id])}>{en ? "Delete permanently" : "Hapus permanen"}</Button>
-            </> : <><select className={field + " min-w-28 w-auto text-sm"} aria-label={"Status " + banner.name} aria-busy={changingStatus === banner.id} disabled={busy} data-testid={`ads-status-${banner.id}`} value={banner.draft ? "draft" : banner.enabled ? "active" : "disabled"}
-              onChange={async e => {
-                const status = e.target.value;
-                const label = e.target.selectedOptions[0]?.text;
+            </> : <><SingleSelect size="sm" className="inline-block min-w-28 max-w-full" aria-label={"Status " + banner.name} aria-busy={changingStatus === banner.id} disabled={busy} data-testid={`ads-status-${banner.id}`} value={banner.draft ? "draft" : banner.enabled ? "active" : "disabled"}
+              onValueChange={async (nextValue, selectedLabel) => {
+                const status = nextValue;
+                const label = selectedLabel;
                 setChangingStatus(banner.id);
                 await save({ action: "status", id: banner.id, status }, false,
                   en ? `Banner status saved: ${label}.` : `Status banner disimpan: ${label}.`);
                 setChangingStatus(undefined);
               }}>
-              <option value="active">{en ? "Active" : "Aktif"}</option><option value="disabled">{en ? "Disabled" : "Nonaktif"}</option><option value="draft">Draft</option></select>
+              <option value="active">{en ? "Active" : "Aktif"}</option><option value="disabled">{en ? "Disabled" : "Nonaktif"}</option><option value="draft">Draft</option></SingleSelect>
               {changingStatus === banner.id && <span role="status" className="whitespace-nowrap text-sm text-muted">{en ? "Saving…" : "Menyimpan…"}</span>}
             <RowAction icon="edit" label={"Edit " + banner.name} disabled={busy} onClick={() => { setFeedback(""); setEditing(banner); }} />
             <RowAction icon="refresh" label={"Reset statistik " + banner.name} disabled={busy || !(views || clicks)}
@@ -479,6 +483,7 @@ export function AdsPanel({ initial: ads, trash, revision, canUpload, serverNow, 
         <Button disabled={busy || page === pages} onClick={() => { select([]); setTrashPage(page + 1); }}>Berikutnya</Button>
       </nav>}
     </div>
+    </TabPanel>
     <Modal open={!!editing} title={editing?.id ? "Edit banner" : "Tambah banner"} description="Atur gambar, posisi, dan durasi tayang."
       dismissible={!busy} onOpenChange={(open) => { if (!open) setEditing(undefined); }}>
       {feedback && editing && <p role="alert" className="mb-3 text-[var(--color-danger)]">{feedback}</p>}

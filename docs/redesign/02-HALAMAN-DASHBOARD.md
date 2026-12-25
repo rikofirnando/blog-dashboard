@@ -73,7 +73,7 @@ Semua judul halaman yang sekarang punya ikon info (i) tetap mempertahankannya.
 
 ```
 Artikel                                                        [+ Tulis artikel]
-[Semua 17] [Terbit 13] [Terjadwal 0] [Draf 3] [Arsip 1] [Sampah]
+[Semua 17] [Terbit 13] [Terjadwal 0] [Draf 3] [Arsip 1] [Sampah 0]
 [Cari…          ] [Filter] [Urutkan] [Kolom] [≡ | ▦] [⋯]
 [tabel]
 [1–17 dari 17]                                                  [25 per halaman]
@@ -84,7 +84,8 @@ Artikel                                                        [+ Tulis artikel]
 - Aksi: Edit terlihat; `⋯` berisi Lihat, Jadwalkan, Arsipkan (bila ada), Hapus. Untuk draf, "Lihat" berarti pratinjau mengikuti perilaku sekarang.
 - "Hapus Semua" di menu `⋯` toolbar, dengan konfirmasi tingkat massal. Jelaskan apakah masuk Sampah atau permanen sesuai kode.
 - Grid: sampul, judul, status, kategori, views, tanggal, menu aksi.
-- Sampah: Pulihkan dan Hapus permanen sesuai fungsi yang ada.
+- Keenam tab selalu menampilkan jumlah sesuai cakupan akses, termasuk nol, terlepas dari filter daftar. Semua tidak mencakup Sampah.
+- Sampah: tab status menjadi navigasi kembali. Bilah kiri berisi Pulihkan terpilih, Hapus terpilih, dan Hapus semua; jumlah hasil di kanan. Hapus semua mencakup seluruh Sampah yang dapat diakses, termasuk di luar filter aktif, dan memerlukan konfirmasi.
 - Duplikat, ubah kategori massal **[BACKEND]**.
 
 **Kosong:** bedakan "belum ada artikel" dan "tidak ada yang cocok dengan filter".
@@ -258,6 +259,7 @@ Susunan:
 - Tambah **cari nama/slug** (103 kategori) dan pagination bernomor. Pencarian harus mencakup semua data, bukan hanya halaman yang tampil **[BACKEND bila API belum mendukung]**.
 - Kolom "No." dibuang. Deskripsi maksimal 2 baris.
 - Jumlah artikel bertaut ke daftar terfilter. Filter "Belum dipakai".
+- Kategori, Tag, dan Seri menampilkan Hapus semua langsung di samping Hapus terpilih, dengan konfirmasi yang sama.
 - Drawer tambah/edit, slug otomatis. Peringatkan bila mengubah slug yang sudah dipakai.
 - Hapus: sebutkan jumlah artikel terdampak dan akibatnya sesuai kode.
 - Gabungkan kategori **[BACKEND]**.
@@ -314,3 +316,24 @@ Susunan:
 Tidak ada screenshot. Baca kodenya, terapkan token dan komponen yang sama tanpa mengubah alur auth, OTP, TOTP, atau Turnstile. Pertahankan nama field dan atribut autofill. Pesan error tidak boleh membocorkan apakah sebuah akun ada.
 
 **Cek manual:** login, gagal login, 2FA, registrasi.
+
+## Audit Batch 1: SingleSelect
+
+| Area | File | Kontrol yang dimigrasikan |
+| --- | --- | --- |
+| Statistik & pagination | [stats/panel.tsx](../../src/app/admin/stats/panel.tsx), [ui/list.tsx](../../src/app/admin/ui/list.tsx) | Tahun, Bulan, Status Artikel, Metrik, Urutkan, dan baris per halaman pada tabel yang memakai PageControls. |
+| Artikel, media & taksonomi | [posts/page.tsx](../../src/app/admin/posts/page.tsx), [media/library.tsx](../../src/app/admin/media/library.tsx), [data-controls.tsx](../../src/app/admin/data-controls.tsx) | Status, kategori, penulis, bahasa, jenis media, dan pengurutan bersama Artikel, Media, dan Taksonomi. |
+| Editor artikel | [sidebar.tsx](../../src/app/admin/posts/editor/sidebar.tsx), [category-combobox.tsx](../../src/app/admin/posts/editor/category-combobox.tsx), [toolbar.tsx](../../src/app/admin/posts/editor/toolbar.tsx), [toolbar-controls.tsx](../../src/app/admin/posts/editor/toolbar-controls.tsx), [rich-editor.tsx](../../src/app/admin/posts/editor/rich-editor.tsx) | Kategori yang bisa dicari, seri, bahasa, komentar, ukuran dan jenis huruf, blok teks, perataan, callout, ukuran video/PDF, dan pintasan keyboard toolbar. |
+| Dialog & preview editor | [revisions.tsx](../../src/app/admin/posts/editor/revisions.tsx), [preview-studio.tsx](../../src/app/admin/posts/editor/preview-studio.tsx), [tool-dialog.tsx](../../src/app/admin/posts/editor/tool-dialog.tsx), [publication-picker.tsx](../../src/app/admin/posts/editor/publication-picker.tsx), [paint.tsx](../../src/app/admin/posts/editor/paint.tsx) | Revisi, zoom, bahasa pratinjau, rasio dan ukuran embed, bulan/jam/menit, latar, ukuran/gaya font, dan template kanvas. |
+| Operasional | [scheduler/panel.tsx](../../src/app/admin/scheduler/panel.tsx), [ads/panel.tsx](../../src/app/admin/ads/panel.tsx), [export/panel.tsx](../../src/app/admin/export/panel.tsx), [ui/select.tsx](../../src/app/admin/ui/select.tsx), [resource-panel.tsx](../../src/app/admin/resource-panel.tsx) | Frekuensi, target dan format scheduler, artikel terjadwal, pengaturan dan status iklan, status/kategori ekspor, filter dan dropdown formulir Unduhan/Interview. |
+| Moderasi & akun | [submission-inbox.tsx](../../src/app/admin/submission-inbox.tsx), [comments/settings.tsx](../../src/app/admin/comments/settings.tsx), [notifications/list.tsx](../../src/app/admin/notifications/list.tsx), [users-panel.tsx](../../src/app/admin/users/users-panel.tsx), [registration-panel.tsx](../../src/app/admin/users/registration-panel.tsx), [otp-panel.tsx](../../src/app/admin/settings/otp-panel.tsx), [edit-modal.tsx](../../src/app/admin/profile/edit-modal.tsx) | Status/kategori Feedback dan Pengajuan, pengaturan komentar, filter Notifikasi, preset peran, status akun, provider CAPTCHA/WhatsApp, dan katalog skill. |
+| Publik | [register-form.tsx](../../src/app/(account)/register/register-form.tsx), [resource-list.tsx](../../src/app/(public)/resource-list.tsx), [listing.tsx](../../src/app/(public)/listing.tsx), [author route.tsx](../../src/app/(public)/author/%5Bid%5D/route.tsx), [submission-form.tsx](../../src/app/(public)/submission-form.tsx), [article-audio.js](../../public/article-audio.js), [article-video.js](../../public/article-video.js) | Peran kontribusi, level/progres Interview, urutan arsip, cakupan pencarian penulis, kategori Feedback, dan kecepatan pemutaran. HTML publik tanpa hidrasi mempertahankan elemen native sebagai fallback; [public-shell.js](../../public/public-shell.js) memuat enhancer bersama. |
+| Tetap native | [latihan/catalog.tsx](../../src/app/latihan/catalog.tsx), [latihan/checkout.tsx](../../src/app/latihan/checkout.tsx), [latihan/inspector.tsx](../../src/app/latihan/inspector.tsx), [latihan/form-mahasiswa/controls.tsx](../../src/app/latihan/form-mahasiswa/controls.tsx), [ads/panel.tsx](../../src/app/admin/ads/panel.tsx) | Katalog, checkout, inspector, dan combobox mahasiswa mempertahankan DOM dan locator latihan QA. Kategori target iklan tetap native karena mendukung beberapa pilihan. |
+
+Tag editor, menu perintah editor, pilihan radio, menu aksi overflow, dan menu navigasi/akun tidak diubah.
+
+## Batch 2: Tag editor dan transisi tab
+
+- Editor baru/edit memakai pemilih tag yang sama. Pencarian tetap memakai API taksonomi; Enter/koma membuat tag baru, Backspace pada pencarian kosong melepas tag terakhir. Maksimal 10 tag, tanpa duplikat nama. Pilihan tetap tersimpan di draf/autosave; payload menggunakan ID tag lama atau nama tag baru.
+- Artikel, Media, Taksonomi, Scheduler, dan Iklan memakai indikator tab yang sama. Pindah fokus dengan panah kiri/kanan, Home, atau End; aktifkan dengan Enter/Spasi. Tab berbasis URL tetap mengikuti riwayat browser. Sampah media tetap tombol mode terpisah, dengan transisi panel yang sama.
+- Cek manual: simpan dan buka kembali artikel dengan banyak tag, lalu lepas semuanya; uji keyboard, klik luar, dan kontras di tema terang/gelap. Pada viewport sempit, pindah tab sambil menggulir baris tab, ubah badge, lalu ulangi dengan reduced motion aktif.

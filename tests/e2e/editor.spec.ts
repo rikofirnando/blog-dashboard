@@ -1,3 +1,4 @@
+import { chooseSingleSelect, openSingleSelect } from "../support/single-select";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { eq } from "drizzle-orm";
@@ -72,7 +73,7 @@ test("AC-E1 autosave setelah jeda dan alur menulis hingga terbit", async ({ page
   await expect(title).toBeEditable();
   await title.fill("Catatan Editor E2E");
   await page.getByRole("textbox", { name: "Isi artikel" }).fill("Teks pertama dari editor.");
-  await page.getByLabel("Kategori", { exact: true }).selectOption(category);
+  await chooseSingleSelect(page.getByRole("combobox", { name: "Kategori", exact: true }), category);
   await expect(page).toHaveURL(/\/admin\/posts\/[\w-]{36}$/, { timeout: 12_000 });
   const id = new URL(page.url()).pathname.split("/").at(-1);
   const before = await (await page.request.get(prefix + "/" + id)).json();
@@ -307,7 +308,7 @@ test("toolbar ikon mengikuti seleksi dan menyediakan pratinjau Heading 1–9", a
   const editor = page.getByRole("textbox", { name: "Isi artikel" });
   const toolbar = page.getByRole("group", { name: "Toolbar editor", exact: true });
   const bold = toolbar.getByRole("button", { name: "Bold" });
-  const heading = toolbar.getByRole("button", { name: "Blok teks" });
+  const heading = toolbar.getByRole("combobox", { name: "Blok teks" });
   await editor.fill("Judul bagian");
   await editor.press("End");
   await editor.press("Shift+Home");
@@ -319,16 +320,16 @@ test("toolbar ikon mengikuti seleksi dan menyediakan pratinjau Heading 1–9", a
   await heading.click();
   const levels = page.getByRole("listbox", { name: "Blok teks" });
   await expect(levels.getByRole("option")).toHaveCount(21);
-  const first = levels.getByRole("option", { name: "Heading 1", exact: true }).locator("span");
+  const first = levels.getByRole("option", { name: "Heading 1", exact: true }).getByText("Heading 1", { exact: true });
   const sixth = levels.getByRole("option", { name: "Heading 6", exact: true });
   await expect(first).toHaveCSS("font-size", "28px");
   await sixth.click();
   await expect(editor.locator('h6[data-heading-level="6"]')).toHaveText("Judul bagian");
   await expect(editor.locator("h6")).toHaveCSS("font-size", "15px");
-  await toolbar.getByRole("button", { name: "Rata Kiri", exact: true }).click();
+  await toolbar.getByRole("combobox", { name: "Rata Kiri", exact: true }).click();
   await page.getByRole("listbox", { name: "Rata Kiri", exact: true }).getByRole("option", { name: "Rata Tengah" }).click();
   await expect(editor.locator("h6")).toHaveCSS("text-align", "center");
-  await expect(toolbar.getByRole("button", { name: "Rata Tengah", exact: true })).toHaveAttribute("data-active", "true");
+  await expect(toolbar.getByRole("combobox", { name: "Rata Tengah", exact: true })).toHaveAttribute("data-active", "true");
 });
 
 test("sumber Markdown dan HTML tersinkron sambil mempertahankan format khusus", async ({ page }) => {
@@ -437,7 +438,7 @@ test("permalink live membuka preview dan artikel .html serta terbit tanpa memili
   await title.fill("Judul yang diubah");
   const custom = page.getByRole("link", { name: /\/tautan-blogger\.html$/ });
   await expect(custom).toBeVisible();
-  await expect(page.getByLabel("Kategori", { exact: true })).toHaveValue("");
+  await expect(page.getByRole("combobox", { name: "Kategori", exact: true })).toHaveText("Pilih kategori");
   const publish = page.getByRole("button", { name: "Terbitkan", exact: true });
   await publish.hover();
   await expect(page.getByRole("tooltip", { name: "Terbitkan" })).toBeVisible();
@@ -548,8 +549,8 @@ test("pemilih waktu dan salin permalink bekerja tanpa membuka tab", async ({ pag
   const dialog = page.getByRole("group", { name: "Waktu terbit", exact: true });
   await expect(dialog.getByRole("button", { name: "3 Desember 2026", exact: true })).toHaveAttribute("aria-current", "date");
   await dialog.getByRole("button", { name: "4 Desember 2026", exact: true }).click();
-  await dialog.getByLabel("Jam", { exact: true }).selectOption("10");
-  await dialog.getByLabel("Menit", { exact: true }).selectOption("47");
+  await chooseSingleSelect(dialog.getByRole("combobox", { name: "Jam", exact: true }), "10");
+  await chooseSingleSelect(dialog.getByRole("combobox", { name: "Menit", exact: true }), "47");
   await dialog.getByRole("button", { name: "Terapkan" }).click();
   await expect(page.getByRole("button", { name: "Jadwalkan" })).toBeVisible();
   await picker.click();
@@ -577,7 +578,7 @@ test("daftar modal bisa mencari dan membatalkan Trash, lalu daftar utama menunta
   await expect(modal.getByRole("columnheader", { name: "Actions" })).toBeVisible();
   await expect(modal.getByRole("link", { name: "Lihat Undo khusus e2e" })).toHaveAttribute("href", "/preview/article/" + item.id);
   await modal.getByRole("button", { name: "Hapus Undo khusus e2e", exact: true }).click();
-  await page.getByRole("button", { name: "Ya, Hapus", exact: true }).click();
+  await page.getByRole("dialog", { name: "Konfirmasi penghapusan" }).getByRole("button", { name: "Hapus", exact: true }).click();
   await expect(checkbox).toHaveCount(0);
   await modal.getByRole("button", { name: "Undo" }).click();
   await expect(checkbox).toBeChecked();
@@ -593,22 +594,22 @@ test("daftar modal bisa mencari dan membatalkan Trash, lalu daftar utama menunta
   await card.hover();
   await expect(overlay).toHaveCSS("opacity", "1");
   await page.getByRole("button", { name: "List layout" }).click();
-  await expect(page.getByRole("columnheader", { name: "Actions" })).toHaveCSS("text-align", "left");
-  await page.getByRole("button", { name: "Hapus Undo khusus e2e", exact: true }).click();
-  await page.getByRole("button", { name: "Ya, Hapus", exact: true }).click();
+  await expect(page.getByRole("columnheader", { name: "Aksi" })).toHaveCSS("text-align", "left");
+  await page.getByRole("button", { name: "Aksi lainnya untuk Undo khusus e2e", exact: true }).click();
+  await page.getByRole("button", { name: "Pindahkan ke Sampah", exact: true }).click();
+  await page.getByRole("dialog", { name: "Konfirmasi penghapusan" }).getByRole("button", { name: "Hapus", exact: true }).click();
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await page.getByRole("columnheader").getByRole("checkbox", { name: "Select All" }).click();
-  await page.getByRole("button", { name: "Hapus Semua", exact: true }).click();
-  const confirm = page.getByRole("dialog", { name: "Hapus semua item?" });
-  await expect(confirm).toContainText("Konfirmasi Tahap 1 dari 2");
-  await confirm.getByRole("button", { name: "Lanjutkan" }).click();
-  await expect(confirm).toContainText("Konfirmasi Tahap 2 dari 2");
+  await page.getByRole("button", { name: "Hapus semua", exact: true }).click();
+  const confirm = page.getByRole("dialog", { name: "Konfirmasi penghapusan" });
+  const confirmButton = confirm.getByRole("button", { name: "Hapus", exact: true });
+  await expect(confirmButton).toBeDisabled();
   await page.keyboard.press("Escape");
   await expect(confirm).toBeHidden();
   await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeHidden();
-  await page.getByRole("button", { name: "Hapus Semua", exact: true }).click();
-  await confirm.getByRole("button", { name: "Lanjutkan" }).click();
-  await confirm.getByRole("button", { name: "Ya, Hapus", exact: true }).click();
+  await page.getByRole("button", { name: "Hapus semua", exact: true }).click();
+  await confirm.getByLabel("Ketik HAPUS untuk mengonfirmasi").fill("HAPUS");
+  await confirmButton.click();
   await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeVisible();
   await expect.poll(async () => {
     const response = await page.request.get(prefix + "/" + item.id);
@@ -616,6 +617,92 @@ test("daftar modal bisa mencari dan membatalkan Trash, lalu daftar utama menunta
   }).not.toBeNull();
   await page.goto("/admin/posts?trash=true&q=Undo+khusus+e2e");
   await expect(page.getByRole("link", { name: "Undo khusus e2e", exact: true })).toBeVisible();
+});
+
+test("badge Artikel dan Sampah sinkron setelah menghapus dan memulihkan satu artikel", async ({ page }) => {
+  const title = "Siklus sampah " + randomUUID();
+  await create(page, title);
+  await page.goto("/admin/posts?q=" + encodeURIComponent(title));
+
+  const tabs = page.getByRole("tablist", { name: "Status artikel", exact: true });
+  const labels = ["Semua", "Terbit", "Terjadwal", "Draf", "Arsip", "Sampah"];
+  const badge = (label: string) => tabs.getByRole("tab", { name: new RegExp("^" + label + " ") }).locator("span");
+  await expect(tabs.getByRole("tab")).toHaveCount(labels.length);
+  const counts = await Promise.all(labels.map(async (label) => {
+    await expect(badge(label)).toHaveText(/^[0-9.]+$/);
+    return Number((await badge(label).innerText()).replaceAll(".", ""));
+  }));
+  expect(counts[0]).toBe(counts.slice(1, 5).reduce((sum, count) => sum + count, 0));
+  const expectCounts = async (expected: number[]) => {
+    for (const [index, label] of labels.entries()) {
+      await expect(badge(label)).toHaveText(new Intl.NumberFormat("id-ID").format(expected[index]));
+    }
+  };
+
+  const openTrash = () => tabs.getByRole("tab", { name: /^Sampah / }).click();
+  const openAll = () => tabs.getByRole("tab", { name: /^Semua / }).click();
+  await openTrash();
+  await expect(page.getByRole("heading", { name: "Sampah artikel" })).toBeVisible();
+  await expectCounts(counts);
+  for (const label of labels.slice(1, 5)) {
+    const tab = tabs.getByRole("tab", { name: new RegExp("^" + label + " ") });
+    await tab.click();
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("heading", { name: "Artikel", exact: true })).toBeVisible();
+    await expectCounts(counts);
+    await openTrash();
+  }
+  await openAll();
+
+  await page.getByRole("button", { name: "Aksi lainnya untuk " + title, exact: true }).click();
+  await page.getByRole("button", { name: "Pindahkan ke Sampah", exact: true }).click();
+  await page.getByRole("dialog", { name: "Konfirmasi penghapusan" }).getByRole("button", { name: "Hapus", exact: true }).click();
+  const afterDelete = counts.map((count, index) => index === 0 || index === 3 ? count - 1 : index === 5 ? count + 1 : count);
+  await expectCounts(afterDelete);
+
+  await openTrash();
+  await expect(page.getByRole("heading", { name: "Sampah artikel" })).toBeVisible();
+  await expectCounts(afterDelete);
+  const actions = page.getByTestId("trash-bulk-actions").getByRole("button");
+  await expect(actions).toHaveText(["Pulihkan terpilih", "Hapus terpilih", "Hapus semua"]);
+  await expect(actions.nth(0)).toBeDisabled();
+  await expect(actions.nth(1)).toBeDisabled();
+  await expect(actions.nth(2)).toBeEnabled();
+  await actions.nth(2).click();
+  const confirmAll = page.getByRole("dialog", { name: "Konfirmasi penghapusan" });
+  await expect(confirmAll).toContainText("termasuk di luar filter saat ini");
+  await expect(confirmAll.getByRole("button", { name: "Hapus", exact: true })).toBeDisabled();
+  await confirmAll.getByRole("button", { name: "Batal", exact: true }).click();
+  const toolbar = page.getByTestId("posts-toolbar-actions");
+  const controls = toolbar.locator(":scope > :not([popover])");
+  await expect(controls).toHaveCount(4);
+  await expect(controls.nth(0).getByRole("button", { name: "List layout" })).toBeVisible();
+  await expect(controls.nth(0).getByRole("button", { name: "Grid layout" })).toBeVisible();
+  await expect(controls.nth(1).getByRole("button", { name: "Filter" })).toBeVisible();
+  await expect(controls.nth(2).getByRole("combobox", { name: "Urutkan" })).toBeVisible();
+  await expect(controls.nth(3)).toHaveAccessibleName("Tulis artikel");
+  await expect(page.getByText("Daftar artikel", { exact: true })).toHaveCount(0);
+  await page.getByRole("checkbox", { name: "Pilih " + title, exact: true }).check();
+  await expect(actions).toHaveText(["Pulihkan terpilih (1)", "Hapus terpilih (1)", "Hapus semua"]);
+  await actions.nth(0).click();
+  await expectCounts(counts);
+  if (counts[5]) await expect(actions.nth(2)).toBeEnabled();
+  else await expect(actions.nth(2)).toBeDisabled();
+
+  await openAll();
+  await expect(page.getByRole("link", { name: title, exact: true })).toBeVisible();
+  await expectCounts(counts);
+
+  await page.getByRole("button", { name: "Aksi lainnya untuk " + title, exact: true }).click();
+  await page.getByRole("button", { name: "Pindahkan ke Sampah", exact: true }).click();
+  await page.getByRole("dialog", { name: "Konfirmasi penghapusan" }).getByRole("button", { name: "Hapus", exact: true }).click();
+  await expectCounts(afterDelete);
+  await openTrash();
+  await page.getByRole("checkbox", { name: "Select All", exact: true }).check();
+  await expect(actions.nth(1)).toHaveText("Hapus terpilih (1)");
+  await actions.nth(1).click();
+  await page.getByRole("dialog", { name: "Konfirmasi penghapusan" }).getByRole("button", { name: "Hapus", exact: true }).click();
+  await expectCounts(afterDelete.map((count, index) => index === 5 ? count - 1 : count));
 });
 
 test("riwayat menyusun Add, Autosave, Delete dan Restore dengan diff bernomor", async ({ page }) => {
@@ -632,10 +719,11 @@ test("riwayat menyusun Add, Autosave, Delete dan Restore dengan diff bernomor", 
   await page.getByRole("button", { name: "Riwayat revisi" }).click();
   const dialog = page.getByRole("dialog", { name: "Riwayat revisi" });
   const select = dialog.getByRole("combobox", { name: "Pilih revisi" });
-  await expect(select.getByRole("option", { name: /^v1 · \d{2} .+ \d{4} \d{2}:\d{2}:\d{2} · Add$/ })).toBeAttached();
-  await expect(select.getByRole("option", { name: /^v3 · .* · Delete$/ })).toBeAttached();
-  await expect(select.getByRole("option", { name: /^v4 · .* · Restore$/ })).toBeAttached();
-  await select.selectOption({ label: (await select.getByRole("option", { name: /^v2 · .* · Autosave$/ }).textContent())!.trim() });
+  const options = await openSingleSelect(select);
+  await expect(options.getByRole("option", { name: /^v1 · \d{2} .+ \d{4} \d{2}:\d{2}:\d{2} · Add$/ })).toBeAttached();
+  await expect(options.getByRole("option", { name: /^v3 · .* · Delete$/ })).toBeAttached();
+  await expect(options.getByRole("option", { name: /^v4 · .* · Restore$/ })).toBeAttached();
+  await options.getByRole("option", { name: /^v2 · .* · Autosave$/ }).click();
   await expect(dialog.getByRole("columnheader", { name: /Original text/ })).toBeVisible();
   await expect(dialog.getByRole("columnheader", { name: /Changed text/ })).toBeVisible();
   await expect(dialog.getByText("Baris tambahan", { exact: true })).toBeVisible();
@@ -651,11 +739,11 @@ test("daftar Artikel menerapkan pencarian dan filter, lalu dapat dimuat ulang se
   await expect(page.getByText("Filter Otomatis Albatros", { exact: true })).toBeVisible();
   await expect(page.getByText("Filter Otomatis Banteng", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Filter", exact: true }).click();
-  await page.getByLabel("Status", { exact: true }).selectOption("published");
+  await chooseSingleSelect(page.getByRole("combobox", { name: "Status", exact: true }), "published");
   await page.getByRole("button", { name: "Terapkan filter" }).click();
   await expect(page.getByText("Filter Otomatis Albatros", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Filter", exact: true }).click();
-  await page.getByLabel("Status", { exact: true }).selectOption("draft");
+  await chooseSingleSelect(page.getByRole("combobox", { name: "Status", exact: true }), "draft");
   await page.getByRole("button", { name: "Terapkan filter" }).click();
   await expect(page.getByText("Filter Otomatis Albatros", { exact: true })).toBeVisible();
   const preview = page.getByRole("link", { name: "Lihat Filter Otomatis Albatros", exact: true });
@@ -700,13 +788,13 @@ test("mode checklist dan geometri video bertahan saat sumber disunting, disimpan
   const video = editor.locator(".article-video-node");
   await video.hover();
   const tools = video.getByRole("group", { name: "Kontrol video" });
-  await tools.getByRole("button", { name: "Ukuran video" }).click();
+  await tools.getByRole("combobox", { name: "Ukuran video" }).click();
   await page.getByRole("option", { name: "Sedang 75%" }).click();
   await tools.getByRole("button", { name: "Rata Kanan" }).focus();
   await tools.getByRole("button", { name: "Rata Kanan" }).press("Enter");
   const handle = video.getByRole("button", { name: "Ubah ukuran video dari kiri" });
   await handle.press("ArrowLeft");
-  await expect(tools.getByRole("button", { name: "Ukuran video" })).toHaveText("70%");
+  await expect(tools.getByRole("combobox", { name: "Ukuran video" })).toHaveText("70%");
   await handle.scrollIntoViewIfNeeded();
   await handle.hover();
   const bounds = (await handle.boundingBox())!;
@@ -717,7 +805,7 @@ test("mode checklist dan geometri video bertahan saat sumber disunting, disimpan
   await page.mouse.down();
   await page.mouse.move(x - canvas.width / 20, y, { steps: 4 });
   await page.mouse.up();
-  await expect(tools.getByRole("button", { name: "Ukuran video" })).toHaveText("75%");
+  await expect(tools.getByRole("combobox", { name: "Ukuran video" })).toHaveText("75%");
   await tools.getByRole("button", { name: "Edit URL video" }).click();
   const url = page.getByRole("dialog", { name: "Edit URL video" });
   await url.getByLabel("URL video", { exact: true }).fill("https://vimeo.com/12345");
@@ -762,7 +850,8 @@ test("Paste memakai clipboard internal saat izin diblokir, dan tag dipisah denga
   await expect(source).toHaveValue(/Salin cadangan/);
   await expect(page.getByText("Clipboard tidak dapat dibaca", { exact: false })).toHaveCount(0);
 
-  const tags = page.getByLabel(/^Tags /);
+  await page.getByTestId("editor-tags-multiselect-trigger").click();
+  const tags = page.getByTestId("editor-tags-multiselect-search");
   await tags.fill(" ai, AI ,claude, tutorial, ");
   await expect(page.getByRole("button", { name: /^Hapus tag / })).toHaveCount(3);
   await tags.press("Backspace");
@@ -816,7 +905,7 @@ test("unggah sampul dan audio, gunakan kontrol player, lalu periksa artikel publ
   await page.getByLabel("File audio dari perangkat").setInputFiles({ name: audioFilename, mimeType: "audio/wav", buffer: wav });
   const player = page.getByRole("group", { name: "Pemutar audio" });
   await expect(player.getByText("00:00 / 00:04")).toBeVisible();
-  await player.getByLabel("Kecepatan pemutaran").selectOption("1.5");
+  await chooseSingleSelect(player.getByRole("combobox", { name: "Kecepatan pemutaran", exact: true }), "1.5");
   await player.getByRole("button", { name: "Bisukan" }).click();
   await expect(player.getByRole("button", { name: "Aktifkan suara" })).toBeVisible();
   await player.getByLabel("Posisi pemutaran").press("End");
@@ -882,9 +971,9 @@ test("PDF unggahan dan tautan dirender di editor, pratinjau, dan artikel publik"
   const uploaded = editor.locator("article-pdf").first();
   await expect(uploaded.locator("canvas").first()).toBeVisible({ timeout: 20_000 });
   await uploaded.hover();
-  await page.getByRole("button", { name: "Ukuran PDF", exact: true }).click();
+  await page.getByRole("combobox", { name: "Ukuran PDF", exact: true }).click();
   await page.getByRole("listbox", { name: "Ukuran PDF" }).getByRole("option", { name: "Kecil" }).click();
-  await page.getByRole("button", { name: "Perataan PDF", exact: true }).click();
+  await page.getByRole("combobox", { name: "Perataan PDF", exact: true }).click();
   await page.getByRole("listbox", { name: "Perataan PDF" }).getByRole("option", { name: "Rata kanan" }).click();
   await page.getByRole("button", { name: "Perbesar PDF", exact: true }).click();
   await expect(uploaded).toHaveAttribute("data-pdf-size", "small");
@@ -968,21 +1057,22 @@ test("kecepatan video berfungsi di editor, live preview, dan artikel publik", as
   await embed.getByLabel("URL video").fill("https://video.example.com/sample.mp4");
   await embed.getByRole("button", { name: "Sisipkan", exact: true }).click();
 
-  const speed = page.getByLabel("Kecepatan pemutaran");
-  await expect(speed.locator("option")).toHaveText(["0.25x", "0.5x", "0.75x", "1x", "1.25x", "1.5x", "1.75x", "2x", "2.5x", "3x", "3.5x", "4x"]);
-  await expect(page.locator('.article-video-bar input[aria-label="Volume video"] + select + button')).toHaveAccessibleName("Layar penuh");
-  await speed.selectOption("0.25");
+  const speed = page.getByRole("combobox", { name: "Kecepatan pemutaran", exact: true });
+  const speeds = await openSingleSelect(speed);
+  await expect(speeds.getByRole("option")).toHaveText(["0.25x", "0.5x", "0.75x", "1x", "1.25x", "1.5x", "1.75x", "2x", "2.5x", "3x", "3.5x", "4x"]);
+  await expect(page.locator(".article-video-bar").getByRole("button", { name: "Layar penuh" })).toHaveAccessibleName("Layar penuh");
+  await speeds.getByRole("option", { name: "0.25x", exact: true }).click();
   await expect(page.locator("video")).toHaveJSProperty("playbackRate", 0.25);
   await page.getByRole("button", { name: "Preview", exact: true }).click();
   const preview = page.frameLocator('iframe[title="Live preview artikel"]');
-  await preview.getByLabel("Kecepatan pemutaran").selectOption("4");
+  await chooseSingleSelect(preview.getByRole("combobox", { name: "Kecepatan pemutaran", exact: true }), "4");
   await expect(preview.locator("video")).toHaveJSProperty("playbackRate", 4);
   await page.getByRole("dialog", { name: "Preview" }).getByRole("button", { name: "Tutup", exact: true }).click();
 
   await page.getByRole("button", { name: "Terbitkan", exact: true }).click();
   await expect(page.getByText("Artikel terbit", { exact: true })).toBeVisible();
   await page.goto("/p/" + post.permalink);
-  await page.getByLabel("Kecepatan pemutaran").selectOption("2.5");
+  await chooseSingleSelect(page.getByRole("combobox", { name: "Kecepatan pemutaran", exact: true }), "2.5");
   await expect(page.locator("video")).toHaveJSProperty("playbackRate", 2.5);
 });
 
@@ -1105,7 +1195,7 @@ test("Pustaka media mengelola seleksi, Undo, dan Trash", async ({ page }) => {
   await page.getByRole("button", { name: "List layout" }).click();
   await expect(page.getByRole("table")).toHaveCount(5);
   await page.getByRole("button", { name: "Filter", exact: true }).click();
-  await page.getByLabel("Jenis media").selectOption("image");
+  await chooseSingleSelect(page.getByRole("combobox", { name: "Jenis media", exact: true }), "image");
   await page.getByRole("button", { name: "Terapkan", exact: true }).click();
   await page.getByRole("button", { name: "Sort", exact: true }).click();
   await page.getByRole("button", { name: "Nama A–Z", exact: true }).click();
@@ -1163,7 +1253,7 @@ test("Pustaka media mengelola seleksi, Undo, dan Trash", async ({ page }) => {
     await page.route(`**/uploads/2026/12/${id}.mp4`, (route) => route.fulfill({ contentType: "video/mp4", body: clip }));
     await page.getByLabel("Cari media").fill("Video metadata " + id);
     await page.getByRole("button", { name: "Filter", exact: true }).click();
-    await page.getByLabel("Jenis media").selectOption("video");
+    await chooseSingleSelect(page.getByRole("combobox", { name: "Jenis media", exact: true }), "video");
     await page.getByRole("button", { name: "Terapkan", exact: true }).click();
     const row = page.getByRole("row").filter({ hasText: "Video metadata " + id });
     await expect(row).toContainText("96 × 64 px");
@@ -1334,7 +1424,7 @@ test("profil penulis menampilkan 12 artikel per halaman dan pencarian mengikuti 
     await keyword.fill("Xylophone");
     await keyword.press("Enter");
     await expect(page.locator("main article")).toHaveCount(0);
-    await page.getByRole("combobox", { name: "Cakupan pencarian" }).selectOption("all");
+    await chooseSingleSelect(page.getByRole("combobox", { name: "Cakupan pencarian" }), "all");
     await page.getByRole("button", { name: "Cari", exact: true }).click();
     await expect(page.locator("main article")).toHaveCount(1);
     await expect(page.getByRole("heading", { name: "Tutorial Xylophone" })).toBeVisible();
@@ -1466,7 +1556,7 @@ test("Coret-coretan tetap bisa diedit setelah disimpan dan terbaca di Stats", as
   await canvas.press("Shift+ArrowRight");
   await canvas.press("Shift+ArrowDown");
   await canvas.press("Space");
-  await paint.getByLabel("Template ukuran kanvas").selectOption("480x800");
+  await chooseSingleSelect(paint.getByRole("combobox", { name: "Template ukuran kanvas", exact: true }), "480x800");
   await expect(canvas).toHaveAttribute("width", "480");
   await expect(canvas).toHaveAttribute("height", "800");
   await paint.getByRole("button", { name: "Layar penuh", exact: true }).click();
@@ -1486,17 +1576,28 @@ test("Coret-coretan tetap bisa diedit setelah disimpan dan terbaca di Stats", as
   await expect(paint.getByRole("button", { name: "Bersihkan Kanvas" })).toBeEnabled();
   await expect(canvas).toHaveAttribute("height", "800");
   await paint.getByRole("button", { name: "Tutup", exact: true }).click();
-  await page.getByRole("link", { name: "Stats", exact: true }).click();
-  const chart = page.getByLabel("Tipe grafik");
-  for (const type of ["Line", "Area", "Pie/Donut", "Heatmap", "Bar"]) {
-    await chart.selectOption(type);
-    await expect(chart).toHaveValue(type);
+  await page.goto("/admin/stats");
+  const chart = page.getByRole("group", { name: "Tipe grafik" });
+  for (const type of ["Line", "Area", "Donut/Pie", "Heatmap", "Bar"]) {
+    const tab = chart.getByRole("button", { name: type, exact: true });
+    await tab.click();
+    await expect(tab).toHaveAttribute("aria-pressed", "true");
   }
-  await page.getByLabel("Status Artikel").selectOption("draft");
+  const month = page.getByTestId("stats-month-select");
+  await month.press("ArrowDown");
+  await expect(month).toHaveAttribute("aria-expanded", "true");
+  await month.press("End");
+  await expect(page.getByRole("option", { name: "Desember" })).toHaveAttribute("data-highlighted", "");
+  await month.press("Escape");
+  await expect(month).toHaveAttribute("aria-expanded", "false");
+  await chooseSingleSelect(page.getByRole("combobox", { name: "Status Artikel", exact: true }), "draft");
   await expect(page.getByRole("row").filter({ hasText: title })).toContainText("Draf");
-  const heatmap = page.locator("section").filter({ has: page.getByRole("heading", { name: /^Kalender aktivitas/ }) });
+  await expect(page.getByRole("link", { name: "Export CSV" })).toHaveAttribute("href", /[?&]status=draft/);
+  await chooseSingleSelect(page.getByTestId("stats-metric-select"), "posts");
+  await chart.getByRole("button", { name: "Heatmap" }).click();
+  const heatmap = page.getByRole("group", { name: /Grafik Heatmap/ });
   const day = new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeZone: "Asia/Jakarta" }).format(new Date());
   await heatmap.getByRole("button", { name: new RegExp("^" + day + ",") }).click();
-  await expect(page.getByRole("heading", { name: "Detail artikel · " + day })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Bersihkan periode/ })).toBeVisible();
   await expect(page.getByRole("row").filter({ hasText: title })).toBeVisible();
 });

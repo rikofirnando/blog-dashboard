@@ -136,11 +136,10 @@ export function RichEditor({ value, fileName, editable, canUpload, onChange, onU
             return true;
           }
           const toolbar = view.dom.closest("[data-rich-editor]")?.querySelector('[aria-label="Toolbar editor"]');
-          const tool = toolbar?.querySelector<HTMLElement>(`[aria-label="${shortcut}"]`);
+          const tool = toolbar?.querySelector<HTMLElement>(`button[aria-label="${shortcut}"]`);
           if (tool) {
             event.preventDefault();
-            if (tool instanceof HTMLSelectElement) tool.focus();
-            else if (tool.getAttribute("aria-haspopup")) { tool.focus(); tool.click(); }
+            if (tool.getAttribute("aria-haspopup")) { tool.focus(); tool.click(); }
             else tool.click();
             return true;
           }

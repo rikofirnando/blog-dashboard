@@ -1,3 +1,4 @@
+import { chooseSingleSelect } from "../support/single-select";
 import { socials } from "../../src/lib/site-social";
 import { randomUUID } from "node:crypto";
 import { gzipSync } from "node:zlib";
@@ -472,7 +473,7 @@ test("feedback dan pengajuan iklan membuat tautan notifikasi ke inbox", async ({
     await nav.getByRole("link", { name: "Feedback", exact: true }).click();
     await page.getByLabel("Nama", { exact: true }).fill("Pembaca Uji");
     await page.getByLabel("Email", { exact: true }).fill(email);
-    await page.getByLabel("Kategori Masukan").selectOption("Fitur Blog");
+    await chooseSingleSelect(page.getByRole("combobox", { name: "Kategori Masukan", exact: true }), "Fitur Blog");
     await page.getByLabel("Deskripsi Saran & Masukan").fill("Masukan bagi Blog Dashboard.");
     await page.getByRole("button", { name: "Kirim Feedback" }).click();
     await expect(page.getByText("Terima kasih. Kiriman Anda sudah diterima.")).toBeVisible();
@@ -493,7 +494,7 @@ test("feedback dan pengajuan iklan membuat tautan notifikasi ke inbox", async ({
     await page.getByLabel("Nama", { exact: true }).fill("Pengiklan Uji");
     await page.getByLabel("Email", { exact: true }).fill(email);
     await page.getByLabel("No. HP / WhatsApp").fill("081234567890");
-    await page.getByLabel("Posisi Penayangan Iklan").selectOption("right");
+    await page.locator("label").filter({ has: page.getByTestId("advertise-right-checkbox") }).click();
     await expect(page.locator("[data-slot-size]")).toHaveText("300 × 250 px / 300 × 600 px");
     await page.getByLabel("Deskripsi", { exact: true }).fill("Panduan jaringan. Tayang satu minggu.");
     await page.getByRole("button", { name: "Kirim Pengajuan" }).click();

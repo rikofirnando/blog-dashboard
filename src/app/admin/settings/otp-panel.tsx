@@ -1,5 +1,6 @@
 "use client";
 
+import { SingleSelect } from "@/components/ui/single-select";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -88,9 +89,9 @@ export function OtpSettingsPanel({ settings }: { settings: View }) {
       </ChannelCard>
       <ChannelCard title="WhatsApp Gateway" ready={settings.configured.whatsapp}>
         <form className="grid gap-2 text-sm" onSubmit={(event) => void run(event, "whatsapp")}>
-          <label>Provider<select className={field} name="provider" defaultValue={settings.whatsapp?.provider ?? "waha"}>
+          <label>Provider<SingleSelect className="mt-1 block min-w-0" name="provider" defaultValue={settings.whatsapp?.provider ?? "waha"}>
             <option value="waha">WAHA</option><option value="evolution">Evolution API</option><option value="webhook">Webhook generik</option>
-          </select></label>
+          </SingleSelect></label>
           <label>URL gateway<input className={field} type="url" name="url" defaultValue={settings.whatsapp?.url} /></label>
           <label>Nama session / instance<input className={field} name="instance" defaultValue={settings.whatsapp?.instance} /></label>
           <label>API key<input className={field} type="password" name="apiKey" autoComplete="new-password" placeholder={settings.whatsapp?.saved ? "Tersimpan" : undefined} /></label>

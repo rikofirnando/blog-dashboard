@@ -71,7 +71,7 @@ export function GET(request: Request, { params }: Props) {
               <input name="q" type="search" aria-label={en ? "Search term" : "Kata kunci pencarian"} maxLength={100}
                 defaultValue={search} placeholder={en ? "Search articles…" : "Cari artikel…"}
                 className="min-w-0 flex-1 rounded-s-lg bg-transparent px-3 py-2 text-sm text-ink placeholder:text-muted md:w-40" />
-              <select name="scope" aria-label={en ? "Search scope" : "Cakupan pencarian"} defaultValue={scope}
+              <select data-single-select data-select-size="sm" data-select-class="author-scope-trigger" name="scope" aria-label={en ? "Search scope" : "Cakupan pencarian"} defaultValue={scope}
                 className="author-search-scope min-w-0 max-w-[45%] shrink-0 border-s border-rule bg-card px-1 text-sm text-ink sm:px-2">
                 <option value="author">{en ? "This author" : "Penulis Ini"}</option>
                 <option value="all">{en ? "All authors" : "Semua Penulis"}</option>

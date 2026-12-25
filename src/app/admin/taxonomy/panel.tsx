@@ -4,13 +4,13 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { DataPopup, DeleteActions, RowAction, SelectAll, SortMenu, TableHeading } from "../data-controls";
+import { DataPopup, DeleteActions, ItemsCount, RowAction, SelectAll, SortMenu, TableHeading } from "../data-controls";
 import { Modal } from "@/components/ui/dialog";
 import { dashboardNumber } from "@/lib/dashboard-format";
 import { pageWindow } from "@/lib/pagination";
 import { CollectionTable, FilterChips } from "../ui/list";
 import { LoadState } from "../ui/feedback";
-import { Tabs } from "../ui/summary";
+import { AnimatedTabs } from "../ui/animated-tabs";
 import { useDashboardEnglish } from "../language";
 import type { TaxonomyKind, TaxonomySort } from "@/lib/article-input";
 import { ApiError, field, formText, request } from "../client";
@@ -23,6 +23,16 @@ const postFilter = { categories: "categoryId", tags: "tagId", series: "seriesId"
 const pageSize = 25;
 const sorts = [["name", "Nama A–Z"], ["name-desc", "Nama Z–A"], ["slug", "Slug A–Z"]] as const;
 const labels = { categories: "Kategori", tags: "Tag", series: "Seri" } satisfies Record<TaxonomyKind, string>;
+const englishLabels = { categories: "Categories", tags: "Tags", series: "Series" };
+
+export function TaxonomyTabs({ kind }: { kind: TaxonomyKind }) {
+  const en = useDashboardEnglish();
+  return <AnimatedTabs group="taxonomy-kind" label={en ? "Taxonomy type" : "Jenis taksonomi"} value={kind}
+    items={(Object.keys(labels) as TaxonomyKind[]).map(id => ({
+      id, label: en ? englishLabels[id] : labels[id], href: "/admin/taxonomy?tab=" + id,
+    }))} />;
+}
+
 export function TaxonomyPanel({ kind, rows, q, sort, allowed, canRestorePreset }: { kind: TaxonomyKind; rows: Row[]; q: string; sort: TaxonomySort; allowed: boolean; canRestorePreset: boolean }) {
   const router = useRouter();
   const en = useDashboardEnglish();
@@ -101,7 +111,6 @@ export function TaxonomyPanel({ kind, rows, q, sort, allowed, canRestorePreset }
     });
   }
 
-  const englishLabels = { categories: "Categories", tags: "Tags", series: "Series" };
   const label = en ? englishLabels[kind] : labels[kind];
 
   function openEditor(item: Row | null) {
@@ -111,9 +120,6 @@ export function TaxonomyPanel({ kind, rows, q, sort, allowed, canRestorePreset }
   }
 
   return <div className="min-w-0 space-y-4">
-    <Tabs label={en ? "Taxonomy type" : "Jenis taksonomi"} items={(Object.keys(labels) as TaxonomyKind[]).map(item => ({
-      label: en ? englishLabels[item] : labels[item], href: "/admin/taxonomy?tab=" + item, active: kind === item,
-    }))} />
     <div className="flex flex-wrap justify-end gap-2">
         <DataPopup label="Filter" icon="filter" disabled={locked}>{(close) => <form key={q} className="space-y-3" onSubmit={(event) => {
           event.preventDefault();
@@ -146,10 +152,12 @@ export function TaxonomyPanel({ kind, rows, q, sort, allowed, canRestorePreset }
     {(busy || pending) && <p role="status" className="text-muted">{en ? "Processing taxonomy…" : "Memproses taksonomi…"}</p>}
     {error && edit === undefined && <p role="alert" className="break-words text-[var(--ui-danger)]">{error}</p>}
     {message && <p role="status">{message}</p>}
-    <div className={(selection.length ? "ui-bulk " : "") + "flex flex-wrap items-center gap-2"}>
-      {allowed && <DeleteActions count={selection.length} disabled={locked} empty={!items.length} permanent total={items.length} itemLabel="item taksonomi"
-        onSelected={() => queue(selection)} onAll={() => queue(items.map(({ id }) => id))} />}
-      <span className="ml-auto rounded-full border border-rule bg-card px-3 py-1 text-sm text-muted">{dashboardNumber.format(items.length)} item</span>
+    <div data-testid="taxonomy-bulk-actions" className={(selection.length ? "ui-bulk " : "") + "flex flex-wrap items-center gap-2"}>
+      {allowed && <div className="flex flex-wrap items-center gap-2">
+        <DeleteActions showDeleteAll count={selection.length} disabled={locked} empty={!items.length} permanent total={items.length} itemLabel="item taksonomi"
+          onSelected={() => queue(selection)} onAll={() => queue(items.map(({ id }) => id))} />
+      </div>}
+      <ItemsCount count={items.length} />
     </div>
     {items.length > 0 && <CollectionTable label={label}><thead role="rowgroup"><tr role="row">
       {allowed && <th scope="col" aria-label="Seleksi"><SelectAll checked={allSelected} partial={!!selection.length}

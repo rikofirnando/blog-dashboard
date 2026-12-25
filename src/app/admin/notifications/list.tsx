@@ -1,5 +1,6 @@
 "use client";
 
+import { SingleSelect } from "@/components/ui/single-select";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -97,12 +98,12 @@ export function NotificationList({ items, filters, missing, now }: {
           timer.current = setTimeout(() => filter("q", value), 300);
         }} />
       </label>
-      <label className="text-sm">Filter<select className={field} value={type} onChange={(event) => changeType(event.currentTarget.value)}>
+      <label className="text-sm">Filter<SingleSelect className="mt-1 block min-w-0" value={type} onValueChange={nextValue => changeType(nextValue)}>
         <option value="">Semua</option><option value="unread">Belum Dibaca</option>
         <option value="registration">Pendaftaran Akun</option><option value="feedback">Feedback</option>
         <option value="ad_request">Pengajuan Iklan</option><option value="comment">Komentar</option>
         <option value="security">Keamanan &amp; Audit</option>
-      </select></label>
+      </SingleSelect></label>
       <Button variant="outline" disabled={busy || !(feed?.unread ?? items.some((item) => item.unread))} onClick={() => void update()}>
         <Icon name="check" />Tandai Semua Dibaca</Button>
       <DataPopup label={en ? "Notification actions" : "Aksi notifikasi"} disabled={busy}

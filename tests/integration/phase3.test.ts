@@ -26,6 +26,9 @@ import { getDb, getPool } from "../../src/db/client";
 import { categories, dashboardNotifications, media, postMedia, postRevisions, posts, schedulerRules, schedulerTasks, sessions, userPermissions, users } from "../../src/db/schema";
 import { nextRuleSlot } from "../../src/lib/scheduler-input";
 import { digest, newToken } from "../../src/server/auth/crypto";
+import { sessionToken } from "../../src/server/auth/http";
+import { requireSession } from "../../src/server/auth/session";
+import { countPostTabs } from "../../src/server/services/posts";
 import { bootstrapAdmin } from "../../src/server/services/bootstrap-admin";
 import { runSchedulerTask } from "../../src/server/services/scheduler";
 import { registerJobs } from "../../src/worker/jobs";
@@ -179,11 +182,18 @@ describe("Artikel Fase 3", () => {
     const redirect = await getRedirect(request("/p/" + post.permalink, "GET"), context({ permalink: post.permalink }));
     expect(redirect?.status).toBe(301);
     expect(redirect?.headers.get("Location")).toBe("/p/artikel-published-replaced");
+    const actor = await requireSession(sessionToken(request(postPath(post.id), "GET")));
+    const before = await countPostTabs(actor);
+    expect(before.all).toBe(before.published + before.scheduled + before.draft + before.archived);
     const trash = () => deletePost(request(postPath(post.id), "DELETE"), context({ id: post.id }));
     expect((await trash()).status).toBe(204);
+    const afterTrash = { ...before, all: before.all - 1, published: before.published - 1, trash: before.trash + 1 };
+    expect(await countPostTabs(actor)).toEqual(afterTrash);
     expect((await restore(request(postPath(post.id, "restore"), "POST"), context({ id: post.id }))).status).toBe(200);
+    expect(await countPostTabs(actor)).toEqual(before);
     expect((await trash()).status).toBe(204);
     expect((await deletePost(request(postPath(post.id) + "?permanent=true", "DELETE"), context({ id: post.id }))).status).toBe(204);
+    expect(await countPostTabs(actor)).toEqual({ ...afterTrash, trash: before.trash });
     expect(await getDb().select().from(posts).where(eq(posts.id, post.id))).toHaveLength(0);
   }, 25_000);
 

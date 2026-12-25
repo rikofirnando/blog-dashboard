@@ -1,5 +1,6 @@
 "use client";
 
+import { SingleSelect } from "@/components/ui/single-select";
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/ui/icon";
 import type { Resource } from "@/lib/resources";
@@ -211,29 +212,29 @@ export function ResourceList({ rows, downloads, en }: { rows: Row[]; downloads: 
           </button>
         ) : (
           <>
-            <select
+            <SingleSelect
               aria-label="Level"
-              className={field}
+              className="mt-1 block min-w-0"
               data-testid="interview-level-select"
               value={level}
-              onChange={(e) => setLevel(e.target.value)}
+              onValueChange={nextValue => setLevel(nextValue)}
             >
               <option value="">{t("Semua level", "All levels")}</option>
               <option value="junior">Junior</option>
               <option value="mid">Mid</option>
               <option value="senior">Senior</option>
-            </select>
-            <select
+            </SingleSelect>
+            <SingleSelect
               aria-label={t("Progres", "Progress")}
-              className={field}
+              className="mt-1 block min-w-0"
               data-testid="interview-progress-select"
               value={progress}
-              onChange={(e) => setProgress(e.target.value)}
+              onValueChange={nextValue => setProgress(nextValue)}
             >
               <option value="">{t("Semua", "All")}</option>
               <option value="new">{t("Belum dipelajari", "Not studied")}</option>
               <option value="done">{t("Sudah dikuasai", "Mastered")}</option>
-            </select>
+            </SingleSelect>
             <button className={secondary} data-testid="interview-expand-button" onClick={() => setOpen(visible.map((r) => r.id))}>
               {t("Buka semua", "Expand all")}
             </button>

@@ -1,5 +1,6 @@
 "use client";
 
+import { SingleSelect } from "@/components/ui/single-select";
 import { useState } from "react";
 import { Icon } from "@/components/ui/icon";
 import { Card } from "@/components/ui/surface";
@@ -62,9 +63,9 @@ export function ExportPanel({ rows, categories, filters, total, firstIndex }: {
     <Card>
       <form action="/admin/export" className="grid min-w-0 items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
         <label className="min-w-0 text-sm font-medium">Cari judul atau permalink<input className={field} type="search" name="q" maxLength={100} defaultValue={filters.q} /></label>
-        <label className="min-w-0 text-sm font-medium">Status<select className={field} name="status" defaultValue={filters.status ?? ""}>
+        <label className="min-w-0 text-sm font-medium">Status<SingleSelect className="mt-1 block min-w-0" name="status" defaultValue={filters.status ?? ""}>
           <option value="">Semua</option>{Object.entries(statuses).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-        </select></label>
+        </SingleSelect></label>
         <Select id="export-category-filter" label={en ? "Category" : "Kategori"} name="categoryId" values={[category]} onChange={([value]) => setCategory(value ?? "")}
           options={[{ value: "", label: en ? "All" : "Semua" }, ...categories.map(({ id, name }) => ({ value: id, label: name }))]} />
         <Action type="submit" variant="secondary" disabled={busy}><Icon name="search" />Cari</Action>
