@@ -593,12 +593,13 @@ test("daftar modal bisa mencari dan membatalkan Trash, lalu daftar utama menunta
   await card.hover();
   await expect(overlay).toHaveCSS("opacity", "1");
   await page.getByRole("button", { name: "List layout" }).click();
-  await expect(page.getByRole("columnheader", { name: "Actions" })).toHaveCSS("text-align", "left");
-  await page.getByRole("button", { name: "Hapus Undo khusus e2e", exact: true }).click();
+  await expect(page.getByRole("columnheader", { name: "Aksi" })).toHaveCSS("text-align", "left");
+  await page.getByRole("button", { name: "Aksi lainnya untuk Undo khusus e2e", exact: true }).click();
+  await page.getByRole("button", { name: "Pindahkan ke Sampah", exact: true }).click();
   await page.getByRole("button", { name: "Ya, Hapus", exact: true }).click();
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await page.getByRole("columnheader").getByRole("checkbox", { name: "Select All" }).click();
-  await page.getByRole("button", { name: "Hapus Semua", exact: true }).click();
+  await page.getByRole("button", { name: "Hapus semua", exact: true }).click();
   const confirm = page.getByRole("dialog", { name: "Hapus semua item?" });
   await expect(confirm).toContainText("Konfirmasi Tahap 1 dari 2");
   await confirm.getByRole("button", { name: "Lanjutkan" }).click();
@@ -606,7 +607,7 @@ test("daftar modal bisa mencari dan membatalkan Trash, lalu daftar utama menunta
   await page.keyboard.press("Escape");
   await expect(confirm).toBeHidden();
   await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeHidden();
-  await page.getByRole("button", { name: "Hapus Semua", exact: true }).click();
+  await page.getByRole("button", { name: "Hapus semua", exact: true }).click();
   await confirm.getByRole("button", { name: "Lanjutkan" }).click();
   await confirm.getByRole("button", { name: "Ya, Hapus", exact: true }).click();
   await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeVisible();
@@ -616,6 +617,59 @@ test("daftar modal bisa mencari dan membatalkan Trash, lalu daftar utama menunta
   }).not.toBeNull();
   await page.goto("/admin/posts?trash=true&q=Undo+khusus+e2e");
   await expect(page.getByRole("link", { name: "Undo khusus e2e", exact: true })).toBeVisible();
+});
+
+test("badge Artikel dan Sampah sinkron setelah menghapus dan memulihkan satu artikel", async ({ page }) => {
+  const title = "Siklus sampah " + randomUUID();
+  await create(page, title);
+  await page.goto("/admin/posts?q=" + encodeURIComponent(title));
+
+  const tabs = page.getByRole("navigation", { name: "Status artikel", exact: true });
+  const labels = ["Semua", "Terbit", "Terjadwal", "Draf", "Arsip", "Sampah"];
+  const badge = (label: string) => tabs.getByRole("link", { name: new RegExp("^" + label + " ") }).locator("span");
+  await expect(tabs.getByRole("link")).toHaveCount(labels.length);
+  const counts = await Promise.all(labels.map(async (label) => {
+    await expect(badge(label)).toHaveText(/^[0-9.]+$/);
+    return Number((await badge(label).innerText()).replaceAll(".", ""));
+  }));
+  expect(counts[0]).toBe(counts.slice(1, 5).reduce((sum, count) => sum + count, 0));
+  const expectCounts = async (expected: number[]) => {
+    for (const [index, label] of labels.entries()) {
+      await expect(badge(label)).toHaveText(new Intl.NumberFormat("id-ID").format(expected[index]));
+    }
+  };
+
+  const openTrash = () => tabs.getByRole("link", { name: /^Sampah / }).click();
+  const openAll = () => tabs.getByRole("link", { name: /^Semua / }).click();
+  await openTrash();
+  await expect(page.getByRole("heading", { name: "Sampah artikel" })).toBeVisible();
+  await expectCounts(counts);
+  await openAll();
+
+  await page.getByRole("button", { name: "Aksi lainnya untuk " + title, exact: true }).click();
+  await page.getByRole("button", { name: "Pindahkan ke Sampah", exact: true }).click();
+  await page.getByRole("button", { name: "Ya, Hapus", exact: true }).click();
+  const afterDelete = counts.map((count, index) => index === 0 || index === 3 ? count - 1 : index === 5 ? count + 1 : count);
+  await expectCounts(afterDelete);
+
+  await openTrash();
+  await expect(page.getByRole("heading", { name: "Sampah artikel" })).toBeVisible();
+  await expectCounts(afterDelete);
+  const actions = page.getByTestId("trash-bulk-actions").getByRole("button");
+  await expect(actions).toHaveText(["Pulihkan terpilih", "Hapus terpilih", "Hapus semua"]);
+  await expect(actions.nth(0)).toBeDisabled();
+  await expect(actions.nth(1)).toBeDisabled();
+  await expect(actions.nth(2)).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Daftar artikel", exact: true })).toHaveCount(0);
+  await page.getByRole("checkbox", { name: "Pilih " + title, exact: true }).check();
+  await expect(actions).toHaveText(["Pulihkan terpilih (1)", "Hapus terpilih (1)", "Hapus semua"]);
+  await actions.nth(0).click();
+  await expectCounts(counts);
+  await expect(actions.nth(2)).toBeDisabled();
+
+  await openAll();
+  await expect(page.getByRole("link", { name: title, exact: true })).toBeVisible();
+  await expectCounts(counts);
 });
 
 test("riwayat menyusun Add, Autosave, Delete dan Restore dengan diff bernomor", async ({ page }) => {

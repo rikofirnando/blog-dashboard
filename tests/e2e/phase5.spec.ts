@@ -421,7 +421,7 @@ test("Taksonomi menyediakan Filter, Sort, dan Tambah pada setiap tab", async ({ 
     await page.goto("/admin/taxonomy");
     for (const label of ["Kategori", "Tag", "Seri"]) {
       await page.getByRole("link", { name: label, exact: true }).click();
-      await page.getByRole("button", { name: "Sort", exact: true }).click();
+      await page.getByRole("button", { name: "Urutkan", exact: true }).click();
       await page.getByRole("button", { name: "Nama Z–A", exact: true }).click();
       await expect(page).toHaveURL(/sort=name-desc/);
       await page.getByRole("button", { name: "Filter", exact: true }).click();
@@ -430,16 +430,19 @@ test("Taksonomi menyediakan Filter, Sort, dan Tambah pada setiap tab", async ({ 
       const results = page.getByRole("table").locator("tbody tr");
       await expect(results).toHaveCount(1);
       await expect(results.first()).toContainText(prefix);
-      await expect(page.getByRole("columnheader", { name: "No." })).toHaveCSS("text-align", "left");
+      const bulkActions = page.getByTestId("taxonomy-bulk-actions").getByRole("button");
+      await expect(bulkActions).toHaveText(["Hapus terpilih", "Hapus semua"]);
+      await expect(bulkActions.nth(0)).toBeDisabled();
+      await expect(bulkActions.nth(1)).toBeEnabled();
       const relatedLink = results.first().getByRole("link", { name: /^Lihat artikel/ });
-      await expect(results.first().getByRole("cell").nth(5)).toHaveText("1");
+      await expect(results.first().getByRole("cell").nth(4)).toHaveText("1");
       await relatedLink.click();
       await expect(page.getByRole("link", { name: related.title, exact: true })).toBeVisible();
       await page.goBack();
       await expect(results).toHaveCount(1);
       await page.getByRole("columnheader").getByRole("checkbox", { name: "Select All" }).check();
-      await expect(page.getByRole("button", { name: "Hapus Terpilih (1)" })).toBeEnabled();
-      await page.getByRole("button", { name: "Hapus Terpilih (1)" }).click();
+      await expect(page.getByRole("button", { name: "Hapus terpilih (1)" })).toBeEnabled();
+      await page.getByRole("button", { name: "Hapus terpilih (1)" }).click();
       await page.getByRole("button", { name: "Ya, Hapus", exact: true }).click();
       await expect(results).toHaveCount(0);
       await page.getByRole("button", { name: "Undo", exact: true }).click();
