@@ -74,6 +74,12 @@
     timeline.append(seek, time);
     bar.append(play, timeline, mute, volume, rate, fullscreen, status);
     video.after(bar);
+    rate.dataset.selectSize = "sm";
+    rate.dataset.selectClass = "article-speed-trigger";
+    let rateControl;
+    void import("/code-tools/single-select.js").then(({ mountSingleSelect }) => {
+      if (rate.isConnected) rateControl = mountSingleSelect(rate);
+    }).catch(() => { /* Keep the native speed control. */ });
 
     function changePlayback() {
       if (video.paused) {
@@ -105,7 +111,10 @@
       mute.setAttribute("aria-label", mute.title);
       volume.value = String(video.muted ? 0 : video.volume);
     }
-    function syncRate() { rate.value = String(video.playbackRate); }
+    function syncRate() {
+      rate.value = String(video.playbackRate);
+      rateControl?.sync();
+    }
     function syncLanguage() {
       [playLabel, pauseLabel, positionLabel, volumeLabel, muteLabel, unmuteLabel, speedLabel, fullscreenLabel, errorLabel] = translated(video);
       bar.setAttribute("aria-label", speedLabel === labels.en[6] ? "Video controls" : "Kontrol pemutaran video");

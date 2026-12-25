@@ -1,5 +1,6 @@
 "use client";
 
+import { SingleSelect } from "@/components/ui/single-select";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { lazy, Suspense, useEffect, useState, useTransition, type FormEvent } from "react";
@@ -157,17 +158,17 @@ function RuleForm({ rule, busy, setBusy, onSaved, onCancel }:
     <form onSubmit={save} onChange={() => setPreview(undefined)} className="space-y-3">
       <label className="block">Nama rule<input name="name" className={field} defaultValue={rule.name} maxLength={80} required /></label>
       <div className="grid gap-3 sm:grid-cols-2">
-        <label>Frekuensi posting<select className={field} value={period} onChange={(event) => setPeriod(event.target.value as keyof typeof periods)}>
+        <label>Frekuensi posting<SingleSelect className="mt-1 block min-w-0" value={period} onValueChange={nextValue => setPeriod(nextValue as keyof typeof periods)}>
           {Object.entries(periods).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-        </select></label>
+        </SingleSelect></label>
         <label>Jumlah kali<input className={field} type="number" min={1} max={maxRuleSlots}
           value={count} onChange={(event) => setCount(event.target.value)} required /></label>
       </div>
       {!once && !calendar && <>
-        <label className="block">Frekuensi hari<select className={field} value={preset} onChange={(event) => setPreset(event.target.value)}>
+        <label className="block">Frekuensi hari<SingleSelect className="mt-1 block min-w-0" value={preset} onValueChange={nextValue => setPreset(nextValue)}>
           <option value="daily">Setiap Hari</option><option value="weekday">Weekday</option>
           <option value="weekend">Weekend</option><option value="days">Pilih Hari Tertentu</option>
-        </select></label>
+        </SingleSelect></label>
         {preset !== "daily" && <fieldset className="flex flex-wrap gap-3" key={preset}><legend className="mb-1 text-sm">Hari</legend>
           {days.map(([number, label]) => <label key={number} className="flex items-center gap-1 text-sm">
             <input type="checkbox" name="days" value={number} disabled={preset !== "days"}
@@ -182,9 +183,9 @@ function RuleForm({ rule, busy, setBusy, onSaved, onCancel }:
         const day = time && "day" in time && typeof time.day === "number" ? time.day : eligibleDays[index % eligibleDays.length][0];
         return <fieldset key={index} className="grid grid-cols-2 gap-3">
           {slotCount > 1 && <legend className="text-sm text-muted">Slot {index + 1}</legend>}
-          {weekly && <label className="col-span-2">Hari slot {index + 1}<select key={preset} name={"day" + index} className={field} defaultValue={day}>
+          {weekly && <label className="col-span-2">Hari slot {index + 1}<SingleSelect key={preset} name={"day" + index} className="mt-1 block min-w-0" defaultValue={day}>
             {eligibleDays.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select></label>}
+          </SingleSelect></label>}
           {period === "monthly" && <fieldset className="col-span-2 rounded-md border border-rule p-2">
             <legend className="px-1 text-sm font-semibold">Tanggal</legend>
             <div className="grid grid-cols-7 gap-1 sm:grid-cols-11">
@@ -215,9 +216,9 @@ function RuleForm({ rule, busy, setBusy, onSaved, onCancel }:
         setPreview(undefined);
         setCount(String(slotCount + 1));
       }}>Tambah jam</Action>
-      <label className="block">Target<select className={field} value={target} onChange={(e) => setTarget(e.target.value as Rule["target"])}>
+      <label className="block">Target<SingleSelect className="mt-1 block min-w-0" value={target} onValueChange={nextValue => setTarget(nextValue as Rule["target"])}>
         <option value="publish">Publikasi Artikel Terjadwal</option><option value="social">Posting Sosial Media</option><option value="both">Keduanya</option>
-      </select></label>
+      </SingleSelect></label>
       {target !== "publish" && <>
         <fieldset><legend className="mb-2 text-sm">Platform</legend>
           <div className="grid grid-cols-[repeat(auto-fit,minmax(2.75rem,1fr))] gap-2">
@@ -234,9 +235,9 @@ function RuleForm({ rule, busy, setBusy, onSaved, onCancel }:
           })}
           </div>
         </fieldset>
-        <label className="block">Format<select className={field} name="format" defaultValue={rule.format}>
+        <label className="block">Format<SingleSelect className="mt-1 block min-w-0" name="format" defaultValue={rule.format}>
           <option value="post">Postingan</option><option value="story">Story</option><option value="both">Postingan &amp; Story</option>
-        </select></label>
+        </SingleSelect></label>
       </>}
       <fieldset><legend className="mb-1 text-sm font-medium">Status</legend>
         <label className="flex items-center gap-2"><input name="active" type="checkbox" defaultChecked={rule.active} /> Aktif</label>
@@ -458,10 +459,11 @@ export function SchedulerPanel({ rules, articles, tasks, socialAvailable, focus,
     <Modal open={!!assigning} onOpenChange={(open) => { if (!open) setAssigning(undefined); }} dismissible={!busy}
       title="Jadwalkan Artikel" description={assigning ? "Rule " + assigning.name : "Pilih artikel untuk rule ini."}>
       {assigning && (candidates.length ? <form className="space-y-3" onSubmit={(event) => void assign(event)}>
-        <label className="block">Artikel<select name="postId" aria-label="Artikel" className={field} defaultValue="" required>
+        <label className="block">Artikel<SingleSelect name="postId" aria-label="Artikel" className="mt-1 block min-w-0" defaultValue="" required
+          searchable>
           <option value="" disabled>Pilih artikel</option>
           {candidates.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
-        </select></label>
+        </SingleSelect></label>
         {assignmentError && <p role="alert" className="text-sm text-[var(--color-danger)]">{assignmentError}</p>}
         <Action type="submit" loading={busy}>Jadwalkan artikel</Action>
       </form> : <p className="text-sm text-muted">Belum ada artikel yang dapat dijadwalkan pada rule ini.</p>)}

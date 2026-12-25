@@ -1,4 +1,5 @@
 "use client";
+import { SingleSelect } from "@/components/ui/single-select";
 import Link from "next/link";
 import { useEffect, useState, type MouseEvent } from "react";
 import { slug } from "@/lib/article-input";
@@ -24,10 +25,10 @@ type Props = {
 
 function SelectOption({ label, value, list, onChange }:
   { label: string; value?: string | null; list: Option[]; onChange: (value: string | null) => void }) {
-  return <label className="grid min-w-0 gap-2">{label}<select aria-label={label} className={field} value={value ?? ""} onChange={(e) => onChange(e.target.value || null)}>
+  return <label className="grid min-w-0 gap-2">{label}<SingleSelect aria-label={label} className="mt-1 block min-w-0" value={value ?? ""} onValueChange={nextValue => onChange(nextValue || null)}>
     <option value="">Pilih {label.toLowerCase()}</option>
     {list.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-  </select></label>;
+  </SingleSelect></label>;
 }
 
 function Tags({ values, onChange }: { values: Tag[]; onChange: (values: Tag[]) => void }) {
@@ -147,10 +148,10 @@ export function SettingsSidebar({ draft, saved, date, onDate, onChange, editable
         {draft.seriesId && <label className="grid min-w-0 gap-2">Urutan seri<input className={field} type="number" min={1} max={32767}
           value={draft.seriesOrder ?? ""} onChange={(e) => onChange({ seriesOrder: Number(e.target.value) || null })} /></label>}
         <PublicationPicker value={date} onChange={onDate} />
-        <label className="grid min-w-0 gap-2">Bahasa<select className={field} value={draft.language}
-          onChange={(e) => onChange({ language: e.target.value as Draft["language"] })}>
+        <label className="grid min-w-0 gap-2">Bahasa<SingleSelect className="mt-1 block min-w-0" value={draft.language}
+          onValueChange={nextValue => onChange({ language: nextValue as Draft["language"] })}>
           <option value="id">Indonesia</option><option value="en">English</option>
-        </select></label>
+        </SingleSelect></label>
         {saved && translation && <p>Terjemahan <Link href={`/admin/posts/${translation.id}`} className="text-accent underline">{translation.label}</Link></p>}
         <CoverManager id={draft.coverMediaId} alt={draft.coverAlt} editable={editable} canUpload={canUpload}
           onChange={onChange} onUploadState={onCoverUpload} />
@@ -165,11 +166,11 @@ export function SettingsSidebar({ draft, saved, date, onDate, onChange, editable
           <label className="flex gap-2"><input type="checkbox" checked={draft.noindex}
             onChange={(e) => onChange({ noindex: e.target.checked })} /> Jangan indeks (noindex)</label>
         </div>
-        <label className="grid min-w-0 gap-2">Komentar<select className={field} value={draft.commentMode}
-          onChange={(e) => onChange({ commentMode: e.target.value as Draft["commentMode"] })}>
+        <label className="grid min-w-0 gap-2">Komentar<SingleSelect className="mt-1 block min-w-0" value={draft.commentMode}
+          onValueChange={nextValue => onChange({ commentMode: nextValue as Draft["commentMode"] })}>
           <option value="allow">Izinkan komentar</option><option value="disallow_show">Tutup dan tampilkan yang ada</option>
           <option value="disallow_hide">Tutup dan sembunyikan yang ada</option>
-        </select></label>
+        </SingleSelect></label>
         {any && saved && <SelectOption label="Penulis" value={draft.authorId ?? saved.authorId} list={authors}
           onChange={(authorId) => onChange({ authorId: authorId ?? undefined })} />}
         <label className="flex gap-2"><input type="checkbox" checked={draft.isFeatured}

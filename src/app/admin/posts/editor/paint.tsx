@@ -1,5 +1,6 @@
 "use client";
 
+import { SingleSelect } from "@/components/ui/single-select";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { Button } from "@/components/ui/button";
@@ -302,30 +303,30 @@ export function PaintDialog({ initial = empty, initialAlt = "", save, close }: {
                 className="size-6 rounded-full border border-rule outline-offset-2 aria-pressed:outline aria-pressed:outline-2 aria-pressed:outline-focus" style={{ background: entry }} />)}
             </div>
             <label className="flex items-center gap-2">Ketebalan <input type="range" min={1} max={32} value={width} onChange={(event) => setWidth(Number(event.target.value))} />{width}</label>
-            <label className="flex items-center gap-2">Latar<select className="rounded border border-rule bg-card p-1" disabled={imageBusy} value={value.background}
-              onChange={(event) => commit({ ...value, background: event.target.value as Sketch["background"], backgroundColor: undefined })}>
+            <label className="flex items-center gap-2">Latar<SingleSelect size="sm" className="inline-block min-w-0 max-w-full" disabled={imageBusy} value={value.background}
+              onValueChange={nextValue => commit({ ...value, background: nextValue as Sketch["background"], backgroundColor: undefined })}>
               {sketchBackgrounds.map((entry) => <option key={entry} value={entry}>{backgrounds[entry]}</option>)}
-            </select></label>
+            </SingleSelect></label>
           </div>
           {tool === "text" && <div className="flex flex-wrap items-end gap-2 text-sm">
             <label className="min-w-40 flex-1">Teks<input className={field} value={text} maxLength={120} onChange={(event) => setText(event.target.value)} /></label>
-            <label>Ukuran font<select className={field} value={fontSize} onChange={(event) => setFontSize(Number(event.target.value))}>
+            <label>Ukuran font<SingleSelect className="mt-1 block min-w-0" value={fontSize} onValueChange={nextValue => setFontSize(Number(nextValue))}>
               {[12, 16, 20, 24, 32, 48, 64, 96, 120].map((entry) => <option key={entry}>{entry}</option>)}
-            </select></label>
-            <label>Gaya font<select className={field} value={font} onChange={(event) => setFont(event.target.value as typeof font)}>
+            </SingleSelect></label>
+            <label>Gaya font<SingleSelect className="mt-1 block min-w-0" value={font} onValueChange={nextValue => setFont(nextValue as typeof font)}>
               {["sans-serif", "serif", "monospace"].map((entry) => <option key={entry}>{entry}</option>)}
-            </select></label>
+            </SingleSelect></label>
             <Button variant={bold ? "default" : "outline"} title="Tebal" aria-label="Tebal" aria-pressed={bold} onClick={() => setBold(!bold)}><Icon name="bold" /></Button>
             <Button variant={italic ? "default" : "outline"} title="Miring" aria-label="Miring" aria-pressed={italic} onClick={() => setItalic(!italic)}><Icon name="italic" /></Button>
           </div>}
           <div className="flex flex-wrap items-end gap-2 text-sm">
-            <label>Template ukuran kanvas<select className={field} value={`${canvasWidth}x${canvasHeight}`} disabled={imageBusy} onChange={(event) => {
-              const [w, h] = event.target.value.split("x").map(Number);
+            <label>Template ukuran kanvas<SingleSelect className="mt-1 block min-w-0" value={`${canvasWidth}x${canvasHeight}`} disabled={imageBusy} onValueChange={nextValue => {
+              const [w, h] = nextValue.split("x").map(Number);
               size(w, h);
             }}>
               {!sketchSizes.some(([, w, h]) => w === canvasWidth && h === canvasHeight) && <option value={`${canvasWidth}x${canvasHeight}`}>Kustom</option>}
               {sketchSizes.map(([label, w, h]) => <option key={label} value={`${w}x${h}`}>{label} {w}×{h}</option>)}
-            </select></label>
+            </SingleSelect></label>
             {(["Lebar (px)", "Tinggi (px)"] as const).map((label, index) => <label key={label} className="w-24">{label}
               <input key={index ? canvasHeight : canvasWidth} className={field} type="number" min={sketchMin} max={sketchMax}
                 defaultValue={index ? canvasHeight : canvasWidth} disabled={imageBusy}

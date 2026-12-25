@@ -1,4 +1,5 @@
 "use client";
+import { SingleSelect } from "@/components/ui/single-select";
 import type { CommentAuthor, CommentThread } from "@/lib/editor-comments";
 import type { Editor } from "@tiptap/react";
 import { useState, type FormEvent } from "react";
@@ -204,12 +205,12 @@ function ExistingToolDialog({ panel, editor, close, canUpload, upload, insertAss
       </>}
       {panel === "embed" && <>
         <label className="block">URL video<input className={field} name="src" type="url" required maxLength={2048} /></label>
-        <label className="block">Rasio<select className={field} name="ratio">
+        <label className="block">Rasio<SingleSelect className="mt-1 block min-w-0" name="ratio">
           <option value="16/9">16:9</option><option value="4/3">4:3</option><option value="9/16">9:16</option>
-        </select></label>
-        <label className="block">Ukuran embed<select className={field} name="size">
+        </SingleSelect></label>
+        <label className="block">Ukuran embed<SingleSelect className="mt-1 block min-w-0" name="size">
           <option value="100">Penuh 100%</option><option value="75">Sedang 75%</option><option value="50">Kecil 50%</option>
-        </select></label>
+        </SingleSelect></label>
       </>}
       {panel === "pdf" && <>
         {canUpload && <label className="block">File PDF dari perangkat<input type="file" className={field} accept="application/pdf,.pdf"

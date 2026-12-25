@@ -267,7 +267,10 @@ Buat sekali, pakai di semua halaman. Setiap komponen interaktif punya state: def
 
 - ≤7 pilihan: select. Lebih: **combobox yang bisa dicari** (kategori ada 103).
 - Tinggi popup maksimal 320px dengan scroll, lebar minimal selebar pemicu, pindah ke atas kalau ruang bawah kurang.
-- Keyboard: panah, Enter, Esc, ketik untuk mencari. Pilihan aktif diberi tanda centang.
+- Keyboard: panah, Home, End, Enter, Space, Esc, dan ketik untuk lompat ke opsi. Pilihan tersimpan diberi tanda centang.
+- Gunakan [SingleSelect](../../src/components/ui/single-select.tsx) untuk satu pilihan. Halaman publik tanpa hidrasi memakai [implementasi yang sama](../../src/components/ui/single-select-dom.ts) dengan fallback HTML native, sehingga nilai form dan navigasi GET tetap bekerja.
+- Trigger dan opsi yang disorot memakai biru solid dengan teks putih. Pada mode gelap, pakai biru tua Ocean Blue untuk fill; primary yang lebih terang tetap dipakai untuk aksen pilihan.
+- Native multi-select dan kontrol latihan QA tidak ikut dimigrasikan.
 - Multi-select memakai chip, batas ditampilkan (tag maks 10).
 
 ### 4.6 Tanggal dan waktu

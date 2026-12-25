@@ -1,5 +1,6 @@
 "use client";
 
+import { SingleSelect } from "@/components/ui/single-select";
 import { useState, type FormEvent } from "react";
 import { Icon } from "@/components/ui/icon";
 import { Button } from "@/components/ui/button";
@@ -81,9 +82,9 @@ export function RegisterForm({ invite, telegram }: { invite?: string; telegram: 
         <p className="mt-1 text-xs text-muted" id="telegram-guide">Tekan Start di bot blog. Verifikasi email sebelum memakai Telegram untuk masuk.</p>
       </div>}
     </div>
-    <label className="block">Peran atau minat kontribusi<span className="relative mt-1 block"><span className="pointer-events-none absolute left-3 top-3 text-muted"><Icon name="person" small /></span><select data-testid="register-contribution-select" name="contribution" className={field + " pl-9"}>
+    <label className="block">Peran atau minat kontribusi<SingleSelect data-testid="register-contribution-select" name="contribution" className="mt-1 block min-w-0">
       {Object.entries(contribution).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-    </select></span></label>
+    </SingleSelect></label>
     <label className="block">Alasan mendaftar<span className="relative mt-1 block"><span className="pointer-events-none absolute left-3 top-3 text-muted"><Icon name="edit" small /></span><textarea data-testid="register-reason-input" name="reason" className={field + " pl-9"} rows={3} minLength={4} maxLength={1000} required /></span></label>
     <label hidden aria-hidden="true">Website<input name="website" tabIndex={-1} autoComplete="off" /></label>
     <CaptchaField key={revision} onReady={setReady} />

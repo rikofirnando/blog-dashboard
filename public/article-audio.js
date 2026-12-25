@@ -63,6 +63,12 @@
       settings.append(speed, mute, volume);
       controls.append(play, timeline, settings, status);
       this.append(controls);
+      speed.dataset.selectSize = "sm";
+      speed.dataset.selectClass = "article-speed-trigger";
+      let speedControl;
+      void import("/code-tools/single-select.js").then(({ mountSingleSelect }) => {
+        if (speed.isConnected) speedControl = mountSingleSelect(speed);
+      }).catch(() => { /* Keep the native speed control. */ });
       audio.hidden = true;
 
       function syncProgress() {
@@ -78,6 +84,7 @@
         describe(play, audio.paused ? t.play : t.pause);
         play.textContent = audio.paused ? "▶" : "❚❚";
         speed.value = String(audio.playbackRate);
+        speedControl?.sync();
       }
 
       function syncVolume() {

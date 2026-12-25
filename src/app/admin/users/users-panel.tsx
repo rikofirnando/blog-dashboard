@@ -1,5 +1,6 @@
 "use client";
 
+import { SingleSelect } from "@/components/ui/single-select";
 import { useEffect, useState, type FormEvent } from "react";
 import { permissionCatalog, permissionGroups, rolePresets, type Permission } from "@/lib/permissions";
 import { approvalPresets } from "@/lib/modern-auth";
@@ -52,14 +53,14 @@ function Grants({ actor, initial, initialSuper = false, canSetSuper = false }: {
   return <fieldset className="space-y-3">
     <legend className="font-semibold">Izin akses</legend>
     <div className="flex flex-wrap items-end gap-2">
-      <label>Preset peran<select className={field} value={role} onChange={(event) => {
-        const role = event.target.value as Role;
+      <label>Preset peran<SingleSelect className="mt-1 block min-w-0" value={role} onValueChange={nextValue => {
+        const role = nextValue as Role;
         setRole(role);
         if (role !== "Custom Role") setSelected(rolePresets[role].filter(allowed));
         if (canSetSuper) setSuperAdmin(role === "Super Admin");
       }}>
         {(Object.keys(rolePresets) as Role[]).filter((entry) => entry !== "Super Admin" || initialSuper || canSetSuper).map((entry) => <option key={entry}>{entry}</option>)}
-      </select></label>
+      </SingleSelect></label>
       <Button variant="outline" onClick={() => { setSelected(permissionCatalog.map(([code]) => code).filter(allowed)); setRole("Custom Role"); }}>Pilih Semua</Button>
       <Button variant="outline" onClick={() => { setSelected(initial); setSuperAdmin(initialSuper); setRole(initialSuper ? "Super Admin" : "Custom Role"); }}>Reset</Button>
     </div>
@@ -200,12 +201,12 @@ export function UsersPanel({ actor, dummyEnabled }: { actor: Actor; dummyEnabled
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h2 className="font-display text-xl font-bold">{tab === "dummy" ? "Daftar tester" : "Daftar pengguna"}</h2>
         <div className="flex flex-wrap gap-2">
-          <label className="text-sm">Peran<select className={field} value={roleFilter} onChange={(event) => setRoleFilter(event.target.value)}>
+          <label className="text-sm">Peran<SingleSelect className="mt-1 block min-w-0" value={roleFilter} onValueChange={nextValue => setRoleFilter(nextValue)}>
             <option value="">Semua peran</option>{Object.keys(rolePresets).map((role) => <option key={role}>{role}</option>)}
-          </select></label>
-          <label className="text-sm">Status<select className={field} value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+          </SingleSelect></label>
+          <label className="text-sm">Status<SingleSelect className="mt-1 block min-w-0" value={statusFilter} onValueChange={nextValue => setStatusFilter(nextValue)}>
             <option value="">Semua status</option>{Object.entries(accountStatuses).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-          </select></label>
+          </SingleSelect></label>
         </div>
       </div>
       <ul className="grid gap-3 xl:grid-cols-2">
@@ -247,9 +248,9 @@ export function UsersPanel({ actor, dummyEnabled }: { actor: Actor; dummyEnabled
       {account.canEdit && <>
         <form method="post" key={`${account.id}-${revision}`} className="space-y-4" onSubmit={update}>
           <label className="block">Nama<input className={field} name="name" defaultValue={account.name} maxLength={120} required /></label>
-          {account.id !== actor.id && <label className="block">Status akun<select className={field} name="active" defaultValue={String(account.isActive)}>
+          {account.id !== actor.id && <label className="block">Status akun<SingleSelect className="mt-1 block min-w-0" name="active" defaultValue={String(account.isActive)}>
             <option value="true">{account.verified ? "Aktif" : "Menunggu Verifikasi"}</option><option value="false">Suspended / Nonaktif</option>
-          </select></label>}
+          </SingleSelect></label>}
           {actor.superAdmin && !account.isDummy && <label className="block">Nomor login HP / WhatsApp
             <input className={field} type="tel" name="authPhone" defaultValue={account.phoneNumber ?? ""} />
             <span className="text-sm text-muted">{account.phoneNumberVerified ? "Nomor terverifikasi" : "Nomor belum terverifikasi"}</span>

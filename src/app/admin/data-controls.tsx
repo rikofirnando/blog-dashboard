@@ -6,6 +6,7 @@ import { Ellipsis } from "lucide-react";
 import { dashboardNumber } from "@/lib/dashboard-format";
 import { useDashboardEnglish } from "./language";
 import { useConfirmDelete } from "./confirm-delete";
+import { SingleSelect } from "@/components/ui/single-select";
 import { Button } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
 
@@ -78,12 +79,10 @@ export function DataPopup({ label, testId, icon, triggerContent, triggerClass, d
 export function SortMenu({ value, options, onChange, disabled }:
   { value: string; options: readonly (readonly [string, string])[]; onChange: (value: string) => void; disabled?: boolean }) {
   const en = useDashboardEnglish();
-  return <DataPopup label={en ? "Sort" : "Urutkan"} icon="sort" disabled={disabled}>{(close) => options.map(([key, label]) =>
-    <Button key={key} variant="ghost" className="w-full justify-start" aria-pressed={value === key} onClick={() => {
-      onChange(key);
-      close();
-    }}><span aria-hidden="true" className="w-4">{value === key && <Icon name="check" small />}</span>{label}</Button>)}
-  </DataPopup>;
+  return <SingleSelect size="sm" aria-label={en ? "Sort" : "Urutkan"} disabled={disabled} value={value} notifyOnReselect
+    onValueChange={onChange} className="inline-block min-w-0 max-w-full">
+    {options.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+  </SingleSelect>;
 }
 
 export type DataLayout = "list" | "grid";

@@ -1,3 +1,4 @@
+import { chooseSingleSelect } from "../support/single-select";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -73,10 +74,10 @@ test("AC-P1 lima mode dan snapshot isi preview yang sama setelah publish", async
   const { width, height } = (await outer.boundingBox())!;
   const sameFrame = async () => expect(await outer.boundingBox()).toMatchObject({ width, height });
   for (const zoom of ["85", "55", "100"]) {
-    await page.getByLabel("Zoom").selectOption(zoom);
+    await chooseSingleSelect(page.getByRole("combobox", { name: "Zoom", exact: true }), zoom);
     await sameFrame();
   }
-  await page.getByLabel("Zoom").selectOption("70");
+  await chooseSingleSelect(page.getByRole("combobox", { name: "Zoom", exact: true }), "70");
   await page.getByRole("button", { name: "Tablet", exact: true }).click();
   await expect(iframe).toHaveAttribute("width", "768");
   await expect(iframe).toHaveAttribute("height", "1024");
@@ -120,7 +121,7 @@ test("AC-P1 lima mode dan snapshot isi preview yang sama setelah publish", async
   await frame.getByLabel("Jam dan menit (WIB)").fill("14:30");
   await frame.getByRole("button", { name: "Jadwalkan", exact: true }).click();
   await expect(frame.getByRole("status")).toHaveText("Posting sosial dijadwalkan.");
-  await page.getByLabel("Bahasa preview").selectOption("en");
+  await chooseSingleSelect(page.getByRole("combobox", { name: "Bahasa preview", exact: true }), "en");
   await expect(frame.locator("html")).toHaveAttribute("lang", "en");
 
   await page.getByRole("button", { name: "Share preview" }).click();
@@ -291,10 +292,10 @@ test("Scheduler mengelola rule dan memasukkan draf ke slot WIB", async ({ page }
   await page.getByRole("button", { name: "Tambah rule" }).click();
   const card = page.getByRole("dialog", { name: "Tambah rule" });
   await card.getByLabel("Nama rule").fill(ruleName);
-  await card.getByLabel("Frekuensi hari").selectOption("weekend");
+  await chooseSingleSelect(card.getByRole("combobox", { name: "Frekuensi hari", exact: true }), "weekend");
   await expect(card.getByLabel("Sabtu")).toBeChecked();
   await expect(card.getByLabel("Senin")).not.toBeChecked();
-  await card.getByLabel("Frekuensi hari").selectOption("days");
+  await chooseSingleSelect(card.getByRole("combobox", { name: "Frekuensi hari", exact: true }), "days");
   await card.getByLabel("Senin").check();
   await card.getByLabel("Jam (WIB)").fill("14");
   await card.getByLabel("Menit", { exact: true }).fill("30");
@@ -305,12 +306,12 @@ test("Scheduler mengelola rule dan memasukkan draf ke slot WIB", async ({ page }
   await expect(saved.getByRole("button")).toHaveCount(3);
   await saved.getByRole("button", { name: /Edit rule/ }).click();
   const edit = page.getByRole("dialog", { name: "Edit Rule" });
-  await expect(edit.getByLabel("Frekuensi hari")).toHaveValue("days");
-  await expect(edit.getByLabel("Menit", { exact: true })).toHaveValue("30");
+  await expect(edit.getByRole("combobox", { name: "Frekuensi hari" })).toHaveText("Pilih Hari Tertentu");
+  await expect(edit.getByRole("combobox", { name: "Menit", exact: true })).toHaveText("30");
   await edit.getByRole("button", { name: "Batal", exact: true }).click();
   await saved.getByRole("button", { name: /Jadwalkan artikel/ }).click();
   const assign = page.getByRole("dialog", { name: "Jadwalkan Artikel" });
-  await assign.getByLabel("Artikel", { exact: true }).selectOption({ label: title });
+  await chooseSingleSelect(assign.getByRole("combobox", { name: "Artikel", exact: true }), { label: title });
   await assign.getByRole("button", { name: "Jadwalkan artikel" }).click();
   const item = page.getByRole("row").filter({ hasText: title });
   await expect(item).toContainText("Menunggu");
@@ -381,19 +382,19 @@ test("artikel dapat dijadwalkan dalam satu batch dengan waktu WIB berbeda dan di
 
   await page.goto("/admin/export");
   await page.getByRole("searchbox", { name: "Cari judul atau permalink" }).fill(marker);
-  await page.getByRole("combobox", { name: "Status" }).selectOption("scheduled");
+  await chooseSingleSelect(page.getByRole("combobox", { name: "Status" }), "scheduled");
   await page.getByRole("button", { name: "Cari", exact: true }).click();
   await expect(page.getByRole("cell", { name: "Terjadwal", exact: true })).toHaveCount(2);
   await page.getByRole("checkbox", { name: "Pilih " + names[0], exact: true }).check();
   for (const [format, expected] of [["md", "title: " + names[0]], ["html", "<h1>" + names[0] + "</h1>"], ["pdf", "%PDF-"]]) {
-    await page.getByRole("combobox", { name: "Format file" }).selectOption(format);
+    await page.locator(`input[name="format"][value="${format}"]`).check();
     const download = page.waitForEvent("download");
     await page.getByRole("button", { name: "Export Terpilih (1)" }).click();
     const file = await download;
     expect(file.suggestedFilename()).toBe(created[0].permalink + "." + format);
     expect((await readFile((await file.path())!)).includes(expected)).toBe(true);
   }
-  await page.getByRole("combobox", { name: "Format file" }).selectOption("md");
+  await page.locator('input[name="format"][value="md"]').check();
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export Semua", exact: true }).click();
   const archive = await download;
@@ -480,9 +481,9 @@ test("iklan dari Pustaka Media tampil per posisi dan menghitung penutupan per ha
       await page.getByRole("button", { name: "Tambah banner" }).click();
       const form = page.getByRole("dialog", { name: "Tambah banner" });
       await form.getByLabel("Nama pengiklan").fill(name);
-      await form.getByLabel("Posisi").selectOption(position);
+      await chooseSingleSelect(form.getByRole("combobox", { name: "Posisi", exact: true }), position);
       if (position === "right") await form.getByLabel("URL tujuan").fill("https://example.test/iklan");
-      await form.getByRole("combobox", { name: "Gambar banner", exact: true }).selectOption(position === "right" ? rightAsset.id : asset.id);
+      await chooseSingleSelect(form.getByRole("combobox", { name: "Gambar banner", exact: true }), position === "right" ? rightAsset.id : asset.id);
       await form.getByRole("button", { name: "Simpan banner" }).click();
       await expect(form).toBeHidden();
     }

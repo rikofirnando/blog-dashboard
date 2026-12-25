@@ -1,4 +1,5 @@
 "use client";
+import { SingleSelect } from "@/components/ui/single-select";
 import Image from "next/image";
 import Link from "next/link";
 import Script from "next/script";
@@ -393,9 +394,9 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
             const values = new FormData(event.currentTarget);
             apply(String(values.get("kind") ?? ""), values.has("orphan"));
           }}>
-            <label className="block">Jenis media<select className={field} name="kind" defaultValue={kind}>
+            <label className="block">Jenis media<SingleSelect className="mt-1 block min-w-0" name="kind" defaultValue={kind}>
               {([["", "Semua"], ...categories] as const).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select></label>
+            </SingleSelect></label>
             {!trash && <label className="flex items-center gap-2"><input type="checkbox" name="orphan" defaultChecked={orphan} /> Tanpa referensi &gt;30 hari</label>}
             <div className="flex justify-end gap-2">
               <Button variant="ghost" onClick={() => apply("", false)}>Reset</Button><Button type="submit">Terapkan</Button>

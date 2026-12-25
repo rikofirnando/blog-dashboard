@@ -1,5 +1,6 @@
 "use client";
 
+import { SingleSelect } from "@/components/ui/single-select";
 import { useState } from "react";
 import { commentPreferences, defaultCommentSettings, type CommentSettings } from "@/lib/comment-settings";
 import { Button } from "@/components/ui/button";
@@ -62,9 +63,9 @@ export function ModerationSettings({ settings, disabled, save }: {
   }
   function choice<K extends "mode" | "linkPolicy" | "filterAction">(key: K, label: string, options: Record<CommentSettings[K], string>) {
     return <label className="flex flex-col gap-2 text-sm font-medium">{label}
-      <select className={field} value={values[key]} onChange={(event) => set(key, event.target.value as CommentSettings[K])}>
+      <SingleSelect className="mt-1 block min-w-0" value={values[key]} onValueChange={nextValue => set(key, nextValue as CommentSettings[K])}>
         {Object.entries(options).map(([id, name]) => <option key={id} value={id}>{String(name)}</option>)}
-      </select>
+      </SingleSelect>
     </label>;
   }
   function number(key: "maxDepth" | "closeAfterDays" | "cooldownSeconds" | "hourlyLimit" | "duplicateSeconds" | "maxLinks" | "minLength" | "maxLength",

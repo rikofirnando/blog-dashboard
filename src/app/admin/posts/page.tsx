@@ -1,3 +1,4 @@
+import { SingleSelect } from "@/components/ui/single-select";
 import { Suspense } from "react";
 import Link from "next/link";
 import { Pagination } from "@/components/ui/pagination";
@@ -8,7 +9,6 @@ import { hasPermission } from "@/server/auth/session";
 import { authorOptions } from "@/server/services/admin-workspace";
 import { countPosts, listPosts } from "@/server/services/posts";
 import { listTaxonomy } from "@/server/services/taxonomy";
-import { field } from "../client";
 import { CollectionError, CollectionLoading } from "../ui/feedback";
 import { adminActor, Workspace } from "../workspace";
 import { PostFilters } from "./post-filters";
@@ -82,15 +82,17 @@ async function ArticleCollection({ actor, params, filter, view }: {
   return <>
     <PostFilters key={[trash, filter.status, filter.categoryId, filter.authorId, filter.language, filter.permalink].join(":")}
       statusTabs={statusTabs} activeFilters={activeFilters} q={filter.q} sort={filter.sort} view={view} trash={trash} canCreate={hasPermission(actor, "post:create")}>
-      <label>Status<select className={field} name="status" aria-label="Status" defaultValue={filter.status ?? ""}><option value="">Semua</option>
+      <label>Status<SingleSelect className="mt-1 block min-w-0" name="status" aria-label="Status" defaultValue={filter.status ?? ""}><option value="">Semua</option>
         {Object.entries({ draft: "Draf", scheduled: "Terjadwal", published: "Terbit", archived: "Arsip" }).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-      </select></label>
-      <label>Kategori<select className={field} name="categoryId" aria-label="Kategori" defaultValue={filter.categoryId ?? ""}><option value="">Semua</option>
-        {cats.map((category) => <option key={category.id} value={category.id}>{"name" in category ? category.name : ""}</option>)}</select></label>
-      <label>Penulis<select className={field} name="authorId" aria-label="Penulis" defaultValue={filter.authorId ?? ""}><option value="">Semua</option>
-        {authors.map((user) => <option key={user.id} value={user.id}>{user.name}</option>)}</select></label>
-      <label>Bahasa<select className={field} name="language" aria-label="Bahasa" defaultValue={filter.language ?? ""}><option value="">Semua</option>
-        <option value="id">Indonesia</option><option value="en">English</option></select></label>
+      </SingleSelect></label>
+      <label>Kategori<SingleSelect className="mt-1 block min-w-0" name="categoryId" aria-label="Kategori"
+        searchable defaultValue={filter.categoryId ?? ""}><option value="">Semua</option>
+        {cats.map((category) => <option key={category.id} value={category.id}>{"name" in category ? category.name : ""}</option>)}</SingleSelect></label>
+      <label>Penulis<SingleSelect className="mt-1 block min-w-0" name="authorId" aria-label="Penulis"
+        searchable defaultValue={filter.authorId ?? ""}><option value="">Semua</option>
+        {authors.map((user) => <option key={user.id} value={user.id}>{user.name}</option>)}</SingleSelect></label>
+      <label>Bahasa<SingleSelect className="mt-1 block min-w-0" name="language" aria-label="Bahasa" defaultValue={filter.language ?? ""}><option value="">Semua</option>
+        <option value="id">Indonesia</option><option value="en">English</option></SingleSelect></label>
     </PostFilters>
     {(filter.tagId || filter.seriesId) && <Button asChild variant="outline">
       <Link href={"/admin/posts?" + withoutRelation}>Hapus filter taksonomi</Link>

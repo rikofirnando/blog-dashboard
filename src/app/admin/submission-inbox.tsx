@@ -1,5 +1,6 @@
 "use client";
 
+import { SingleSelect } from "@/components/ui/single-select";
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -74,9 +75,9 @@ export function SubmissionInbox({ inbox, page, ad = false, focus, onBanner }: {
           {ad && entry.phone && <Button variant="outline" onClick={() => { openMobile(false); setLink(""); setMessage(""); setReply({ entry, channel: "whatsapp", id: crypto.randomUUID() }); }}>Balas via WhatsApp</Button>}
           {slots.length > 0 && onBanner && <Button variant="outline" onClick={() => { openMobile(false); onBanner(entry); }}>Jadikan Banner</Button>}
           <label className="text-xs">Ubah status<span className="sr-only"> {entry.name}</span>
-            <select className={field} disabled={busy} value={entry.status} onChange={(event) => void update({ action: "status", id: entry.id, status: event.target.value })}>
+            <SingleSelect className="mt-1 block min-w-0" disabled={busy} value={entry.status} onValueChange={nextValue => void update({ action: "status", id: entry.id, status: nextValue })}>
               {filters.map((status) => <option key={status} value={status}>{ad && status === "replied" ? "Dibalas" : labels[status]}</option>)}
-            </select>
+            </SingleSelect>
           </label>
         </div>
       </Card>;
@@ -88,19 +89,19 @@ export function SubmissionInbox({ inbox, page, ad = false, focus, onBanner }: {
         <h2 id="inbox-title" className="font-display text-xl font-bold">{ad ? "Pengajuan Kerja Sama Iklan" : "Masukan pembaca"}</h2>
         <StatusBadge tone="amber">{newCount} baru</StatusBadge>
       </div>
-      <label className="text-sm">Status<select className={field} value={filter} onChange={(event) => setFilter(event.target.value)}>
+      <label className="text-sm">Status<SingleSelect className="mt-1 block min-w-0" value={filter} onValueChange={nextValue => setFilter(nextValue)}>
         <option value="">Semua</option>{filters.map((status) => <option key={status} value={status}>{ad && status === "replied" ? "Dibalas" : labels[status]}</option>)}
-      </select></label>
+      </SingleSelect></label>
     </div>
     {!ad && <div className="grid gap-3 sm:grid-cols-2">
       <label className="text-sm">{en ? "Search this page" : "Cari di halaman ini"}
         <input type="search" className={field} value={query} onChange={(event) => setQuery(event.target.value)} data-testid="feedback-search-input" />
       </label>
       <label className="text-sm">{en ? "Category on this page" : "Kategori di halaman ini"}
-        <select className={field} value={category} onChange={(event) => setCategory(event.target.value)} data-testid="feedback-category-select">
+        <SingleSelect className="mt-1 block min-w-0" value={category} onValueChange={nextValue => setCategory(nextValue)} data-testid="feedback-category-select">
           <option value="">{en ? "All categories" : "Semua kategori"}</option>
           {[...new Set(rows.map((row) => row.category))].map((value) => <option key={value}>{value}</option>)}
-        </select>
+        </SingleSelect>
       </label>
     </div>}
     {busy && <p role="status" className="text-sm text-muted">{en ? "Updating…" : "Memperbarui…"}</p>}

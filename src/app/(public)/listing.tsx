@@ -148,7 +148,7 @@ async function renderListing({ query, section, keyName }: ListingInput, request:
         {Object.entries({ ...scope, ...(search && { q: search }) }).map(([key, value]) => <input key={key} type="hidden" name={key} value={value} />)}
         <label className="sr-only" htmlFor="article-sort">{en ? "Sort articles" : "Urutkan artikel"}</label>
         <Icon name="sort" />
-        <select id="article-sort" name="sort" data-testid="archive-articles-sort" defaultValue={sort ?? (search ? "" : "latest")} data-public-sort>
+        <select data-single-select id="article-sort" name="sort" data-testid="archive-articles-sort" defaultValue={sort ?? (search ? "" : "latest")} data-public-sort>
           {search && <option value="">{en ? "Relevance" : "Relevansi"}</option>}
           <option value="latest">{en ? "Latest" : "Terbaru"}</option>
           {hasViews && <option value="popular">{en ? "Most popular" : "Terpopuler"}</option>}

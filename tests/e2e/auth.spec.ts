@@ -1,3 +1,4 @@
+import { chooseSingleSelect } from "../support/single-select";
 import sharp from "sharp";
 import { randomUUID } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
@@ -70,7 +71,7 @@ test("Super Admin menerima undangan, menyiapkan TOTP, dan membuka manajemen peng
     await editor.getByLabel("Instagram").fill("https://www.instagram.com/riko");
     await editor.getByLabel("Twitter / X").fill("https://x.com/riko");
     await editor.getByLabel("Website").fill("https://blog.learnwithriko.my.id");
-    await editor.getByRole("combobox", { name: "SKILLS", exact: true }).selectOption({ label: "Playwright" });
+    await chooseSingleSelect(editor.getByRole("combobox", { name: "SKILLS", exact: true }), { label: "Playwright" });
     await editor.getByPlaceholder("Tambah skill custom...").fill("SQL");
     await editor.getByRole("button", { name: "Tambah skill", exact: true }).click();
     await editor.getByLabel("Ganti Foto Profil").setInputFiles({
@@ -91,7 +92,7 @@ test("Super Admin menerima undangan, menyiapkan TOTP, dan membuka manajemen peng
     const form = page.locator("form").filter({ has: page.getByRole("button", { name: "Buat undangan" }) });
     await form.getByLabel("Nama").fill("Reviewer E2E");
     await form.getByLabel("Email").fill(reviewer);
-    await form.getByLabel("Preset peran").selectOption("Reviewer");
+    await chooseSingleSelect(form.getByRole("combobox", { name: "Preset peran", exact: true }), "Reviewer");
     await expect(form.getByRole("checkbox", { name: /post:read/ })).toBeChecked();
     await form.getByRole("button", { name: "Buat undangan" }).click();
     await expect(page.getByLabel("Tautan sekali pakai")).toHaveValue(/\/admin\/invite\?token=/);
@@ -99,7 +100,7 @@ test("Super Admin menerima undangan, menyiapkan TOTP, dan membuka manajemen peng
     await page.locator("summary").getByText("Buat user dummy", { exact: true }).click();
     const dummy = page.locator("form").filter({ has: page.getByRole("button", { name: "Buat user dummy" }) });
     await dummy.getByLabel("Nama", { exact: true }).fill(tester);
-    await dummy.getByLabel("Preset peran").selectOption("Reviewer");
+    await chooseSingleSelect(dummy.getByRole("combobox", { name: "Preset peran", exact: true }), "Reviewer");
     await dummy.getByRole("button", { name: "Buat user dummy" }).click();
     await expect(page.getByText(tester, { exact: true })).toBeVisible();
     const toggle = page.getByRole("switch", { name: "Status aktif " + tester });

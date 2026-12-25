@@ -1,8 +1,9 @@
 "use client";
+import { SingleSelect } from "@/components/ui/single-select";
 import type { JSONContent } from "@tiptap/core";
 import { useEffect, useMemo, useState } from "react";
 import { Modal } from "@/components/ui/dialog";
-import { field, request } from "../../client";
+import { request } from "../../client";
 import { documentStats, type Draft } from "./model";
 import { lineDiff, type DiffRow } from "./revision-diff";
 import { ToolbarControl } from "./toolbar-controls";
@@ -89,11 +90,11 @@ export function Revisions({ id, draft, busy, close, restore }: {
     open onOpenChange={(open) => { if (!open) close(); }}>
     {error && <p role="alert">{error}</p>}
     {items.length ? <div className="space-y-4">
-      <label className="grid gap-2">Pilih revisi<select value={selectedChoice} className={field}
-        onChange={(event) => setChoice(event.target.value)}>
+      <label className="grid gap-2">Pilih revisi<SingleSelect value={selectedChoice} className="mt-1 block min-w-0"
+        onValueChange={nextValue => setChoice(nextValue)}>
         <option value="current">Draf saat ini</option>
         {items.map((item) => <option key={item.id} value={item.id}>{label(item)}</option>)}
-      </select></label>
+      </SingleSelect></label>
       {more && <ToolbarControl label="Muat revisi sebelumnya" variant="outline" disabled={loadingOlder}
         onClick={() => void loadOlder()}><ToolbarIcon name="history" /></ToolbarControl>}
       <p className="text-sm text-muted">{diff.added} baris ditambahkan · {diff.removed} baris dihapus</p>

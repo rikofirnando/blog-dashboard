@@ -1,5 +1,6 @@
 "use client";
 
+import { SingleSelect } from "@/components/ui/single-select";
 import { ArrowDown, ArrowUp, ArrowUpDown, Search, X } from "lucide-react";
 import { useEffect, useImperativeHandle, useRef, useState, type ReactNode } from "react";
 import { dashboardNumber } from "@/lib/dashboard-format";
@@ -146,9 +147,9 @@ export function PageControls({ total, page, size, change }: {
   const { current, totalPages, start, end } = paginate(total, String(page), size);
   return <nav className="flex flex-wrap items-center gap-1" aria-label={en ? "Pages" : "Halaman"}>
     <span className="mr-auto">{start}–{end} {en ? "of" : "dari"} {dashboardNumber.format(total)}</span>
-    <select className="ui-field !w-auto" aria-label={en ? "Rows per page" : "Baris per halaman"} value={size} onChange={e => change(1, +e.target.value)}>
+    <SingleSelect size="sm" className="inline-block min-w-0 max-w-full" aria-label={en ? "Rows per page" : "Baris per halaman"} value={size} onValueChange={nextValue => change(1, +nextValue)}>
       {[25, 50, 100].map(n => <option key={n}>{n}</option>)}
-    </select>
+    </SingleSelect>
     {pageWindow(current, totalPages).map(n => typeof n === "number" ?
       <Action key={n} variant={n === current ? "primary" : "ghost"} aria-current={n === current ? "page" : undefined}
         onClick={() => change(n, size)}>{n}</Action> : <span key={n}>…</span>)}

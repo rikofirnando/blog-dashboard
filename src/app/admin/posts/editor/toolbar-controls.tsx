@@ -4,7 +4,7 @@ import { autoUpdate, computePosition, flip, offset, shift, size, type Placement 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentPropsWithoutRef, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
-import { ToolbarIcon } from "./toolbar-icons";
+import { SingleSelect } from "@/components/ui/single-select";
 import { shortcutFor, shortcutName } from "./shortcuts";
 
 function usePosition(open: boolean, anchor: RefObject<HTMLElement | null>, panel: RefObject<HTMLElement | null>,
@@ -81,75 +81,17 @@ export function ToolbarControl({ label, active = false, text = false, shortcut =
 
 export type ToolbarOption = { value: string; label: string; preview?: ReactNode; className?: string; style?: CSSProperties };
 
-export function ToolbarPicker({ label, value, options, change, children, active, text, shortcut }:
+export function ToolbarPicker({ label, value, options, change, children, active, shortcut }:
   { label: string; value: string; options: ToolbarOption[]; change: (value: string) => void;
     children: ReactNode; active?: boolean; text?: boolean; shortcut?: string }) {
-  const [open, setOpen] = useState(false);
-  const anchor = useRef<HTMLSpanElement>(null);
-  const panel = useRef<HTMLDivElement>(null);
-  const id = useId();
-  usePosition(open, anchor, panel, "bottom-start", true);
-
-  useLayoutEffect(() => {
-    if (!open) return;
-    const target = panel.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]') ??
-      panel.current?.querySelector<HTMLButtonElement>("button");
-    // Position the fixed panel before bringing the active option into view.
-    const frame = requestAnimationFrame(() => { target?.focus({ preventScroll: true }); target?.scrollIntoView({ block: "nearest" }); });
-    return () => cancelAnimationFrame(frame);
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    function outside(event: PointerEvent) {
-      if (event.target instanceof Node && !panel.current?.contains(event.target) && !anchor.current?.contains(event.target)) setOpen(false);
-    }
-    document.addEventListener("pointerdown", outside, true);
-    return () => document.removeEventListener("pointerdown", outside, true);
-  }, [open]);
-
-  return <>
-    <ToolbarControl label={label} anchor={anchor} active={active} text={text} shortcut={shortcut} aria-haspopup="listbox"
-      aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}
-      onKeyDown={(event) => {
-        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-          event.preventDefault();
-          setOpen(true);
-        }
-      }}>{children}<ToolbarIcon name="chevron" small /></ToolbarControl>
-    {open && createPortal(<div id={id} ref={panel} role="listbox" aria-label={label}
-      style={{ visibility: "hidden" }} className="fixed z-40 min-w-40 max-w-[calc(100vw-16px)] overflow-y-auto rounded-md border border-rule bg-card p-1 shadow-xl"
-      onBlur={(event) => {
-        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget) && !anchor.current?.contains(event.relatedTarget)) setOpen(false);
-      }}
-      onKeyDown={(event) => {
-        const items = [...event.currentTarget.querySelectorAll("button")];
-        const index = items.findIndex((item) => item === event.target);
-        if (event.key === "Escape") {
-          setOpen(false);
-          anchor.current?.querySelector("button")?.focus();
-        } else if (event.key === "Tab") {
-          anchor.current?.querySelector("button")?.focus();
-          setOpen(false);
-          return;
-        } else if (event.key === "ArrowDown") items[(index + 1) % items.length]?.focus();
-        else if (event.key === "ArrowUp") items[(index + items.length - 1) % items.length]?.focus();
-        else if (event.key === "Home") items[0]?.focus();
-        else if (event.key === "End") items.at(-1)?.focus();
-        else return;
-        event.preventDefault();
-      }}>
-      {options.map((option) => <button type="button" role="option" aria-selected={value === option.value} tabIndex={-1}
-        key={option.value} title={option.label} onMouseDown={(event) => event.preventDefault()} onClick={() => {
-          setOpen(false);
-          change(option.value);
-        }}
-        className={"flex w-full min-w-0 items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-ink hover:bg-[var(--color-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus " + (value === option.value ? "bg-paper text-accent" : "")}>
-        {option.preview}<span className={"flex-1 " + (option.className ?? "")} style={option.style}>{option.label}</span>
-        {value === option.value && <ToolbarIcon name="check" small />}
-      </button>)}
-    </div>, document.body)}
-  </>;
+  return <SingleSelect value={value} onValueChange={change} aria-label={label} size="sm" data-active={active || undefined} notifyOnReselect
+    title={shortcut ? shortcutName(label) + " (" + shortcut + ")" : label}
+    className="inline-block min-w-0 max-w-full" triggerContent={children}
+    previews={options.map(option => <span key={option.value} className="flex items-center gap-2">
+      {option.preview}<span className={option.className} style={option.style}>{option.label}</span>
+    </span>)}>
+    {options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+  </SingleSelect>;
 }
 
 export function ToolbarPopup({ label, active, trigger, children, compact, bottomOnly }:

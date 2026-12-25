@@ -1,5 +1,6 @@
 "use client";
 
+import { SingleSelect } from "@/components/ui/single-select";
 import { useId, useState } from "react";
 import { dateLabel, field } from "../../client";
 import { localDate, manualPublicationDate, publicationDate } from "./model";
@@ -89,9 +90,9 @@ export function PublicationPicker({ value, onChange }: { value: string; onChange
       {invalid && <p id={id + "-error"} role="alert" className="text-xs text-[var(--color-danger)]">Gunakan tanggal valid dalam format DD/MM/YYYY HH:mm atau YYYY-MM-DD HH:mm.</p>}
       <div className="flex items-center gap-1">
         <ToolbarControl label="Bulan sebelumnya" variant="outline" onClick={() => move(-1)}><ToolbarIcon name="previous" /></ToolbarControl>
-        <select className={field} aria-label="Bulan" title="Bulan" value={month} onChange={(event) => setMonthKey(year + "-" + pad(+event.target.value))}>
+        <SingleSelect className="mt-1 block min-w-0" aria-label="Bulan" title="Bulan" value={month} onValueChange={nextValue => setMonthKey(year + "-" + pad(+nextValue))}>
           {months.map((name, index) => <option key={name} value={index + 1}>{name}</option>)}
-        </select>
+        </SingleSelect>
         <input className={field + " min-w-0 max-w-20 px-1"} type="number" min={100} max={9999} aria-label="Tahun" title="Tahun"
           key={year} defaultValue={year} onBlur={(event) => {
             const next = event.target.valueAsNumber;
@@ -114,12 +115,12 @@ export function PublicationPicker({ value, onChange }: { value: string; onChange
         })}
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <label className="grid gap-2 text-sm">Jam<select aria-label="Jam" className={field} value={time.slice(0, 2)} onChange={(event) => { setTime(event.target.value + time.slice(2)); setManual(undefined); setInvalid(false); }}>
+        <label className="grid gap-2 text-sm">Jam<SingleSelect aria-label="Jam" className="mt-1 block min-w-0" value={time.slice(0, 2)} onValueChange={nextValue => { setTime(nextValue + time.slice(2)); setManual(undefined); setInvalid(false); }}>
           {Array.from({ length: 24 }, (_, hour) => <option key={hour}>{pad(hour)}</option>)}
-        </select></label>
-        <label className="grid gap-2 text-sm">Menit<select aria-label="Menit" className={field} value={time.slice(3)} onChange={(event) => { setTime(time.slice(0, 3) + event.target.value); setManual(undefined); setInvalid(false); }}>
+        </SingleSelect></label>
+        <label className="grid gap-2 text-sm">Menit<SingleSelect aria-label="Menit" className="mt-1 block min-w-0" value={time.slice(3)} onValueChange={nextValue => { setTime(time.slice(0, 3) + nextValue); setManual(undefined); setInvalid(false); }}>
           {Array.from({ length: 60 }, (_, minute) => <option key={minute}>{pad(minute)}</option>)}
-        </select></label>
+        </SingleSelect></label>
       </div>
       <div className="flex flex-wrap justify-end gap-1">
         <ToolbarControl label="Sekarang" onClick={() => apply(localDate(new Date().toISOString()))}><ToolbarIcon name="history" /></ToolbarControl>
