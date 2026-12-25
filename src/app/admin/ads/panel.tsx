@@ -1,8 +1,13 @@
 "use client";
 
 import { useDashboardEnglish } from "../language";
-import { toast } from "../ui/feedback";
+import { LoadState, toast } from "../ui/feedback";
+import { Action } from "../ui/controls";
+import { Dropzone } from "../ui/dropzone";
+import { CollectionTable } from "../ui/list";
+import { MetricCard, ViewTabs } from "../ui/summary";
 import { BannerPerformance } from "./performance";
+import { bannerPerformanceRows, summarizePerformance } from "./performance-data";
 import Image from "next/image";
 
 import { SubmissionInbox, type InboxRow } from "../submission-inbox";
@@ -13,7 +18,7 @@ import { creativeSize, adImage, defaultSize, placements, sizes, adDevices, adSlo
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
-import { Card, Table } from "@/components/ui/surface";
+import { Card } from "@/components/ui/surface";
 import { ApiError, dateLabel, field, request } from "../client";
 import { useConfirmDelete } from "../confirm-delete";
 import { RowAction, SelectAll, TableHeading } from "../data-controls";
@@ -134,25 +139,25 @@ function BannerForm({ banner, previews, categories, canUpload, busy, save }: {
       <Button variant="outline" disabled={page === 1} onClick={() => setPage(page - 1)}>Sebelumnya</Button>
       <Button variant="outline" disabled={!more} onClick={() => setPage(page + 1)}>Berikutnya</Button>
     </div>}
-    {canUpload && <label className="block">Unggah gambar<input className={field} type="file" accept="image/*" disabled={busy || uploading}
-      onChange={async (event) => {
-        const file = event.currentTarget.files?.[0];
-        if (!file) return;
+    {canUpload && <Dropzone testId="ads-banner-upload" single disabled={busy || uploading}
+      accept="image/*,.heic,.heif" maxBytes={20_000_000}
+      upload={async (file, progress) => {
         setUploading(true);
         setMessage("");
         try {
-          const asset = await uploadAsset(file, () => {});
+          const asset = await uploadAsset(file, progress);
           if (asset.kind !== "image" || !asset.url) throw new Error("Pilih berkas gambar.");
-          setAssets((current) => [asset, ...current.filter(({ id }) => id !== asset.id)]);
-          setMediaId(asset.id); setSelectedUrl(asset.url); setImageUrl("");
-        } catch (error) { setMessage((error as Error).message); }
-        finally { setUploading(false); }
-      }} /></label>}
+          setAssets(current => [asset, ...current.filter(({ id }) => id !== asset.id)]);
+          setMediaId(asset.id);
+          setSelectedUrl(asset.url);
+          setImageUrl("");
+        } finally { setUploading(false); }
+      }} />}
     <label className="block">Mode gambar<select data-testid="ads-fit-select" className={field} value={fit} onChange={e => setFit(e.target.value as Banner["fit"])}>
       <option value="contain">Utuh (contain)</option><option value="cover">Penuhi bingkai (cover)</option>
     </select></label>
     </>}
-    <fieldset className="grid gap-3 sm:grid-cols-2">
+    <fieldset className="grid min-w-0 gap-3 sm:grid-cols-2 [&_input]:min-w-0">
       <legend className="font-semibold">Ukuran kreatif</legend>
       {[false, true].map(small => <label key={String(small)}>{small ? "Ponsel dan tablet" : "Desktop"}
         <select data-testid={small ? "ads-mobile-size-select" : "ads-desktop-size-select"} className={field}
@@ -168,7 +173,7 @@ function BannerForm({ banner, previews, categories, canUpload, busy, save }: {
     <p className="text-xs text-muted">Ukuran kustom berlaku pada perangkat yang memilih Kustom. Jika kedua perangkat memakai preset biasa, batas ukuran berlaku untuk keduanya.</p>
     <section data-testid="ads-creative-preview" className="space-y-2 rounded-lg border border-rule p-3">
       <label className="flex flex-wrap items-center gap-2 text-sm"><input type="checkbox" checked={mobile} onChange={e => setMobile(e.target.checked)} />
-        Pratinjau ponsel · {size.width} × {size.height} px</label>
+        Pratinjau ponsel · {adSlots[position]} · {size.width} × {size.height} px</label>
       {["light", "dark"].map(theme => <div key={theme} data-theme={theme} className="rounded-lg bg-paper p-2 text-ink">
         <span className="text-xs">{theme === "light" ? "Terang" : "Gelap"}</span>
         <div className="relative mx-auto grid w-full place-items-center overflow-hidden rounded-lg border border-rule bg-card text-center text-sm"
@@ -179,7 +184,7 @@ function BannerForm({ banner, previews, categories, canUpload, busy, save }: {
       </div>)}
     </section>
     {message && <p role="alert" className="text-[var(--color-danger)]">{message}</p>}
-    <fieldset className="grid gap-2 sm:grid-cols-2">
+    <fieldset className="grid min-w-0 gap-2 sm:grid-cols-2 [&_input]:min-w-0">
       <legend className="font-semibold">Tanggal & Waktu Mulai WIB</legend>
       <label>Tanggal Mulai<input className={field} name="startDate" type="date" defaultValue={start.date} /></label>
       <label>Jam Mulai (WIB)<input className={field} name="startTime" type="time" defaultValue={start.time} /></label>
@@ -189,7 +194,7 @@ function BannerForm({ banner, previews, categories, canUpload, busy, save }: {
       onChange={(event) => setExplicitEnd(event.target.value === "end")}>
       <option value="duration">Durasi Tayang</option><option value="end">Tanggal & Waktu Berakhir</option>
     </select></label>
-    {explicitEnd ? <fieldset className="grid gap-2 sm:grid-cols-2"><legend className="font-semibold">Tanggal & Waktu Berakhir WIB</legend>
+    {explicitEnd ? <fieldset className="grid min-w-0 gap-2 sm:grid-cols-2 [&_input]:min-w-0"><legend className="font-semibold">Tanggal & Waktu Berakhir WIB</legend>
       <label>Tanggal Berakhir<input className={field} name="endDate" type="date" required defaultValue={end.date} /></label>
       <label>Jam Berakhir (WIB)<input className={field} name="endTime" type="time" required defaultValue={end.time} /></label>
     </fieldset> : <fieldset className="grid grid-cols-3 gap-2"><legend className="font-semibold">Durasi Tayang</legend>
@@ -197,7 +202,7 @@ function BannerForm({ banner, previews, categories, canUpload, busy, save }: {
         <label key={key}>{label}<input className={field} name={key} type="number" required min={0} max={max}
           defaultValue={banner.duration?.[key] ?? (key === "days" ? 1 : 0)} /></label>)}
     </fieldset>}
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className="grid min-w-0 gap-3 sm:grid-cols-2 [&_input]:min-w-0">
       <label>Target halaman<select className={field} value={target} onChange={(event) => setTarget(event.target.value as Banner["target"])}>
         {Object.entries(adTargets).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
       </select></label>
@@ -214,7 +219,7 @@ function BannerForm({ banner, previews, categories, canUpload, busy, save }: {
       </label>)}
     </fieldset>
     {position === "right" && <p className="text-xs text-muted">Sidebar tampil mulai 1280 px. Di bawah 1024 px, iklan muncul di akhir halaman jika perangkat dipilih.</p>}
-    <div className="grid gap-2 sm:grid-cols-2">
+    <div className="grid min-w-0 gap-2 sm:grid-cols-2 [&_input]:min-w-0">
       <label>Maksimal tayangan<input className={field} name="maxViews" type="number" min={0} max={1_000_000_000} defaultValue={banner.maxViews ?? 0} required /></label>
       <label>Maksimal klik<input className={field} name="maxClicks" type="number" min={0} max={1_000_000_000} defaultValue={banner.maxClicks ?? 0} required /></label>
       <p className="text-xs text-muted sm:col-span-2">Isi 0 untuk penayangan tanpa batas.</p>
@@ -225,7 +230,7 @@ function BannerForm({ banner, previews, categories, canUpload, busy, save }: {
       <option value="active">Aktif</option><option value="disabled">Nonaktif</option><option value="draft">Draft</option>
     </select></label>
     {banner.id && !explicitEnd && !banner.startAt && <label className="flex items-center gap-2"><input type="checkbox" name="restart" />Mulai ulang durasi dari sekarang</label>}
-    <Button type="submit" disabled={busy || uploading}>{uploading ? "Memproses gambar…" : "Simpan banner"}</Button>
+    <Action type="submit" loading={busy || uploading}>Simpan banner</Action>
   </form>;
 }
 
@@ -234,7 +239,7 @@ export function AdsPanel({ initial: ads, trash, revision, canUpload, serverNow, 
 }) {
   const router = useRouter();
   const { confirmDelete, confirmation } = useConfirmDelete();
-  const [showRequests, setShowRequests] = useState(requestsTab);
+  const [view, setView] = useState<"banner" | "requests" | "slots">(requestsTab ? "requests" : "banner");
   const en = useDashboardEnglish();
   const [refreshing, startRefresh] = useTransition();
   const refresh = () => startRefresh(() => router.refresh());
@@ -244,10 +249,13 @@ export function AdsPanel({ initial: ads, trash, revision, canUpload, serverNow, 
   const pages = Math.max(1, Math.ceil(trash.length / 100));
   const page = Math.min(trashPage, pages);
   const rows = showTrash ? trash.slice((page - 1) * 100, page * 100) : ads.banners;
+  const performanceRows = bannerPerformanceRows(ads.banners, stats);
+  const tableRows = showTrash ? bannerPerformanceRows(rows, stats) : performanceRows;
   const chosen = rows.filter(row => selected.includes(row.id)).map(row => row.id);
   const [now, setNow] = useState(serverNow);
   const [editing, setEditing] = useState<Partial<Banner>>();
   const [saving, setBusy] = useState(false);
+  const [changingStatus, setChangingStatus] = useState<string>();
   const busy = refreshing || saving;
   const [feedback, setFeedback] = useState("");
 
@@ -260,63 +268,54 @@ export function AdsPanel({ initial: ads, trash, revision, canUpload, serverNow, 
     return () => clearTimeout(timer);
   }, [ads.banners, now]);
 
-  async function save(data: object, close = false) {
+  async function save(data: object, close = false, success?: string) {
     setBusy(true);
     setFeedback("");
     try {
       await request("/api/admin/ads", "PATCH", data);
       setNow(Date.now());
-      toast({ message: en ? "Changes saved." : "Perubahan disimpan." });
+      toast({ message: success ?? (en ? "Changes saved." : "Perubahan disimpan.") });
       if (close) setEditing(undefined);
       select([]);
       refresh();
     } catch (error) {
       const messages: Record<string, string> = {
-        TRASH_CHANGED: "Isi Tong Sampah berubah. Segarkan daftar sebelum mengosongkannya.",
-        AD_LIMIT: "Daftar utama dapat memuat maksimal 100 banner.",
-        AD_IMAGE: "Gambar belum tersedia. Pilih gambar yang siap digunakan.",
-        AD_CATEGORY: "Kategori tidak tersedia. Pilih kembali kategori.",
-        AD_DATES: "Waktu berakhir harus setelah waktu mulai.",
+        TRASH_CHANGED: en ? "Trash has changed. Refresh the list before emptying it." : "Isi Tong Sampah berubah. Segarkan daftar sebelum mengosongkannya.",
+        AD_NOT_FOUND: en ? "Banner is no longer in this list. Refresh and try again." : "Banner tidak lagi ada dalam daftar ini. Segarkan dan coba lagi.",
+        AD_LIMIT: en ? "The main list can hold up to 100 banners." : "Daftar utama dapat memuat maksimal 100 banner.",
+        AD_IMAGE: en ? "Image is not ready. Select an available image." : "Gambar belum tersedia. Pilih gambar yang siap digunakan.",
+        AD_CATEGORY: en ? "Category is unavailable. Select another category." : "Kategori tidak tersedia. Pilih kembali kategori.",
+        AD_DATES: en ? "End time must be after start time." : "Waktu berakhir harus setelah waktu mulai.",
       };
-      setFeedback((error instanceof ApiError && messages[error.code]) ||
-        "Perubahan belum dapat disimpan. Periksa jadwal, kategori, perangkat, URL tujuan, dan gambar.");
+      const message = (error instanceof ApiError && messages[error.code]) || (en
+        ? "Changes could not be saved. Refresh and check the banner settings."
+        : "Perubahan belum dapat disimpan. Segarkan dan periksa pengaturan banner.");
+      setFeedback(message);
+      toast({ message, error: true });
     } finally { setBusy(false); }
   }
 
   function purge(ids: string[]) {
     confirmDelete({ description: en ? `Permanently delete ${ids.length} banners and their statistics? This cannot be undone.` : `Hapus permanen ${ids.length} banner beserta statistiknya? Tindakan ini tidak dapat dibatalkan.`,
-      onConfirm: () => void save({ action: "purge", ids }) });
+      onConfirm: () => void save({ action: "purge", ids, confirmation: true }) });
   }
 
   const active = ads.banners.filter((banner) => adStatus(ads, banner, now, stats[banner.id]) === "active").length;
-  const totals = ads.banners.reduce(({ views, clicks }, { id }) => ({
-    views: views + (stats[id]?.views ?? 0), clicks: clicks + (stats[id]?.clicks ?? 0),
-  }), { views: 0, clicks: 0 });
+  const totals = summarizePerformance(performanceRows);
   const percentage = (ctr: number) => ctr.toLocaleString("id-ID", { style: "percent", maximumFractionDigits: 2 });
 
   return <div className="space-y-4">
     {confirmation}
-    <div className="flex flex-wrap gap-2">
-      <Button variant={showRequests ? "outline" : "default"} aria-pressed={!showRequests} onClick={() => setShowRequests(false)}>Banner</Button>
-      <Button variant={showRequests ? "default" : "outline"} aria-pressed={showRequests} onClick={() => setShowRequests(true)}>
-        Pengajuan Kerja Sama Iklan ({requests.newCount} baru)
-      </Button>
-    </div>
-    {showRequests && <SubmissionInbox inbox={requests} page={requestPage} ad focus={focus} onBanner={(entry: InboxRow) => {
+    <ViewTabs label={en ? "Advertising" : "Iklan"} value={view} onChange={setView} items={[
+      { id: "banner", label: "Banner" }, { id: "requests", label: en ? "Requests" : "Pengajuan", count: requests.newCount },
+      { id: "slots", label: en ? "Slot settings" : "Pengaturan slot" },
+    ]} />
+    {view === "requests" && <SubmissionInbox inbox={requests} page={requestPage} ad focus={focus} onBanner={(entry: InboxRow) => {
       setFeedback("");
       setEditing({ name: entry.name, position: readAdPositions(entry.positions, entry.category)[0] });
     }} />}
-    <div hidden={showRequests} className="space-y-4">
-      {!showTrash && <><div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        {([
-          ["Banner Aktif", active, "image"], ["Total Tayangan", totals.views, "preview"],
-          ["Total Klik", totals.clicks, "link"], ["Rata-rata CTR", percentage(totals.views ? totals.clicks / totals.views : 0), "chart"],
-        ] as const).map(([label, value, icon]) => <Card key={label}>
-          <dl><dt className="flex items-center gap-2 text-sm text-muted"><Icon name={icon} />{label}</dt>
-          <dd className="mt-2 text-2xl font-bold text-accent">{value.toLocaleString("id-ID")}</dd></dl>
-        </Card>)}
-      </div>
-      <BannerPerformance banners={ads.banners} stats={stats} /></>}
+    {feedback && !editing && <p role="alert" className="text-ui-danger">{feedback}</p>}
+    <div hidden={view !== "slots"}>
       <form className="space-y-3" onSubmit={(event) => {
         event.preventDefault();
         const form = new FormData(event.currentTarget);
@@ -329,30 +328,42 @@ export function AdsPanel({ initial: ads, trash, revision, canUpload, serverNow, 
           closeDelay: Number(form.get("closeDelay")), frequencyCap: Number(form.get("frequencyCap")),
         } });
       }}>
-        <div className="grid gap-3 lg:grid-cols-2">
+        <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+          <Card className="self-start space-y-3">
+            <h2 className="text-lg font-semibold">Letak slot di artikel</h2>
+            <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-2 rounded-control bg-ui-surface-2 p-3">
+              {(["top", "right", "middle", "bottom"] as const).map(id => <Action key={id} variant="secondary"
+                className={id === "right" ? "col-start-2 row-span-3 row-start-1" : "col-start-1"}
+                onClick={event => event.currentTarget.form?.querySelector<HTMLInputElement>("#ads-slot-" + id)?.focus()}>
+                {adSlots[id]}
+              </Action>)}
+            </div>
+          </Card>
+          <div className="grid min-w-0 gap-3">
           <Card className="space-y-4">
             <h2 className="flex items-center gap-2 border-b border-rule pb-3 font-display text-lg font-bold"><Icon name="settings" />Pengaturan Slot Artikel</h2>
             <label className="flex items-center gap-2 font-semibold"><input type="checkbox" name="enabled" defaultChecked={ads.enabled} />Tampilkan semua iklan</label>
             <fieldset className="flex flex-wrap gap-4"><legend className="mb-2">Posisi yang ditampilkan</legend>
               {positions.map(([id, label]) => <label className="flex items-center gap-2" key={id}>
-                <input type="checkbox" name={id} defaultChecked={ads.slots[id]} />{label}
+                <input type="checkbox" id={"ads-slot-" + id} name={id} defaultChecked={ads.slots[id]} />{label}
               </label>)}
             </fieldset>
             <fieldset className="flex flex-wrap gap-3" data-testid="ads-vacancy-settings">
               <legend className="mb-2">Tampilkan “Ruang Iklan Tersedia” jika kosong</legend>
               {positions.map(([id, label]) => <label key={id}><input type="checkbox" name={"empty-" + id} defaultChecked={ads.empty[id]} /> {label}</label>)}
             </fieldset>
-            <div className="grid gap-2 sm:grid-cols-2">
+            <div className="grid min-w-0 gap-2 sm:grid-cols-2 [&_input]:min-w-0">
               <label>Setelah paragraf ke-<input data-testid="ads-after-input" className={field} name="after" type="number" min={1} max={10000}
                 defaultValue={ads.afterParagraph} placeholder="Otomatis (50%)" /></label>
               <label>Minimal paragraf<input data-testid="ads-minimum-input" className={field} name="minimum" type="number" min={4} max={10000} required defaultValue={ads.minParagraphs} /></label>
             </div>
             <label className="block">Batas tampil per sesi pembaca<input className={field} name="frequencyCap" type="number" min={0} max={100}
               defaultValue={ads.frequencyCap} required /><span className="mt-1 block text-xs text-muted">0 = tanpa batas per sesi.</span></label>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid min-w-0 gap-3 sm:grid-cols-2 [&_input]:min-w-0">
               <label>Jumlah klik × untuk menutup iklan<input className={field} name="closeClicks" type="number" min={1} max={20} defaultValue={ads.closeClicks} required /></label>
               <label>Jeda minimum antar-klik (detik)<input className={field} name="closeDelay" type="number" min={0} max={60} defaultValue={ads.closeDelay} required /></label>
             </div>
+            <p className="text-sm text-muted">Satu klik lebih nyaman bagi pembaca.</p>
           </Card>
           <Card className="space-y-4">
             <h2 className="flex items-center gap-2 border-b border-rule pb-3 font-display text-lg font-bold"><Icon name="play" />Slideshow</h2>
@@ -365,75 +376,103 @@ export function AdsPanel({ initial: ads, trash, revision, canUpload, serverNow, 
             </select></label>
             <label className="flex items-center gap-2"><input type="checkbox" name="pauseOnHover" defaultChecked={ads.pauseOnHover} />Jeda slideshow saat kursor hover</label>
           </Card>
+          </div>
         </div>
-        <div className="flex justify-end"><Button type="submit" disabled={busy}><Icon name="save" />Simpan pengaturan</Button></div>
+        <div className="flex justify-end"><Action type="submit" loading={saving} disabled={refreshing}><Icon name="save" />Simpan pengaturan</Action></div>
       </form>
+    </div>
+    <div hidden={view !== "banner"} className="space-y-4">
+      {!showTrash && <>
+        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          {([
+            ["Banner aktif", active, "Sedang tayang"], ["Tayangan", totals.views, "Semua banner"],
+            ["Klik", totals.clicks, "Semua banner"], ["CTR", percentage(totals.ctr), totals.views < 100 ? "Data masih sedikit" : "Klik per tayangan"],
+          ] as const).map(([label, value, context]) => <MetricCard key={label} label={label}
+            value={value.toLocaleString(en ? "en-GB" : "id-ID")} context={context} />)}
+        </div>
+        <BannerPerformance rows={performanceRows} />
+      </>}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-display text-xl font-semibold">{showTrash ? (en ? "Trash" : "Tong Sampah") : "Banner"}</h2>
-        <Button variant="outline" data-testid="ads-trash-toggle" disabled={busy} onClick={() => { setShowTrash(!showTrash); select([]); }}>
+        <Button variant="outline" data-testid="ads-trash-toggle" aria-pressed={showTrash} disabled={busy} onClick={() => { setShowTrash(!showTrash); setTrashPage(1); select([]); setFeedback(""); }}>
           {showTrash ? (en ? "Back to banners" : "Kembali ke Banner") : `${en ? "Trash" : "Tong Sampah"} (${trash.length})`}</Button>
         <div className="flex flex-wrap justify-end gap-2">
-          <Button variant="outline" disabled={busy} onClick={refresh}><Icon name="refresh" />Segarkan statistik</Button>
+          <Action variant="secondary" loading={refreshing} disabled={saving} onClick={refresh}><Icon name="refresh" />Segarkan statistik</Action>
           <Button disabled={busy} onClick={() => { setFeedback(""); setEditing({}); }}><Icon name="plus" />Tambah banner</Button>
         </div>
       </div>
-      {feedback && !editing && <p role="alert">{feedback}</p>}
-      <div className="flex flex-wrap items-center gap-2" aria-busy={busy}>
-        <span role="status">{busy ? (en ? "Saving..." : "Menyimpan...") : chosen.length + (en ? " selected" : " banner dipilih")}</span>
+      <div className="flex flex-wrap items-center gap-2" data-testid="ads-banner-toolbar" aria-busy={busy}>
+        <span role="status" data-testid="ads-selection-status">{busy ? (en ? "Saving…" : "Menyimpan…") : chosen.length + (en ? " selected" : " banner dipilih")}</span>
         {showTrash ? <>
-          <Button disabled={busy || !chosen.length} onClick={() => void save({ action: "restore", ids: chosen })}>{en ? "Restore selected" : "Pulihkan terpilih"}</Button>
-          <Button variant="destructive" disabled={busy || !chosen.length} onClick={() => purge(chosen)}>{en ? "Delete selected permanently" : "Hapus terpilih permanen"}</Button>
-          <Button variant="destructive" disabled={busy || !trash.length} onClick={() => confirmDelete({ all: true,
+          <Button data-testid="ads-restore-selected-button" disabled={busy || !chosen.length} onClick={() => void save({ action: "restore", ids: chosen })}>{en ? "Restore selected" : "Pulihkan terpilih"}</Button>
+          <Button data-testid="ads-purge-selected-button" variant="destructive" disabled={busy || !chosen.length} onClick={() => purge(chosen)}>{en ? "Delete selected permanently" : "Hapus terpilih permanen"}</Button>
+          <Button data-testid="ads-empty-trash-button" variant="destructive" disabled={busy || !trash.length} onClick={() => confirmDelete({ all: true,
             description: en ? `Permanently delete all ${trash.length} archived banners? This cannot be undone.` : `Hapus permanen seluruh ${trash.length} banner di Tong Sampah? Tindakan ini tidak dapat dibatalkan.`,
             onConfirm: () => void save({ action: "empty_trash", revision, confirmation: "HAPUS" }) })}>{en ? "Empty trash" : "Kosongkan tong sampah"}</Button>
         </> : <>
-          <Button variant="outline" disabled={busy || !active} onClick={() => confirmDelete({ title: en ? "Disable all banners?" : "Matikan semua banner?", label: en ? "Disable" : "Matikan",
+          <Button data-testid="ads-disable-all-button" variant="outline" disabled={busy || !active} onClick={() => confirmDelete({ title: en ? "Disable all banners?" : "Matikan semua banner?", label: en ? "Disable" : "Matikan",
             description: en ? "All currently active banners will stop serving." : "Semua banner yang sedang aktif akan dinonaktifkan.", onConfirm: () => void save({ action: "disable_all" }) })}>{en ? "Disable all" : "Matikan semua"}</Button>
-          <Button variant="outline" disabled={busy || !chosen.length} onClick={() => void save({ action: "disable", ids: chosen })}>{en ? "Disable selected" : "Matikan terpilih"}</Button>
-          <Button variant="destructive" disabled={busy || !chosen.length} onClick={() => confirmDelete({
+          <Button data-testid="ads-disable-selected-button" variant="outline" disabled={busy || !chosen.length} onClick={() => void save({ action: "disable", ids: chosen })}>{en ? "Disable selected" : "Matikan terpilih"}</Button>
+          <Button data-testid="ads-trash-selected-button" variant="destructive" disabled={busy || !chosen.length} onClick={() => confirmDelete({
             description: en ? `Move ${chosen.length} selected banners to trash?` : `Pindahkan ${chosen.length} banner terpilih ke Tong Sampah?`, onConfirm: () => void save({ action: "trash", ids: chosen }) })}>{en ? "Delete selected" : "Hapus terpilih"}</Button>
-          <Button variant="destructive" disabled={busy || !rows.length} onClick={() => confirmDelete({ all: true,
+          <Button data-testid="ads-trash-all-button" variant="destructive" disabled={busy || !rows.length} onClick={() => confirmDelete({ all: true,
             description: en ? `Move all ${rows.length} banners to trash?` : `Pindahkan semua ${rows.length} banner ke Tong Sampah?`, onConfirm: () => void save({ action: "trash_all", confirmation: "HAPUS" }) })}>{en ? "Delete all" : "Hapus semua"}</Button>
         </>}
       </div>
       {showTrash && <p>{en ? "Restored banners return as disabled." : "Banner yang dipulihkan kembali dengan status Nonaktif."}</p>}
-      <Table><thead><tr><th><SelectAll checked={!!rows.length && chosen.length === rows.length} partial={!!chosen.length} disabled={busy || !rows.length}
+      <LoadState refreshing={refreshing}><CollectionTable label={showTrash ? "Tong Sampah" : "Banner iklan"}><thead><tr><th><SelectAll label={en ? "Select all banners on this page" : "Pilih semua banner di halaman ini"} checked={!!rows.length && chosen.length === rows.length} partial={!!chosen.length} disabled={busy || !rows.length}
         onChange={() => select(chosen.length === rows.length ? [] : rows.map(row => row.id))} /></th><TableHeading icon="person">Pengiklan</TableHeading><TableHeading icon="grid">Posisi</TableHeading>
         <TableHeading icon="calendar">{showTrash ? (en ? "Deleted (WIB)" : "Dihapus (WIB)") : "Mulai (WIB)"}</TableHeading><TableHeading icon="calendar">Berakhir (WIB)</TableHeading>
         <TableHeading icon="filter">Status</TableHeading><TableHeading icon="preview">Views</TableHeading>
         <TableHeading icon="link">Clicks</TableHeading><TableHeading icon="list">CTR %</TableHeading><TableHeading icon="options">Actions</TableHeading></tr></thead>
-        <tbody>{rows.map((banner) => {
+        <tbody>{tableRows.map(({ banner, views, clicks, ctr }) => {
           const status = showTrash ? "disabled" : adStatus(ads, banner, now, stats[banner.id]);
-          const { views, clicks } = stats[banner.id] ?? { views: 0, clicks: 0 };
+          const image = adImage.safeParse((banner.mediaId && previews[banner.mediaId]) || banner.imageUrl).data;
+          const size = creativeSize(banner.position, false, banner);
+          const daysLeft = Math.max(0, Math.ceil((Date.parse(banner.expiresAt) - now) / 86_400_000));
           return <tr key={banner.id}>
-            <td><input type="checkbox" data-testid={`ads-select-${banner.id}`} aria-label={(en ? "Select " : "Pilih ") + banner.name} checked={chosen.includes(banner.id)} disabled={busy}
+            <td><input className="size-4 accent-accent focus-visible:outline-focus" type="checkbox" data-testid={`ads-select-${banner.id}`} aria-label={(en ? "Select " : "Pilih ") + banner.name} checked={chosen.includes(banner.id)} disabled={busy}
               onChange={e => select(e.target.checked ? [...chosen, banner.id] : chosen.filter(id => id !== banner.id))} /></td>
-            <td><div className="flex min-w-40 items-center gap-3">
-              {banner.mediaId && previews[banner.mediaId] && <Image unoptimized src={previews[banner.mediaId]!} width={64} height={44}
-                className="h-11 w-16 shrink-0 rounded border border-rule bg-paper object-contain" alt="" decoding="async" />}
+            <td data-label="Pengiklan"><div className="flex flex-wrap items-center gap-2 md:min-w-28">
+              {image && <div className="relative w-20 max-w-full overflow-hidden rounded-control bg-ui-surface-2"
+                style={{ aspectRatio: size.width + "/" + size.height }}>
+                <Image unoptimized src={image} fill sizes="80px" className="object-contain" alt="" decoding="async" />
+              </div>}
               <div className="flex flex-wrap items-center gap-1">{banner.name} {banner.sponsor && <StatusBadge tone="gray">Sponsor</StatusBadge>}
                 {banner.fallback && <StatusBadge tone="gray">Fallback</StatusBadge>}</div>
             </div></td>
-            <td>{adSlots[banner.position]} · {banner.priority}</td>
-            <td className="whitespace-nowrap">{dateLabel(showTrash && "deletedAt" in banner ? String(banner.deletedAt) : banner.startsAt ?? null)}</td>
-            <td className="whitespace-nowrap">{dateLabel(banner.expiresAt)}</td>
-            <td><StatusBadge tone={statusTones[status]}>{statusLabels[status]}</StatusBadge></td>
-            <td className="tabular-nums">{views.toLocaleString("id-ID")}</td><td className="tabular-nums">{clicks.toLocaleString("id-ID")}</td>
-            <td className="tabular-nums">{percentage(views ? clicks / views : 0)}</td>
-            <td><div className="flex gap-1">{showTrash ? <>
+            <td data-label="Posisi">{adSlots[banner.position]} · {banner.priority}</td>
+            <td data-label={showTrash ? "Dihapus (WIB)" : "Mulai (WIB)"}>{dateLabel(showTrash && "deletedAt" in banner ? String(banner.deletedAt) : banner.startsAt ?? null)}</td>
+            <td data-label="Berakhir (WIB)">{dateLabel(banner.expiresAt)}
+              {!showTrash && status === "active" && <span className="block text-xs text-muted">{daysLeft} hari tersisa</span>}</td>
+            <td data-label="Status"><StatusBadge tone={statusTones[status]}>{statusLabels[status]}</StatusBadge></td>
+            <td data-label="Views" className="tabular-nums">{views.toLocaleString("id-ID")}</td><td data-label="Clicks" className="tabular-nums">{clicks.toLocaleString("id-ID")}</td>
+            <td data-label="CTR" className="tabular-nums">{percentage(ctr)}{views < 100 && <span className="block text-xs text-muted">{en ? "Limited data" : "Data masih sedikit"}</span>}</td>
+            <td data-label="Aksi"><div className="flex flex-wrap items-center gap-1">{showTrash ? <>
               <Button disabled={busy} onClick={() => void save({ action: "restore", ids: [banner.id] })}>{en ? "Restore" : "Pulihkan"}</Button>
               <Button disabled={busy} variant="destructive" onClick={() => purge([banner.id])}>{en ? "Delete permanently" : "Hapus permanen"}</Button>
-            </> : <><select aria-label={"Status " + banner.name} disabled={busy} data-testid={`ads-status-${banner.id}`} value={banner.draft ? "draft" : banner.enabled ? "active" : "disabled"}
-              onChange={e => void save({ action: "status", id: banner.id, status: e.target.value })}>
-              <option value="active">Aktif</option><option value="disabled">Nonaktif</option><option value="draft">Draft</option></select>
+            </> : <><select className={field + " min-w-28 w-auto text-sm"} aria-label={"Status " + banner.name} aria-busy={changingStatus === banner.id} disabled={busy} data-testid={`ads-status-${banner.id}`} value={banner.draft ? "draft" : banner.enabled ? "active" : "disabled"}
+              onChange={async e => {
+                const status = e.target.value;
+                const label = e.target.selectedOptions[0]?.text;
+                setChangingStatus(banner.id);
+                await save({ action: "status", id: banner.id, status }, false,
+                  en ? `Banner status saved: ${label}.` : `Status banner disimpan: ${label}.`);
+                setChangingStatus(undefined);
+              }}>
+              <option value="active">{en ? "Active" : "Aktif"}</option><option value="disabled">{en ? "Disabled" : "Nonaktif"}</option><option value="draft">Draft</option></select>
+              {changingStatus === banner.id && <span role="status" className="whitespace-nowrap text-sm text-muted">{en ? "Saving…" : "Menyimpan…"}</span>}
             <RowAction icon="edit" label={"Edit " + banner.name} disabled={busy} onClick={() => { setFeedback(""); setEditing(banner); }} />
             <RowAction icon="refresh" label={"Reset statistik " + banner.name} disabled={busy || !(views || clicks)}
-              onClick={() => void save({ action: "reset_stats", id: banner.id })} />
+              onClick={() => confirmDelete({
+                description: `Reset tayangan dan klik banner “${banner.name}”? Statistik lama tidak dapat dipulihkan.`,
+                onConfirm: () => void save({ action: "reset_stats", id: banner.id }),
+              })} />
             <RowAction icon="trash" label={"Hapus " + banner.name} disabled={busy} onClick={() => confirmDelete({
-              description: `Pindahkan banner “${banner.name}” ke Tong Sampah?`, onConfirm: () => void save({ action: "delete", id: banner.id }),
+              description: en ? `Move banner “${banner.name}” to trash?` : `Pindahkan banner “${banner.name}” ke Tong Sampah?`, onConfirm: () => void save({ action: "delete", id: banner.id }),
             })} /></>}</div></td></tr>;
-        })}{!rows.length && <tr><td colSpan={10} className="text-muted">Belum ada banner.</td></tr>}</tbody>
-      </Table>
+        })}{!rows.length && <tr><td colSpan={10} className="text-muted">{showTrash ? (en ? "Trash is empty." : "Tong Sampah kosong.") : (en ? "No banners yet." : "Belum ada banner.")}</td></tr>}</tbody>
+      </CollectionTable></LoadState>
       {showTrash && pages > 1 && <nav className="flex items-center gap-2" aria-label="Halaman Tong Sampah">
         <Button disabled={busy || page === 1} onClick={() => { select([]); setTrashPage(page - 1); }}>Sebelumnya</Button>
         <span>{page} / {pages}</span>

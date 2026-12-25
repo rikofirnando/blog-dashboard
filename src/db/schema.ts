@@ -578,7 +578,7 @@ export const adBannerStats = pgTable('ad_banner_stats', {
   deletedBanner: jsonb('deleted_banner'),
   views: bigint('views', { mode: 'number' }).notNull().default(0),
   clicks: bigint('clicks', { mode: 'number' }).notNull().default(0),
-});
+}, (table) => [index('ad_banner_stats_deleted_at_idx').on(table.deletedAt).where(sql`${table.deletedAt} IS NOT NULL`)]);
 
 export const siteSettings = pgTable('site_settings', {
   key: varchar('key', { length: 80 }).primaryKey(),

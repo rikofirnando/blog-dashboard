@@ -7,8 +7,8 @@ import { useDashboardEnglish } from "../language";
 import { Action } from "./controls";
 
 type Entry = { id: number; file: File; progress: number; state: "invalid" | "failed" | "loading" | "done" };
-export function Dropzone({ accept, maxBytes, upload, testId }: {
-  accept: string; maxBytes: number; testId: string;
+export function Dropzone({ accept, maxBytes, upload, testId, single, disabled }: {
+  accept: string; maxBytes: number; testId: string; single?: boolean; disabled?: boolean;
   upload: (file: File, progress: (percentage: number) => void) => Promise<unknown>;
 }) {
   const en = useDashboardEnglish();
@@ -26,6 +26,7 @@ export function Dropzone({ accept, maxBytes, upload, testId }: {
     } catch { update("failed", 0); }
   }
   function add(files: FileList) {
+    if (disabled || (single && files.length !== 1)) return;
     const types = accept.toLowerCase().split(",").map(value => value.trim()).filter(Boolean);
     for (const file of files) {
       const valid = file.size > 0 && file.size <= maxBytes && types.some(type => {
@@ -33,17 +34,17 @@ export function Dropzone({ accept, maxBytes, upload, testId }: {
         return type.endsWith("/*") ? file.type.startsWith(type.slice(0, -1)) : file.type === type;
       });
       const entry: Entry = { id: next.current++, file, state: valid ? "loading" : "invalid", progress: 0 };
-      setEntries(list => [...list, entry]);
+      setEntries(list => single ? [entry] : [...list, entry]);
       if (valid) void send(entry);
     }
   }
   return <div className="space-y-2">
-    <input ref={input} type="file" multiple hidden accept={accept} data-testid={testId + "-input"}
+    <input ref={input} type="file" multiple={!single} disabled={disabled} hidden accept={accept} data-testid={testId + "-input"}
       onChange={event => { if (event.target.files) add(event.target.files); event.target.value = ""; }} />
-    <button type="button" className="grid w-full justify-items-center gap-2 rounded-panel border border-dashed border-ui-border-input p-6 hover:bg-ui-surface-2"
+    <button type="button" disabled={disabled} className="grid w-full justify-items-center gap-2 rounded-panel border border-dashed border-ui-border-input p-6 hover:bg-ui-surface-2 disabled:opacity-60"
       data-testid={testId + "-button"} onClick={() => input.current?.click()} onDragOver={event => event.preventDefault()}
       onDrop={event => { event.preventDefault(); add(event.dataTransfer.files); }}>
-      <UploadCloud aria-hidden />{en ? "Choose or drop files" : "Pilih atau seret berkas"}
+      <UploadCloud aria-hidden />{single ? (en ? "Choose or drop one file" : "Pilih atau seret satu file") : (en ? "Choose or drop files" : "Pilih atau seret berkas")}
       <span className="break-all text-xs text-muted">{accept} · {en ? "Up to" : "Maksimal"} {mediaSize(maxBytes)}</span>
     </button>
     <ul aria-live="polite">{entries.map(entry => <li key={entry.id} className="flex flex-wrap items-center gap-2">
@@ -52,7 +53,7 @@ export function Dropzone({ accept, maxBytes, upload, testId }: {
       {entry.state === "done" && (en ? "Uploaded" : "Terunggah")}
       {entry.state === "invalid" && (en ? "Check file size and type." : "Periksa ukuran dan jenis berkas.")}
       {entry.state === "failed" && <><span>{en ? "Upload failed." : "Gagal mengunggah."}</span>
-        <Action variant="secondary" onClick={() => void send(entry)}>{en ? "Try again" : "Coba lagi"}</Action></>}
+        <Action variant="secondary" disabled={disabled} onClick={() => void send(entry)}>{en ? "Try again" : "Coba lagi"}</Action></>}
     </li>)}</ul>
   </div>;
 }

@@ -73,24 +73,25 @@ export const adPreferences = z.object({
   interval: z.number().int().min(1).max(300), closeClicks: z.number().int().min(1).max(20),
 });
 export const storedBanner = banner.extend({ id: z.uuid(), startsAt: dateTime.optional(), expiresAt: dateTime });
-const ids = z.array(z.uuid()).min(1).max(100);
+const ids = z.array(z.uuid()).min(1).max(100).refine(values => new Set(values).size === values.length);
 export const adSettings = adPreferences.extend({
   banners: z.array(storedBanner).max(100),
 });
 export const adInput = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("settings"), preferences: adPreferences }),
-  z.object({ action: z.literal("save"), id: z.uuid().optional(), banner: z.preprocess(value => {
+  z.strictObject({ action: z.literal("settings"), preferences: adPreferences.strict() }),
+  z.strictObject({ action: z.literal("save"), id: z.uuid().optional(), banner: z.preprocess(value => {
     if (value && typeof value === "object" && "placement" in value && !("position" in value)) {
       return { ...value, position: Object.entries(placements).find(([, id]) => id === value.placement)?.[0] };
     }
     return value;
-  }, banner.refine(({ target, categoryIds, devices, position, placement, kind, mediaId, imageUrl, url, headline, description, cta, preset, mobilePreset, maxWidth, maxHeight }) =>
+  }, banner.strict().refine(({ target, categoryIds, devices, position, placement, kind, mediaId, imageUrl, url, headline, description, cta, preset, mobilePreset, maxWidth, maxHeight }) =>
     (!placement || placement === placements[position]) &&
     (!imageUrl || imageUrl.startsWith("/") || target === "article" || target === "category") &&
     (kind === "promo" ? !!(url && headline && description && cta) : !!(mediaId || imageUrl)) &&
     ((preset !== "custom" && mobilePreset !== "custom") || !!(maxWidth && maxHeight)) &&
     (target !== "category" || categoryIds.length > 0) && Object.values(devices).some(Boolean))), restart: z.boolean().default(false) }),
-  z.strictObject({ action: z.enum(["trash", "restore", "purge", "disable"]), ids }),
+  z.strictObject({ action: z.enum(["trash", "restore", "disable"]), ids }),
+  z.strictObject({ action: z.literal("purge"), ids, confirmation: z.literal(true) }),
   z.strictObject({ action: z.literal("disable_all") }),
   z.strictObject({ action: z.literal("trash_all"), confirmation: z.literal("HAPUS") }),
   z.strictObject({ action: z.literal("empty_trash"), confirmation: z.literal("HAPUS"), revision: z.hex().length(64) }),

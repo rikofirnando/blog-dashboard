@@ -113,3 +113,13 @@ Dua opsi jika kontrol yang ada tidak cukup, keduanya MIT. [react-day-picker](htt
 4. **Publik dan izin.** `public-document.tsx:25,51–53` menghasilkan HTML statis dengan preload Plus Jakarta Sans dan CSS build terpisah. Cek font, gambar, iklan, canonical, feed dan pencarian pada kedua jalur render. Uji akun terbatas dan Super Admin. Jangan bocorkan draf, metadata sensitif atau rahasia tersimpan melalui palet, drawer atau form.
 
 **Verifikasi di salinan sementara tanpa .env** — Lint, typecheck dan build lulus. Vitest dengan Docker lokal meluluskan 221 tes. Tiga tes di `tests/integration/foundation.test.ts` dilewati karena `TEST_DATABASE_URL` tidak disetel. Tidak ada verifikasi visual, migrasi ke database aplikasi atau deploy.
+
+
+### Verifikasi manual Fase 6
+
+- **Scheduler:** buat aturan dan cek pratinjau WIB, gunakan template tanpa mengubah aslinya, jadwalkan artikel, lalu cocokkan antrean dengan kalender. Cek tautan notifikasi menuju pekerjaan yang ditandai.
+- **Iklan:** tambah banner di tiap posisi, pratinjau desktop/ponsel, cek tayang di artikel, ubah pengaturan slot, dan uji reset serta pemulihan dari Tong Sampah. Buka pengajuan dan cek aksi yang sama di drawer.
+- **Import:** cek label format dan ukuran sebelum mengimpor file valid dan tidak valid. Buka laporan dan pastikan draf tetap ada setelah riwayat dihapus.
+- **Export:** pilih kategori dari combobox, coba ketiga format dan kedua cakupan ekspor. Ulangi pemeriksaan tampilan pada 360, 768, 1024, dan 1440 px dalam kedua tema.
+
+**Ditunda [BACKEND]:** detail penyebab kegagalan Scheduler per syarat, seret-untuk-jadwal-ulang, histori kalender di luar antrean yang dimuat, pratinjau isi arsip sebelum impor, dan persentase progres Export dari server.

@@ -5,7 +5,7 @@ import { ResourcePanel } from "../resource-panel";
 export default async function Page() {
   const actor = await adminActor("taxonomy:manage");
   return (
-    <Workspace actor={actor} title="Unduh">
+    <Workspace actor={actor} title="Unduhan">
       <ResourcePanel kind="downloads" initial={await listResources("downloads", false)} />
     </Workspace>
   );

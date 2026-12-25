@@ -3,12 +3,13 @@
 import { useRouter } from "next/navigation";
 import type { z } from "zod";
 import type { statsFilter } from "@/lib/stats-input";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Card } from "@/components/ui/surface";
 import type { publicationStats } from "@/server/services/publication-stats";
 import { field } from "../client";
+import { OverviewText } from "../overview-state";
 
 const labels = { published: "Terbit", scheduled: "Terjadwal", draft: "Draf", archived: "Arsip" };
 const monthFormat = new Intl.DateTimeFormat("id-ID", { month: "long", timeZone: "UTC" });
@@ -27,8 +28,8 @@ function Bars({ title, buckets, select, selected, unit = "artikel" }: {
   title: string; buckets: Bucket[]; select: (key: string) => void; selected: string; unit?: string;
 }) {
   const maximum = Math.max(1, ...buckets.map(({ count }) => count));
-  return <Card className="space-y-3">
-    <h2 className="font-display text-xl font-bold">{title}</h2>
+  return <div className="min-w-0 space-y-2">
+    <h3 className="text-sm font-semibold">{title}</h3>
     <div className="flex gap-1 overflow-x-auto pb-2">
       {buckets.map(({ key, label, count }) => <button key={key} type="button" aria-pressed={key === selected}
         aria-label={`${label}, ${count} ${unit}`} title={`${label} · ${count}`} onClick={() => select(key)}
@@ -37,7 +38,7 @@ function Bars({ title, buckets, select, selected, unit = "artikel" }: {
         <span className="truncate">{label}</span>
       </button>)}
     </div>
-  </Card>;
+  </div>;
 }
 
 function VisitChart({ buckets, type, selected, choose, offset, unit }: {
@@ -73,9 +74,9 @@ function VisitChart({ buckets, type, selected, choose, offset, unit }: {
         </svg>
         <span className="pointer-events-none text-xl font-bold tabular-nums">{total.toLocaleString("id-ID")}</span>
       </div>
-      <div className="grid max-h-52 flex-1 grid-cols-2 gap-1 overflow-auto sm:grid-cols-3">
+      <div className="grid max-h-52 min-w-0 basis-full grid-cols-2 gap-1 overflow-auto sm:basis-56 sm:flex-1 md:grid-cols-3">
         {buckets.map(({ key, count, label }, index) => <button type="button" key={key} aria-pressed={selected === key} onClick={() => choose(key)}
-          className="flex items-center gap-2 rounded px-2 py-1 text-left text-xs hover:bg-[var(--color-hover)] focus-visible:outline-focus aria-pressed:bg-[var(--color-hover)]">
+          className="flex items-center gap-2 rounded px-2 py-1 text-left text-xs [overflow-wrap:anywhere] hover:bg-[var(--color-hover)] focus-visible:outline-focus aria-pressed:bg-[var(--color-hover)]">
           <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ background: color(index) }} />{label} · {count}
         </button>)}
       </div>
@@ -108,8 +109,8 @@ function VisitChart({ buckets, type, selected, choose, offset, unit }: {
       </svg>
       <div className="flex">
         {buckets.map(({ key, label, count }, index) => <button key={key} type="button" aria-pressed={selected === key}
-          aria-label={`${label}, ${count} {unit}`} title={`${label} · ${count}`} onClick={() => choose(key)}
-          className="relative flex h-36 min-w-0 flex-1 items-end justify-center rounded text-xs hover:bg-[var(--color-hover)] aria-pressed:bg-[var(--color-hover)]">
+          aria-label={`${label}, ${count} ${unit}`} title={`${label} · ${count}`} onClick={() => choose(key)}
+          className="relative flex h-36 min-w-0 flex-1 items-end justify-center rounded text-xs focus-visible:outline-focus hover:bg-[var(--color-hover)] aria-pressed:bg-[var(--color-hover)]">
           <span aria-hidden="true" className="absolute left-1/2 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent" style={{ top: `${points[index][1] * 1.12}px` }} />
           <span className="truncate">{label}</span>
         </button>)}
@@ -124,6 +125,7 @@ export function PublicationStats({ stats, currentYear, currentMonth, filter, chi
   const { year = "", month = "", status = "", bucket = "", metric = "views" } = filter;
   const years = [...new Set([currentYear, ...stats.years])].sort().reverse();
   const router = useRouter();
+  const [pending, startTransition] = useTransition();
   const [type, setType] = useState<ChartType>("Bar");
   const [point, setPoint] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -137,7 +139,7 @@ export function PublicationStats({ stats, currentYear, currentMonth, filter, chi
       if (value) params.set(key, value);
       else params.delete(key);
     }
-    router.replace("/admin/stats?" + params, { scroll: false });
+    startTransition(() => router.replace("/admin/stats?" + params, { scroll: false }));
   }
 
   const unit = { views: "views", readers: "pembaca", posts: "artikel" }[metric];
@@ -185,8 +187,8 @@ export function PublicationStats({ stats, currentYear, currentMonth, filter, chi
     document.getElementById("stats-detail")?.scrollIntoView({ block: "nearest" });
   }
 
-  return <div className="space-y-4">
-    <Card className="grid gap-3 sm:grid-cols-3">
+  return <div className="min-w-0 space-y-6 [&_button:not(.dashboard-heat-cell)]:min-h-11">
+    <Card className="grid min-w-0 gap-3 p-4 sm:grid-cols-3 sm:p-5 [&>label]:min-w-0 [&>label]:text-sm [&>label]:font-semibold">
       <label>Tahun<select className={field} value={year} onChange={(event) => change({ year: event.target.value }, true)}>
         <option value="">Semua Tahun</option>{years.map((value) => <option key={value}>{value}</option>)}
       </select></label>
@@ -203,67 +205,75 @@ export function PublicationStats({ stats, currentYear, currentMonth, filter, chi
         <Button asChild className="sm:ml-auto"><a href={"/api/admin/stats/export?" + exportQuery}><Icon name="download" />Export CSV</a></Button>
       </div>
     </Card>
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
-      {([
-        ["Total Views", number.format(stats.views), "preview", "text-accent"],
-        ["Total Pembaca", number.format(stats.readers), "person", "text-[var(--color-success)]"],
-        ["Total Postingan", number.format(total), "articles", "text-accent"],
-        ["Rata-rata Posting/Bulan", number.format(total / monthCount), "chart", "text-[var(--color-warning)]"],
-        ["Tanggal Paling Produktif", busiest ? `${statsDate(busiest.day)} · ${busiest.count}` : "-", "calendar", "text-muted"],
-      ] as const).map(([label, value, icon, tone]) => <Card key={label}>
-        <dl><dt className="flex items-center gap-1.5 text-sm text-muted"><span className={tone}><Icon name={icon} /></span>{label}</dt>
-          <dd className="mt-1 text-lg font-bold tabular-nums">{value}</dd></dl>
-      </Card>)}
+    <div role="status" data-testid="stats-filter-status" className={pending ? "text-sm text-muted" : "sr-only"}>
+      {pending ? <OverviewText id="Memperbarui statistik…" en="Updating statistics…" /> : null}
     </div>
-    <Card className="space-y-3">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <h2 className="font-display text-xl font-bold">{type === "Donut/Pie" ? "Komposisi per Kategori" : "Aktivitas Artikel"}</h2>
-        <label className="text-sm">Metrik<select className={field} value={metric} onChange={(event) => change({ metric: event.target.value as Filter["metric"] }, true)}>
-          <option value="views">Views</option><option value="readers">Pembaca</option><option value="posts">Postingan</option>
-        </select></label>
+    <div aria-busy={pending} className={`min-w-0 space-y-6 ${pending ? "opacity-70" : ""}`}>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+        {([
+          ["Total Views", number.format(stats.views), "preview", "text-accent"],
+          ["Total Pembaca", number.format(stats.readers), "person", "text-[var(--color-success)]"],
+          ["Total Postingan", number.format(total), "articles", "text-accent"],
+          ["Rata-rata Posting/Bulan", number.format(total / monthCount), "chart", "text-[var(--color-warning)]"],
+          ["Tanggal Paling Produktif", busiest ? `${statsDate(busiest.day)} · ${number.format(busiest.count)} artikel` : "-", "calendar", "text-muted"],
+        ] as const).map(([label, value, icon, tone]) => <Card key={label} className="min-w-0 p-4 sm:p-4">
+          <dl><dt className="flex items-start gap-1.5 text-sm text-muted"><span className={`shrink-0 ${tone}`}><Icon name={icon} /></span>{label}</dt>
+            <dd className="mt-1 text-lg font-bold tabular-nums">{value}</dd></dl>
+        </Card>)}
       </div>
-      <div role="group" aria-label="Tipe grafik" className="flex flex-wrap gap-2">
-        {chartTypes.map((name) => <Button key={name} variant={type === name ? "default" : "outline"} className="rounded-full"
-          aria-pressed={type === name} onClick={() => { setType(name); setPoint(""); }}><Icon name={chartIcons[name]} />{name}</Button>)}
-      </div>
-      <div role="group" aria-label={`Grafik ${type}, metrik ${unit}`} onFocus={(event) => setPoint(event.target.getAttribute("aria-label") || event.target.getAttribute("title") || "")}
-        onMouseOver={(event) => {
-          const button = (event.target as HTMLElement).closest?.("button");
-          if (button) setPoint(button.getAttribute("aria-label") || button.title || button.textContent || "");
-        }}>
-        {type === "Heatmap" ? <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {(calendarMonths.length ? calendarMonths : [detailMonth]).map(({ prefix, offset, buckets }) => <section key={prefix}>
-            <h3 className="mb-2 text-sm font-semibold">{monthLabel(prefix)} {prefix.slice(0, 4)}</h3>
-            <VisitChart buckets={buckets} type={type} selected={metric === "posts" ? filter.publishedIn ?? "" : bucket} choose={choose} offset={offset} unit={unit} />
-          </section>)}
-        </div> : <VisitChart buckets={type === "Donut/Pie" ? composition : visitBuckets} type={type}
-          selected={type === "Donut/Pie" ? point : metric === "posts" ? filter.publishedIn ?? "" : bucket}
-          choose={type === "Donut/Pie" ? (key) => {
-            const item = composition.find((part) => part.key === key);
-            if (item) setPoint(`${item.label}, ${number.format(item.count)} ${unit}`);
-          } : choose} offset={0} unit={unit} />}
-      </div>
-      <p role="status" className="min-h-5 text-sm text-muted">{point}</p>
-    </Card>
-    <Card id="stats-detail" className="scroll-mt-24 space-y-3">
-      <div className="flex flex-wrap items-end gap-2">
-        <h2 className="mr-auto font-display text-xl font-bold">Detail Artikel</h2>
-        {(bucket || filter.publishedIn) && <Button variant="ghost" onClick={() => change({ bucket: "", publishedIn: "" })}>
-          Bersihkan periode {bucket || filter.publishedIn}
-        </Button>}
-        <label className="text-sm">Cari artikel<input type="search" className={field} maxLength={100} defaultValue={filter.q}
-          onChange={(event) => {
-            clearTimeout(timer.current);
-            const q = event.currentTarget.value;
-            timer.current = setTimeout(() => change({ q }), 300);
-          }} /></label>
-        <label className="text-sm">Urutkan<select className={field} value={filter.sort ?? "date"} onChange={(event) => change({ sort: event.target.value as Filter["sort"] })}>
-          <option value="date">Tanggal terbaru</option><option value="date-asc">Tanggal terlama</option>
-          <option value="views">Views terbanyak</option><option value="views-asc">Views tersedikit</option>
-          <option value="readers">Pembaca terbanyak</option><option value="readers-asc">Pembaca tersedikit</option>
-        </select></label>
-      </div>
-      {children}
-    </Card>
+      <Card className="min-w-0 space-y-4 p-4 sm:p-5">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <h2 className="font-display text-lg font-semibold">{type === "Donut/Pie" ? "Komposisi per Kategori" : "Aktivitas Artikel"}</h2>
+          <label className="text-sm">Metrik<select className={field} value={metric} onChange={(event) => change({ metric: event.target.value as Filter["metric"] }, true)}>
+            <option value="views">Views</option><option value="readers">Pembaca</option><option value="posts">Postingan</option>
+          </select></label>
+        </div>
+        <div role="group" aria-label="Tipe grafik" className="flex flex-wrap gap-2">
+          {chartTypes.map((name) => <Button key={name} variant={type === name ? "default" : "outline"} className="rounded-md"
+            aria-pressed={type === name} onClick={() => { setType(name); setPoint(""); }}><Icon name={chartIcons[name]} />{name}</Button>)}
+        </div>
+        {type !== "Donut/Pie" && !daily.size && <p data-testid="stats-chart-empty" className="text-sm text-muted">
+          <OverviewText id="Tidak ada aktivitas untuk filter ini." en="There is no activity for these filters." />
+        </p>}
+        <div role="group" aria-label={`Grafik ${type}, metrik ${unit}`} onFocus={(event) => setPoint(event.target.getAttribute("aria-label") || event.target.getAttribute("title") || "")}
+          onMouseOver={(event) => {
+            const button = (event.target as HTMLElement).closest?.("button");
+            if (button) setPoint(button.getAttribute("aria-label") || button.title || button.textContent || "");
+          }}>
+          {type === "Heatmap" ? <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {(calendarMonths.length ? calendarMonths : [detailMonth]).map(({ prefix, offset, buckets }) => <section key={prefix}>
+              <h3 className="mb-2 text-sm font-semibold">{monthLabel(prefix)} {prefix.slice(0, 4)}</h3>
+              <VisitChart buckets={buckets} type={type} selected={metric === "posts" ? filter.publishedIn ?? "" : bucket} choose={choose} offset={offset} unit={unit} />
+            </section>)}
+          </div> : <VisitChart buckets={type === "Donut/Pie" ? composition : visitBuckets} type={type}
+            selected={type === "Donut/Pie" ? point : metric === "posts" ? filter.publishedIn ?? "" : bucket}
+            choose={type === "Donut/Pie" ? (key) => {
+              const item = composition.find((part) => part.key === key);
+              if (item) setPoint(`${item.label}, ${number.format(item.count)} ${unit}`);
+            } : choose} offset={0} unit={unit} />}
+        </div>
+        <p role="status" className="min-h-5 text-sm text-muted">{point}</p>
+      </Card>
+      <Card id="stats-detail" className="min-w-0 scroll-mt-24 space-y-3 p-4 sm:p-5">
+        <div className="flex flex-wrap items-end gap-3 [&>label]:min-w-0 [&>label]:max-w-full">
+          <h2 className="mr-auto font-display text-lg font-semibold">Detail Artikel</h2>
+          {(bucket || filter.publishedIn) && <Button variant="ghost" onClick={() => change({ bucket: "", publishedIn: "" })}>
+            Bersihkan periode {bucket || filter.publishedIn}
+          </Button>}
+          <label className="text-sm">Cari artikel<input type="search" className={field} maxLength={100} defaultValue={filter.q}
+            onChange={(event) => {
+              clearTimeout(timer.current);
+              const q = event.currentTarget.value;
+              timer.current = setTimeout(() => change({ q }), 300);
+            }} /></label>
+          <label className="text-sm">Urutkan<select className={field} value={filter.sort ?? "date"} onChange={(event) => change({ sort: event.target.value as Filter["sort"] })}>
+            <option value="date">Tanggal terbaru</option><option value="date-asc">Tanggal terlama</option>
+            <option value="views">Views terbanyak</option><option value="views-asc">Views tersedikit</option>
+            <option value="readers">Pembaca terbanyak</option><option value="readers-asc">Pembaca tersedikit</option>
+          </select></label>
+        </div>
+        {children}
+      </Card>
+    </div>
   </div>;
 }

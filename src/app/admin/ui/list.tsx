@@ -68,6 +68,14 @@ export function FilterChips({ filters, remove, reset }: {
   </div>;
 }
 
+export function CollectionTable({ children, label }: { children: ReactNode; label: string }) {
+  return <div className="ui-grid min-w-0 focus-visible:outline-focus max-md:!max-h-none" role="region" aria-label={label} tabIndex={0}>
+    <table aria-label={label} role="table" className="text-sm [overflow-wrap:anywhere] max-md:[&_thead_th:not(:has(input))]:sr-only max-md:[&_thead_tr:not(:has(input))]:sr-only">
+      {children}
+    </table>
+  </div>;
+}
+
 type Column<T> = { key: string; label: string; render: (row: T) => ReactNode; numeric?: boolean; sortable?: boolean };
 type Selection = { ids: string[]; change: (ids: string[]) => void; total?: number; selectAll?: () => void; actions: ReactNode };
 export function DataTable<T extends { id: string }>({ columns, rows, sort, onSort, compact, selection, actions, caption }: {

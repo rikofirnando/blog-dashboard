@@ -1,8 +1,9 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import * as Dialog from "@radix-ui/react-dialog";
 import { LoaderCircle, X } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useDashboardEnglish } from "../language";
 import { Action } from "./controls";
@@ -77,6 +78,33 @@ export function LoadState({ loading, refreshing, error, retry, empty, action, sk
   if (!refreshing) return children;
   return <div aria-busy="true" className="relative"><LoaderCircle className="absolute right-2 top-2 size-4 motion-safe:animate-spin" />
     <div className="opacity-60">{children}</div></div>;
+}
+
+export function CollectionLoading({ page, grid }: { page: string; grid?: boolean }) {
+  return <div data-testid={page + "-data-loading"}>
+    <LoadState loading skeleton={<div aria-hidden="true" className={grid
+      ? "grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
+      : "divide-y divide-rule rounded-panel border border-rule bg-card"}>
+      {[1, 2, 3, 4].map(row => <div key={row} className={grid ? "aspect-[4/3] rounded-panel bg-ui-surface-2 motion-safe:animate-pulse" : "p-4"}>
+        {!grid && <div className="h-4 w-2/3 rounded bg-ui-surface-2 motion-safe:animate-pulse" />}
+      </div>)}
+    </div>} />
+  </div>;
+}
+
+export function CollectionError({ page, message, englishMessage, reload }: {
+  page: string; message: string; englishMessage: string; reload?: () => void;
+}) {
+  const en = useDashboardEnglish();
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  return <div data-testid={page + "-data-error"} className="rounded-panel border border-rule bg-card p-4">
+    <LoadState error={en ? englishMessage : message} />
+    <Action variant="secondary" className="ml-2" disabled={pending}
+      onClick={reload ?? (() => startTransition(() => router.refresh()))}>
+      {pending ? (en ? "Loading…" : "Memuat…") : (en ? "Try again" : "Coba lagi")}
+    </Action>
+  </div>;
 }
 
 export function Tooltip({ label, children }: { label: string; children: ReactNode }) {

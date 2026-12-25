@@ -5,6 +5,8 @@ import { commentPreferences, defaultCommentSettings, type CommentSettings } from
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Card } from "@/components/ui/surface";
+import { useConfirmDelete } from "../confirm-delete";
+import { SaveBar } from "../ui/controls";
 import { field } from "../client";
 
 const modes = { manual: "Perlu Persetujuan Admin", auto: "Otomatis Terima",
@@ -16,6 +18,7 @@ function FilterEntries({ label, values, disabled, max, normalize, change }: {
   label: string; values: string[]; disabled: boolean; max: number; normalize: (value: string) => string; change: (values: string[]) => void;
 }) {
   const [entry, setEntry] = useState("");
+  const [query, setQuery] = useState("");
   const candidate = normalize(entry);
   const valid = candidate && !values.some((value) => value.toLowerCase() === candidate.toLowerCase());
   function add() {
@@ -23,7 +26,10 @@ function FilterEntries({ label, values, disabled, max, normalize, change }: {
     change([...values, candidate]);
     setEntry("");
   }
-  return <div className="min-w-0 space-y-2">
+  return <details className="min-w-0 space-y-2">
+    <summary className="cursor-pointer font-medium">{label} ({values.length})</summary>
+    {!!values.length && <input type="search" className={field} aria-label={`Cari ${label.toLowerCase()}`} value={query}
+      onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} />}
     <label className="block text-sm font-medium">{label}
       <span className="mt-1 flex gap-2">
         <input className={field} value={entry} maxLength={max} disabled={disabled}
@@ -34,13 +40,13 @@ function FilterEntries({ label, values, disabled, max, normalize, change }: {
       </span>
     </label>
     <ul className="flex max-h-36 flex-wrap content-start gap-1.5 overflow-y-auto rounded-md border border-rule bg-paper p-2" aria-label={`Daftar ${label.toLowerCase()}`}>
-      {values.map((value) => <li key={value} className="flex max-w-full items-center gap-1 rounded-full border border-rule bg-card pl-2 text-xs">
+      {values.filter((value) => value.toLowerCase().includes(query.trim().toLowerCase())).map((value) => <li key={value} className="flex max-w-full items-center gap-1 rounded-full border border-rule bg-card pl-2 text-xs">
         <span className="break-all">{value}</span>
         <Button variant="ghost" className="min-h-7 min-w-7 rounded-full px-1" aria-label={`Hapus ${value}`} disabled={disabled}
           onClick={() => change(values.filter((item) => item !== value))}><Icon name="close" small /></Button>
       </li>)}
     </ul>
-  </div>;
+  </details>;
 }
 
 export function ModerationSettings({ settings, disabled, save }: {
@@ -48,6 +54,8 @@ export function ModerationSettings({ settings, disabled, save }: {
 }) {
   const [values, setValues] = useState(settings);
   const [error, setError] = useState("");
+  const { confirmDelete, confirmation } = useConfirmDelete();
+  const dirty = JSON.stringify(values) !== JSON.stringify(settings);
   function set<K extends keyof CommentSettings>(key: K, value: CommentSettings[K]) {
     setValues((current) => ({ ...current, [key]: value }));
     setError("");
@@ -73,7 +81,8 @@ export function ModerationSettings({ settings, disabled, save }: {
     </label>;
   }
   const group = "space-y-3 rounded-lg border border-rule bg-card p-4";
-  return <Card>
+  return <Card className="mx-auto max-w-[720px] p-4 sm:p-5">
+    {confirmation}
     <form className="space-y-4" onSubmit={(event) => {
       event.preventDefault();
       const parsed = commentPreferences.safeParse(values);
@@ -121,12 +130,15 @@ export function ModerationSettings({ settings, disabled, save }: {
         </section>
       </fieldset>
       {error && <p role="alert" className="text-sm text-[var(--color-danger)]">{error}</p>}
-      <div className="flex flex-wrap justify-end gap-2 border-t border-rule pt-4">
-        <Button disabled={disabled} type="submit"><Icon name="save" />Simpan Pengaturan</Button>
-        <Button variant="outline" disabled={disabled} onClick={async () => {
-          if (await save({ action: "reset_settings" })) { setValues(defaultCommentSettings); setError(""); }
-        }}><Icon name="refresh" />Reset Default</Button>
-      </div>
+      <SaveBar dirty={dirty} saving={disabled} />
+        <Button variant="outline" disabled={disabled} onClick={() => confirmDelete({
+          title: "Reset pengaturan komentar?",
+          label: "Reset pengaturan",
+          description: "Pengaturan komentar saat ini akan diganti dengan nilai bawaan.",
+          onConfirm: () => { void save({ action: "reset_settings" }).then((ok) => {
+            if (ok) { setValues(defaultCommentSettings); setError(""); }
+          }); },
+        })}><Icon name="refresh" />Reset Default</Button>
     </form>
   </Card>;
 }

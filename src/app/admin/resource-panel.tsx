@@ -5,8 +5,13 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Modal } from "@/components/ui/dialog";
 import { resourceInputs, titleOf, type Kind, type Resource } from "@/lib/resources";
-import { field, card, request, ApiError } from "./client";
-import { useDashboardEnglish } from "./header";
+import { field, card, request, ApiError, dateLabel } from "./client";
+import { useDashboardEnglish } from "./language";
+import { Icon } from "@/components/ui/icon";
+import { Card } from "@/components/ui/surface";
+import { StatusBadge } from "./status-badge";
+import { CollectionTable } from "./ui/list";
+import { LoadState } from "./ui/feedback";
 
 const levels = ["junior", "mid", "senior"];
 const statuses = ["draft", "published"];
@@ -199,6 +204,7 @@ export function ResourcePanel({ kind, initial }: { kind: Kind; initial: Resource
       [titleOf(r), r.slug, r.category].join(" ").toLowerCase().includes(q.toLowerCase()) &&
       Object.entries(filters).every(([key, v]) => !v || Reflect.get(r, key) === v),
   );
+  const filtered = Boolean(q.trim() || Object.values(filters).some(Boolean));
   const message = error && (
     <p role="alert" className="text-[var(--color-danger)]">
       {error}
@@ -251,21 +257,52 @@ export function ResourcePanel({ kind, initial }: { kind: Kind; initial: Resource
         ))}
       </div>
       {!edit && message}
-      {!visible.length && <p className={card}>{t("Belum ada item yang cocok.|No matching items.")}</p>}
+      {busy && !edit && <p role="status" className="text-sm text-muted">{t("Memperbarui daftar…|Updating the list…")}</p>}
+      {!visible.length && <Card><LoadState empty={rows.length
+        ? t("Tidak ada item yang cocok.|No matching items.")
+        : downloads ? t("Tambahkan materi yang bisa diunduh pembaca.|Add material readers can download.")
+          : t("Tambahkan pertanyaan dan jawaban interview.|Add an interview question and answer.")}
+        action={rows.length ? <Button variant="outline" onClick={() => { search(""); filter({}); }}>{t("Reset filter|Reset filters")}</Button>
+          : <Button disabled={busy} onClick={() => start()}>{newLabel}</Button>} /></Card>}
+      {filtered && !downloads && <p className="text-sm text-muted">{t("Reset filter untuk mengubah urutan.|Reset filters to change the order.")}</p>}
+      {!!visible.length && <CollectionTable label={downloads ? t("Daftar unduhan|Downloads") : t("Daftar interview|Interview questions")}>
+        <caption className="sr-only">{downloads ? t("Daftar unduhan|Downloads") : t("Daftar interview|Interview questions")}</caption>
+        <thead><tr>
+          <th scope="col">{downloads ? t("Judul|Title") : t("Pertanyaan|Question")}</th>
+          <th scope="col">{t("Kategori|Category")}</th>
+          <th scope="col">Status</th>
+          <th scope="col">{t("Diubah|Updated")}</th>
+          <th scope="col">{t("Aksi|Actions")}</th>
+        </tr></thead>
+        <tbody>
       {visible.map((item) => {
         const key = kind + "-" + item.id;
         const published = item.status === "published";
         return (
-          <article key={item.id} className={card}>
-            <p className="text-sm text-muted">
-              {item.category} · {"level" in item ? item.level + " · " : ""}
-              {item.status} · {item.slug}
-            </p>
-            <h2 className="break-words text-lg font-semibold">{titleOf(item)}</h2>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button data-testid={key + "-edit"} disabled={busy} onClick={() => start(item)}>
-                Edit
-              </Button>
+          <tr key={item.id} className="align-top">
+            <td className="md:min-w-44 text-left" data-label={downloads ? t("Judul|Title") : t("Pertanyaan|Question")}>
+              {"shortAnswer" in item ? <details>
+                <summary className="cursor-pointer text-sm font-semibold [overflow-wrap:anywhere]">{titleOf(item)}</summary>
+                <p className="mt-2 whitespace-pre-wrap font-normal [overflow-wrap:anywhere]">{item.shortAnswer}</p>
+                <p className="mt-2 whitespace-pre-wrap font-normal [overflow-wrap:anywhere]">{item.fullAnswer}</p>
+              </details> : <span className="font-semibold [overflow-wrap:anywhere]">{titleOf(item)}</span>}
+              <span className="block font-mono text-xs font-normal text-muted [overflow-wrap:anywhere]">{item.slug}</span>
+            </td>
+            <td data-label={t("Kategori|Category")} className="md:min-w-24 [overflow-wrap:anywhere]">{item.category}
+              {"level" in item && <div className="mt-1"><StatusBadge tone="gray">{item.level}</StatusBadge></div>}
+            </td>
+            <td data-label="Status"><div className="flex flex-wrap gap-1">
+              <StatusBadge tone={published ? "green" : "gray"}>{published ? t("Terbit|Published") : t("Draf|Draft")}</StatusBadge>
+              {item.isFeatured && <StatusBadge tone="amber">{featured}</StatusBadge>}
+            </div></td>
+            <td data-label={t("Diubah|Updated")} className="whitespace-nowrap text-sm text-muted">{dateLabel(new Date(item.updatedAt).toISOString())}</td>
+            <td data-label={t("Aksi|Actions")}><div className="flex flex-wrap items-start gap-2">
+              <Button data-testid={key + "-edit"} disabled={busy} onClick={() => start(item)}>Edit</Button>
+              <details className="min-w-20">
+                <summary className="cursor-pointer rounded-control px-2 py-2 text-sm font-semibold focus-visible:outline-focus">
+                  {t("Lainnya|More")}
+                </summary>
+                <div className="flex max-w-60 flex-wrap gap-2 py-2">
               <Button
                 data-testid={key + "-publish"}
                 disabled={busy}
@@ -281,18 +318,20 @@ export function ResourcePanel({ kind, initial }: { kind: Kind; initial: Resource
                 aria-pressed={item.isFeatured}
                 onClick={() => save(item.id, { isFeatured: !item.isFeatured })}
               >
-                {item.isFeatured ? "★" : "☆"} {featured}
+                <Icon name="star" /> {featured}
               </Button>
               <form
                 className="flex gap-1"
                 key={item.sortOrder}
                 onSubmit={(e) => {
                   e.preventDefault();
+                  if (busy || (!downloads && filtered)) return;
                   void save(item.id, { sortOrder: Number(new FormData(e.currentTarget).get("order")) });
                 }}
               >
                 <input
                   type="number"
+                  disabled={busy || (!downloads && filtered)}
                   name="order"
                   required
                   className={field + " max-w-24"}
@@ -300,7 +339,7 @@ export function ResourcePanel({ kind, initial }: { kind: Kind; initial: Resource
                   aria-label={t(labels.sortOrder)}
                   data-testid={key + "-order"}
                 />
-                <Button type="submit" disabled={busy} variant="outline" data-testid={key + "-sort"}>
+                <Button type="submit" disabled={busy || (!downloads && filtered)} variant="outline" data-testid={key + "-sort"}>
                   {t("Urutkan|Reorder")}
                 </Button>
               </form>
@@ -331,10 +370,14 @@ export function ResourcePanel({ kind, initial }: { kind: Kind; initial: Resource
                 description={titleOf(item)}
                 onConfirm={() => save(item.id)}
               />
-            </div>
-          </article>
+                </div>
+              </details>
+            </div></td>
+          </tr>
         );
       })}
+        </tbody>
+      </CollectionTable>}
       {edit && (
         <Modal
           open

@@ -1,3 +1,5 @@
+import "server-only";
+
 import { createHash, randomInt, randomUUID } from "node:crypto";
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
@@ -46,8 +48,8 @@ export async function adsWorkspace() {
 export async function manageAds(token: string | undefined, data: z.infer<typeof adInput>, details: RequestDetails) {
   return securityTransaction(async (tx) => {
     const actor = await requireManagementPermission("ads:manage", token, tx);
-    const [settings] = await tx.select({ value: siteSettings.value }).from(siteSettings).where(eq(siteSettings.key, key)).for("update");
-    const ads = adSettings.parse(settings?.value ?? fallback);
+    await tx.select({ key: siteSettings.key }).from(siteSettings).where(eq(siteSettings.key, key)).for("update");
+    const ads = await readAds(tx);
     let count = 0;
     let id: string | null = "id" in data ? data.id ?? null : null;
     if (data.action === "settings") Object.assign(ads, data.preferences);
@@ -56,7 +58,7 @@ export async function manageAds(token: string | undefined, data: z.infer<typeof 
       const selected = ads.banners.filter(item => ids.includes(item.id));
       count = selected.length;
       for (const banner of selected) {
-        const archived = { deletedAt: new Date(), deletedBanner: banner };
+        const archived = { deletedAt: sql`now()`, deletedBanner: banner };
         await tx.insert(adBannerStats).values({ bannerId: banner.id, ...archived })
           .onConflictDoUpdate({ target: adBannerStats.bannerId, set: archived });
       }
@@ -188,7 +190,7 @@ export async function trackAd(data: z.infer<typeof adTrackingInput>, details: Re
   return getDb().transaction(async (tx) => {
     const [settings] = await tx.select({ value: siteSettings.value }).from(siteSettings).where(eq(siteSettings.key, key)).for("share");
     if (!settings) return true;
-    const ads = adSettings.parse(settings.value);
+    const ads = await readAds(tx);
     const banner = ads.banners.find(({ id }) => id === data.id);
     if (!banner || !matchesAudience(banner, data) || adStatus(ads, banner, Date.now()) !== "active" ||
       (data.event === "click" && !banner.url)) return true;

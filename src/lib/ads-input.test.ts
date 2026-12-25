@@ -36,3 +36,40 @@ describe("Kreatif artikel", () => {
     expect(adStatus(ads, ads.banners[0]!, 0)).toBe("draft");
   });
 });
+
+describe("Aksi Banner dan Tong Sampah", () => {
+  const id = "b5ce27ee-1781-46d7-b66a-90e65394f646";
+  it.each(["trash", "restore", "disable", "purge"])("membatasi seleksi %s ke 1–100 ID unik", action => {
+    const parse = (ids: unknown[]) => adInput.safeParse({ action, ids, ...(action === "purge" && { confirmation: true }) }).success;
+    expect(parse([id])).toBe(true);
+    expect(parse([])).toBe(false);
+    expect(parse([id, id])).toBe(false);
+    expect(parse(["invalid"])).toBe(false);
+    const ids = Array.from({ length: 101 }, () => crypto.randomUUID());
+    expect(parse(ids.slice(0, 100))).toBe(true);
+    expect(parse(ids)).toBe(false);
+  });
+  it("menolak penghapusan permanen tanpa konfirmasi eksplisit", () => {
+    for (const confirmation of [undefined, false, "true"]) {
+      expect(adInput.safeParse({ action: "purge", ids: [id], confirmation }).success).toBe(false);
+    }
+    expect(adInput.safeParse({ action: "purge", ids: [id], confirmation: true }).success).toBe(true);
+  });
+  it.each(["trash_all", "empty_trash"])("mewajibkan exact HAPUS untuk %s", action => {
+    const revision = "a".repeat(64);
+    for (const confirmation of [undefined, "hapus", " HAPUS", "HAPUS ", true]) {
+      expect(adInput.safeParse({ action, confirmation, ...(action === "empty_trash" && { revision }) }).success).toBe(false);
+    }
+    expect(adInput.safeParse({ action, confirmation: "HAPUS", ...(action === "empty_trash" && { revision }) }).success).toBe(true);
+    expect(adInput.safeParse({ action: "empty_trash", confirmation: "HAPUS", revision: "invalid" }).success).toBe(false);
+  });
+  it("hanya menerima tiga status dan menolak field sisipan", () => {
+    for (const status of ["active", "disabled", "draft"]) {
+      expect(adInput.safeParse({ action: "status", id, status }).success).toBe(true);
+    }
+    expect(adInput.safeParse({ action: "status", id, status: "expired" }).success).toBe(false);
+    expect(adInput.safeParse({ action: "status", id, status: "active", deletedAt: null }).success).toBe(false);
+    expect(adInput.safeParse({ action: "disable_all", ids: [id] }).success).toBe(false);
+    expect(save({ deletedAt: null }).success).toBe(false);
+  });
+});

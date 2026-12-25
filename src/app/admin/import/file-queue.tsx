@@ -1,11 +1,18 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { mediaSize } from "@/lib/dashboard-format";
+import { useDashboardEnglish } from "../language";
 import { field } from "../client";
 
-export function FileQueue({ id, label, help, accept, files, disabled, onChange }: {
+export function FileQueue({ id, label, help, accept, files, disabled, onChange, validate, result }: {
+  validate: (file: File) => string | undefined; result?: boolean;
   id: string; label: string; help: string; accept: string; files: File[]; disabled: boolean; onChange: (files: File[]) => void;
 }) {
+  const en = useDashboardEnglish();
+  const steps = en ? ["Upload", "Review", "Result"] : ["Unggah", "Periksa", "Hasil"];
+  const step = files.length ? 1 : result ? 2 : 0;
+
   function add(incoming: FileList | null) {
     if (disabled || !incoming?.length) return;
     const unique = new Map([...files, ...Array.from(incoming)].map((file) =>
@@ -13,7 +20,14 @@ export function FileQueue({ id, label, help, accept, files, disabled, onChange }
     onChange([...unique.values()]);
   }
 
-  return <div className="space-y-2 rounded-lg border border-dashed border-rule bg-paper p-4"
+  return <div className="space-y-3">
+    <ol className="flex flex-wrap gap-2 text-sm">
+      {steps.map((label, index) => <li key={label} aria-current={index === step ? "step" : undefined}
+        className="rounded-control px-2 py-1 text-muted aria-[current=step]:bg-ui-surface-2 aria-[current=step]:font-semibold aria-[current=step]:text-accent">
+        {index + 1}. {label}
+      </li>)}
+    </ol>
+    <div className="space-y-2 rounded-panel border border-dashed border-ui-border-input bg-ui-surface-2 p-4"
     onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
     onDrop={(event) => {
       event.preventDefault();
@@ -26,14 +40,20 @@ export function FileQueue({ id, label, help, accept, files, disabled, onChange }
         add(event.currentTarget.files);
         event.currentTarget.value = "";
       }} />
+    </div>
     {!!files.length && <ul aria-label="Antrean file" className="max-h-52 divide-y divide-rule overflow-y-auto rounded-lg border border-rule bg-card">
-      {files.map((file, index) => <li key={`${file.name}-${file.lastModified}-${index}`} className="flex items-center gap-3 px-3 py-1.5 text-sm">
-        <span className="min-w-0 flex-1 break-words">{file.name}</span>
-        <span className="shrink-0 text-xs tabular-nums text-muted">{file.size < 1000
-          ? `${file.size} B` : file.size < 1_000_000 ? `${(file.size / 1000).toFixed(1)} kB` : `${(file.size / 1_000_000).toFixed(1)} MB`}</span>
-        <Button variant="ghost" className="min-h-8 min-w-8 px-1" disabled={disabled}
-          aria-label={`Hapus ${file.name} dari antrean`} onClick={() => onChange(files.filter((_, position) => position !== index))}>×</Button>
-      </li>)}
+      {files.map((file, index) => {
+        const error = validate(file);
+        return <li key={`${file.name}-${file.lastModified}-${index}`} className="flex flex-wrap items-center gap-2 px-3 py-1.5 text-sm">
+          <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+            <p>{file.name}</p>
+            <p className="text-xs tabular-nums text-muted">{mediaSize(file.size)}</p>
+            {error && <p className="text-sm text-ui-danger">{error}</p>}
+          </div>
+          <Button variant="ghost" className="min-h-11 min-w-11 px-1" disabled={disabled}
+            aria-label={`Hapus ${file.name} dari antrean`} onClick={() => onChange(files.filter((_, position) => position !== index))}>×</Button>
+        </li>;
+      })}
     </ul>}
   </div>;
 }

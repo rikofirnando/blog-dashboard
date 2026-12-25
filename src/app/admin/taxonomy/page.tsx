@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { CollectionError, CollectionLoading } from "../ui/feedback";
 import { taxonomyWorkspaceQuery } from "@/lib/article-input";
 import { hasPermission } from "@/server/auth/session";
 import { isTaxonomyEmpty, taxonomyWorkspace } from "@/server/services/taxonomy";
@@ -7,10 +9,23 @@ import { TaxonomyPanel } from "./panel";
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const actor = await adminActor();
   const { tab, q, sort } = taxonomyWorkspaceQuery.parse(await searchParams);
-  const allowed = hasPermission(actor, "taxonomy:manage");
-  const [rows, empty] = await Promise.all([taxonomyWorkspace(actor, tab, q, sort), allowed && tab !== "series" ? isTaxonomyEmpty() : false]);
   return <Workspace actor={actor} title="Taksonomi">
-    <TaxonomyPanel key={JSON.stringify([tab, q, sort])} kind={tab} q={q} sort={sort} allowed={allowed} canRestorePreset={empty}
-      rows={rows} />
+    <Suspense fallback={<CollectionLoading page="taxonomy" />}>
+      <TaxonomyCollection actor={actor} tab={tab} q={q} sort={sort} />
+    </Suspense>
   </Workspace>;
+}
+
+async function TaxonomyCollection({ actor, tab, q, sort }: {
+  actor: Awaited<ReturnType<typeof adminActor>>;
+} & ReturnType<typeof taxonomyWorkspaceQuery.parse>) {
+  const allowed = hasPermission(actor, "taxonomy:manage");
+  const result = await Promise.all([
+    taxonomyWorkspace(actor, tab, q, sort),
+    allowed && tab !== "series" ? isTaxonomyEmpty() : false,
+  ]).catch(() => null);
+  if (!result) return <CollectionError page="taxonomy" message="Daftar taksonomi gagal dimuat." englishMessage="Could not load taxonomy." />;
+  const [rows, empty] = result;
+  return <TaxonomyPanel key={JSON.stringify([tab, q, sort])} kind={tab} q={q} sort={sort} allowed={allowed}
+    canRestorePreset={empty} rows={rows} />;
 }

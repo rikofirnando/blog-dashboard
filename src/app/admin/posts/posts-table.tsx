@@ -9,6 +9,12 @@ import { ScheduleDialog } from "./schedule-dialog";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { dashboardNumber } from "@/lib/dashboard-format";
+import { CollectionTable } from "../ui/list";
+import { LoadState } from "../ui/feedback";
+import { useDashboardEnglish } from "../language";
+import { DataPopup } from "../data-controls";
+import { Ellipsis } from "lucide-react";
 import { Table } from "@/components/ui/surface";
 import { coverActionsClass, DeleteActions, GridSelectAll, ItemsCount, RowAction, SelectAll, TableHeading, type DataLayout } from "../data-controls";
 import { useUndoDelete } from "../undo-delete";
@@ -33,11 +39,12 @@ export async function fetchPosts(filters: string, page: number, limit: number, s
 }
 
 export function PostsTable({ rows, authors = {}, categories = {}, trash = false, canDelete, canPublish, filters, total,
-  onOpen, onRefresh, rowOffset = 0, view = "list", actorId, editAny, editOwn }: {
-  total?: number; rows: PostListRow[]; authors?: Record<string, string>; categories?: Record<string, string>;
+  onOpen, onRefresh, rowOffset = 0, view = "list", actorId, editAny, editOwn, hasFilters = true, canCreate }: {
+  hasFilters?: boolean; canCreate?: boolean; total?: number; rows: PostListRow[]; authors?: Record<string, string>; categories?: Record<string, string>;
   trash?: boolean; canDelete: boolean; canPublish?: boolean; filters: string; view?: DataLayout; actorId?: string; editAny?: boolean; editOwn?: boolean; rowOffset?: number; onOpen?: (id: string) => void; onRefresh?: () => void;
 }) {
   const router = useRouter();
+  const en = useDashboardEnglish();
   const canSchedule = canPublish && !trash && !onOpen;
   const canSelect = canDelete || canSchedule;
   const [scheduledPosts, setScheduledPosts] = useState<PostListRow[]>([]);
@@ -155,28 +162,71 @@ export function PostsTable({ rows, authors = {}, categories = {}, trash = false,
   const titleLink = (row: PostListRow) => onOpen ? <button type="button" className="text-left font-semibold text-accent hover:underline"
     onClick={() => onOpen(row.id)}>{row.title}</button>
     : <Link className="font-semibold text-accent hover:underline" href={`/admin/posts/${row.id}`}>{row.title}</Link>;
-  const actions = (row: PostListRow) => <div className="flex gap-0.5">
-    <RowAction icon="preview" label={`Lihat ${row.title}`} newTab
-      href={!trash && row.status === "published" ? "/p/" + row.permalink : "/preview/article/" + row.id} />
-    <RowAction icon="edit" label={`Edit ${row.title}`} href={onOpen ? undefined : "/admin/posts/" + row.id} onClick={onOpen ? () => onOpen(row.id) : undefined}
-      disabled={trash || !(editAny || (editOwn && row.authorId === actorId))} />
-    {canSchedule && <RowAction icon="calendar" label={`Jadwalkan ${row.title}`} disabled={busy || waiting}
-      onClick={() => setScheduledPosts([row])} />}
-    <RowAction icon={trash ? "restore" : "trash"} label={(trash ? "Pulihkan " : "Hapus ") + row.title}
-      disabled={!canDelete || busy || waiting} onClick={() => trash ? void batch([row.id], "restore") : queueTrash([row.id])} />
-  </div>;
+  function actions(row: PostListRow, compact = false) {
+    const preview = <RowAction icon="preview" label={(en ? "View " : "Lihat ") + row.title} newTab
+      href={!trash && row.status === "published" ? "/p/" + row.permalink : "/preview/article/" + row.id} />;
+    const edit = <RowAction icon="edit" label={(en ? "Edit " : "Ubah ") + row.title} href={onOpen ? undefined : "/admin/posts/" + row.id}
+      onClick={onOpen ? () => onOpen(row.id) : undefined} disabled={trash || !(editAny || (editOwn && row.authorId === actorId))} />;
+    const remove = <RowAction icon={trash ? "restore" : "trash"} label={(trash ? (en ? "Restore " : "Pulihkan ") : (en ? "Delete " : "Hapus ")) + row.title}
+      disabled={!canDelete || busy || waiting} onClick={() => trash ? void batch([row.id], "restore") : queueTrash([row.id])} />;
+    const schedule = canSchedule && <RowAction icon="calendar" label={(en ? "Schedule " : "Jadwalkan ") + row.title}
+      disabled={busy || waiting} onClick={() => setScheduledPosts([row])} />;
+    if (!compact) return <div className="flex flex-wrap gap-0.5">{preview}{edit}{schedule}{remove}</div>;
+
+    return <div className="flex items-center gap-1 whitespace-nowrap max-md:[&_a]:min-h-11 max-md:[&_button]:min-h-11">
+      {trash ? remove : edit}
+      <DataPopup label={(en ? "More actions for " : "Aksi lainnya untuk ") + row.title} triggerContent={<Ellipsis size={16} />}>
+        {close => <div className="grid gap-1">
+          <Button asChild variant="ghost" className="justify-start">
+            <a href={!trash && row.status === "published" ? "/p/" + row.permalink : "/preview/article/" + row.id}
+              target="_blank" rel="noopener noreferrer" onClick={close}><Icon name="preview" />{en ? "View" : "Lihat"}</a>
+          </Button>
+          {canSchedule && <Button variant="ghost" className="justify-start" disabled={busy || waiting}
+            onClick={() => { close(); setScheduledPosts([row]); }}><Icon name="calendar" />{en ? "Schedule" : "Jadwalkan"}</Button>}
+          {!trash && canDelete && <Button variant="ghost" className="justify-start" disabled={busy || waiting}
+            onClick={() => { close(); queueTrash([row.id]); }}><Icon name="trash" />{en ? "Move to Trash" : "Pindahkan ke Sampah"}</Button>}
+        </div>}
+      </DataPopup>
+    </div>;
+  }
   const status = (row: PostListRow) => <StatusBadge tone={row.status === "published" ? "green" : row.status === "scheduled" ? "blue" : "gray"}>
     {titles[row.status]}
   </StatusBadge>;
   const category = (row: PostListRow) => row.categoryId && categories[row.categoryId]
     ? <span className="rounded-full border border-rule bg-paper px-2 py-1 text-xs text-accent">{categories[row.categoryId]}</span> : "-";
   const metric = (value: number | undefined, icon: "preview" | "person") => <span className="inline-flex items-center gap-1.5 tabular-nums">
-    <Icon name={icon} small />{value ?? 0}
+    <Icon name={icon} small />{dashboardNumber.format(value ?? 0)}
   </span>;
   const select = <SelectAll label={view === "grid" ? "Pilih Semua" : "Select All"} checked={allSelected} partial={!!selected.length}
     disabled={busy || waiting || (!items.length && !selected.length)} onChange={() => void selectAll()} />;
-  return <div className="space-y-3">
-    {(canSelect || total !== undefined) && <div className="flex flex-wrap items-center gap-2">
+  const table = <><thead role="rowgroup"><tr role="row">{canSelect && <th scope="col" aria-label="Seleksi">{select}</th>}
+    {onOpen && <TableHeading icon="orderedList">No.</TableHeading>}
+    <TableHeading icon="articles">{en ? "Article" : "Artikel"}</TableHeading><TableHeading icon="taskList">Status</TableHeading>
+    {!onOpen && <><TableHeading icon="folder">{en ? "Category" : "Kategori"}</TableHeading><TableHeading icon="person">{en ? "Author" : "Penulis"}</TableHeading>
+      <TableHeading icon="globe">{en ? "Language" : "Bahasa"}</TableHeading><TableHeading icon="preview">{en ? "Views" : "Tayangan"}</TableHeading>
+      <TableHeading icon="person">{en ? "Readers" : "Pembaca"}</TableHeading></>}
+    <TableHeading icon="calendar">{en ? "Updated" : "Diubah"}</TableHeading><TableHeading icon="options">{en ? "Actions" : "Aksi"}</TableHeading>
+  </tr></thead>
+    <tbody role="rowgroup">{items.map((row, index) => <tr key={row.id} role="row">
+      {canSelect && <td role="cell">{checkbox(row)}</td>}
+      {onOpen && <td role="cell" className="tabular-nums">{rowOffset + index + 1}</td>}
+      <td role="cell"><div className="flex min-w-0 items-center gap-3">
+        {!onOpen && <span className="relative grid aspect-[4/3] w-12 shrink-0 place-items-center overflow-hidden rounded-control bg-ui-surface-2 text-muted">
+          {row.coverUrl ? <Image src={row.coverUrl} alt="" fill unoptimized sizes="48px" className="object-cover" /> : <Icon name="articles" />}
+        </span>}
+        <div className="min-w-0 md:min-w-28">{titleLink(row)}<span className="block break-all font-mono text-xs text-muted">/{row.permalink}</span></div>
+      </div></td>
+      <td role="cell">{status(row)}</td>{!onOpen && <><td role="cell" data-label={en ? "Category" : "Kategori"}>{category(row)}</td>
+        <td role="cell" data-label={en ? "Author" : "Penulis"}>{authors[row.authorId ?? ""] ?? "–"}</td>
+        <td role="cell" data-label={en ? "Language" : "Bahasa"}>{row.language.toUpperCase()}</td>
+        <td role="cell" data-label={en ? "Views" : "Tayangan"} data-numeric>{metric(row.views, "preview")}</td>
+        <td role="cell" data-label={en ? "Readers" : "Pembaca"} data-numeric>{metric(row.readers, "person")}</td></>}
+      <td role="cell" data-label={en ? "Updated" : "Diubah"}>{dateLabel(row.updatedAt)}</td>
+      <td role="cell">{actions(row, !onOpen)}</td>
+    </tr>)}</tbody>
+  </>;
+  return <div className="min-w-0 space-y-3">
+    {(canSelect || total !== undefined) && <div className={(!onOpen && selected.length ? "ui-bulk " : "") + "flex flex-wrap items-center gap-2"}>
       {canSelect && view === "grid" && !onOpen && <GridSelectAll>{select}</GridSelectAll>}
       {canSchedule && <Button variant="outline" disabled={!selected.length || busy || waiting} onClick={openSchedule}>
         <Icon name="calendar" />Jadwalkan Terpilih
@@ -189,8 +239,9 @@ export function PostsTable({ rows, authors = {}, categories = {}, trash = false,
       </>}
       {total !== undefined && <ItemsCount count={Math.max(0, total - (hidden?.trash === trash ? hidden.ids.length : 0))} />}
     </div>}
+    {busy && <p role="status" className="text-muted">{en ? "Processing articles…" : "Memproses artikel…"}</p>}
     {message && <p role="status">{message}</p>}
-    {!onOpen && view === "grid" ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+    {items.length > 0 && (!onOpen && view === "grid" ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
       {items.map((row) => <article key={row.id} className="group relative overflow-hidden rounded-card border border-rule bg-card hover:border-accent">
         {canSelect && <span className="absolute left-2 top-2 z-10 rounded bg-card p-1">{checkbox(row)}</span>}
         <div className="relative aspect-video bg-paper">
@@ -204,24 +255,12 @@ export function PostsTable({ rows, authors = {}, categories = {}, trash = false,
           <p className="text-sm text-muted">{row.views ?? 0} views · {row.readers ?? 0} pembaca</p>
         </div>
       </article>)}
-    </div> : <Table><thead><tr>{canSelect && <th scope="col" aria-label="Seleksi">{select}</th>}
-      {onOpen && <TableHeading icon="orderedList">No.</TableHeading>}
-      <TableHeading icon="articles">Artikel</TableHeading><TableHeading icon="taskList">Status</TableHeading>
-      {!onOpen && <><TableHeading icon="folder">Kategori</TableHeading><TableHeading icon="person">Penulis</TableHeading>
-        <TableHeading icon="globe">Bahasa</TableHeading><TableHeading icon="preview">Views</TableHeading><TableHeading icon="person">Pembaca</TableHeading></>}
-      <TableHeading icon="calendar">Diubah</TableHeading><TableHeading icon="options">Actions</TableHeading>
-    </tr></thead>
-      <tbody>{items.map((row, index) => <tr key={row.id} className="hover:bg-[var(--color-hover)]">
-        {canSelect && <td>{checkbox(row)}</td>}
-        {onOpen && <td className="tabular-nums">{rowOffset + index + 1}</td>}
-        <td>{titleLink(row)}<span className="block break-all text-xs text-muted">/{row.permalink}</span></td>
-        <td>{status(row)}</td>{!onOpen && <><td>{category(row)}</td>
-          <td>{authors[row.authorId ?? ""] ?? "-"}</td><td>{row.language.toUpperCase()}</td><td>{metric(row.views, "preview")}</td><td>{metric(row.readers, "person")}</td></>}
-        <td className="whitespace-nowrap">{dateLabel(row.updatedAt)}</td>
-        <td>{actions(row)}</td>
-      </tr>)}</tbody>
-    </Table>}
-    {!items.length && <p className="text-muted">Tidak ada artikel untuk filter ini.</p>}
+    </div> : onOpen ? <Table>{table}</Table> : <CollectionTable label={en ? "Articles" : "Artikel"}>{table}</CollectionTable>)}
+    {!items.length && <div className="rounded-panel border border-rule bg-card p-4" data-testid="posts-data-empty">
+      <LoadState empty={hasFilters ? (en ? "No articles match these filters." : "Tidak ada artikel yang cocok dengan filter.")
+        : trash ? (en ? "Trash is empty." : "Sampah artikel kosong.") : (en ? "No articles yet." : "Belum ada artikel.")}
+        action={!hasFilters && !trash && canCreate && <Button asChild><Link href="/admin/posts/new">{en ? "Write article" : "Tulis artikel"}</Link></Button>} />
+    </div>}
     {confirmation}
     {toast}
     {!!scheduledPosts.length && <ScheduleDialog posts={scheduledPosts} close={() => setScheduledPosts([])} onSaved={(count) => {

@@ -10,8 +10,11 @@ export default async function NotificationsPage({ searchParams }: {
   const [actor, params] = await Promise.all([adminActor(), searchParams]);
   const filters = notificationQuery.omit({ before: true }).safeParse(params).data ?? notificationQuery.parse({});
   const data = await readNotifications(actor, filters, true);
+  // This request timestamp keeps the rendered day groups and hydration in sync.
+  // eslint-disable-next-line react-hooks/purity
+  const now = Date.now();
   return <Workspace actor={actor} title="Notifikasi">
-    <NotificationList filters={filters} missing={params.missing === "true"} items={data.items.map((item) => ({
+    <NotificationList now={now} filters={filters} missing={params.missing === "true"} items={data.items.map((item) => ({
       ...item, airingAt: item.airingAt?.toISOString() ?? null, createdAt: item.createdAt.toISOString(),
     }))} />
     <Pagination total={data.total} page={data.page} itemLabel="notifikasi" href={(page) => {

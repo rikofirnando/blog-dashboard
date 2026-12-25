@@ -10,7 +10,11 @@ import { mediaSortOptions } from "@/lib/media-input";
 import { DataPopup, DeleteActions, GridSelectAll, ItemsCount, LayoutSwitch, RowAction, SelectAll, SortMenu, TableHeading } from "../data-controls";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/dialog";
-import { Table } from "@/components/ui/surface";
+import { dashboardNumber } from "@/lib/dashboard-format";
+import { CollectionError, CollectionLoading, LoadState } from "../ui/feedback";
+import { CollectionTable, FilterChips } from "../ui/list";
+import { useDashboardEnglish } from "../language";
+import { Search } from "lucide-react";
 import { ApiError, dateLabel, field, request } from "../client";
 import { useUndoDelete } from "../undo-delete";
 import { useConfirmDelete } from "../confirm-delete";
@@ -27,7 +31,7 @@ function subscribeFit(callback: () => void) {
   return () => { window.removeEventListener("storage", callback); window.removeEventListener(mediaFitKey, callback); };
 }
 function getFit() {
-  try { return localStorage.getItem(mediaFitKey) === "fit"; } catch { return false; }
+  try { return localStorage.getItem(mediaFitKey) !== "cover"; } catch { return true; }
 }
 const categories = [
   ["image", "Gambar", "image"], ["cover", "Sampul", "preview"], ["video", "Video", "video"],
@@ -105,7 +109,8 @@ type Detail = MediaAsset & { usage: { id: string; title: string }[]; uploaderId?
 
 export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
   { upload: boolean; remove: boolean; superAdmin: boolean; actorId: string; initialUpload: boolean }) {
-  const fit = useSyncExternalStore(subscribeFit, getFit, () => false);
+  const fit = useSyncExternalStore(subscribeFit, getFit, () => true);
+  const en = useDashboardEnglish();
   const focusReturn = useRef<HTMLElement | null>(null);
   const [summary, setSummary] = useState<Summary>([]);
   const [detailPlaying, setDetailPlaying] = useState(false);
@@ -278,7 +283,7 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
     if (!ids.length || removal.waiting) return;
     if (!confirmed) {
       const label = ids.length === 1 ? (items.find((item) => item.id === ids[0]) ?? detail)?.originalName ?? "media ini" : ids.length + " media";
-      confirmDelete({ description: `${permanent ? "Hapus permanen" : "Pindahkan ke Trash"} ${label}?`,
+      confirmDelete({ description: `${permanent ? "Hapus permanen" : "Pindahkan ke Sampah"} ${label}?`,
         onConfirm: () => queue(ids, permanent, true, force) });
       return;
     }
@@ -288,7 +293,7 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
     setSelected([]);
     setAllSelected(false);
     setHidden(ids);
-    removal.queue(permanent ? "Media akan dihapus permanen." : "Media akan dipindahkan ke Trash.",
+    removal.queue(permanent ? "Media akan dihapus permanen." : "Media akan dipindahkan ke Sampah.",
       () => void runBatch(ids, permanent ? "delete" : "trash", force), () => {
         setHidden([]);
         setSelected(previous);
@@ -322,8 +327,7 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
   const groups = categories.map(([key, label, icon]) => ({
     key, label, icon, rows: items.filter((item) => (item.kind === "image" && item.isCover ? "cover" : item.kind) === key),
   }));
-  const tableGroups = current && !current.error && !q.trim() && !kind && !trash && !orphan
-    ? groups : groups.filter(({ rows }) => rows.length);
+  const visibleGroups = groups.filter(({ rows }) => rows.length);
   function groupControl(ids: string[], label: string) {
     const checked = ids.length > 0 && ids.every((id) => selected.includes(id));
     return <SelectAll label={"Pilih semua " + label} checked={checked} partial={ids.some((id) => selected.includes(id))} disabled={locked || !ids.length}
@@ -332,7 +336,7 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
         setSelected((previous) => checked ? previous.filter((id) => !ids.includes(id)) : [...new Set([...previous, ...ids])]);
       }} />;
   }
-  const actions = (item: LibraryItem) => <div className="flex gap-0.5">
+  const actions = (item: LibraryItem) => <div className="flex flex-wrap gap-0.5 max-md:[&_button]:min-h-11 max-md:[&_button]:min-w-11">
     <RowAction icon="preview" label={"Pratinjau " + name(item)} disabled={locked} onClick={() => void open(item.id)} />
     <RowAction icon="copy" label={"Salin URL " + name(item)} disabled={!item.url} onClick={() => void copy(item)} />
     <RowAction icon="code" label={"Salin Markdown " + name(item)} disabled={!item.url} onClick={() => void copy(item, true)} />
@@ -340,33 +344,42 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
       onClick={() => trash ? void runBatch([item.id], "restore") : queue([item.id])} />
   </div>;
 
-  const tabs = [["", "Semua", "folder"], ...categories.filter(([id]) => id !== "cover")] as const;
-  const ordered = groups.flatMap((group) => group.rows);
+  const tabs = [["", "Semua", "folder"], ...categories] as const;
+  const englishKinds = { "": "All", image: "Images", cover: "Covers", video: "Video", file: "Documents", audio: "Audio" };
+  const ordered = items;
+  const hasFilters = Boolean(q.trim() || kind || (orphan && !trash));
+  const orphanLabel = en ? "Unreferenced for more than 30 days" : "Tanpa referensi >30 hari";
+  function clearFilters() {
+    setKind(""); setOrphan(false); setQuery(""); setPage(1); resetSelection();
+  }
   const currentIndex = detail ? ordered.findIndex((item) => item.id === detail.id) : -1;
   const previous = currentIndex > 0 ? ordered[currentIndex - 1] : undefined;
   const next = currentIndex >= 0 ? ordered[currentIndex + 1] : undefined;
 
-  return <div className="space-y-4">
-    <div role="group" aria-label="Jenis media" className="flex flex-wrap gap-2">
+  return <div className="min-w-0 space-y-4">
+    <div role="group" aria-label={en ? "Media type" : "Jenis media"} className="flex gap-4 overflow-x-auto border-b border-rule p-1">
       {tabs.map(([id, label, icon]) => {
         const totals = summary.filter((entry) => !id || entry.kind === id);
         const count = totals.reduce((sum, entry) => sum + entry.count, 0);
         const bytes = totals.reduce((sum, entry) => sum + entry.bytes, 0);
-        return <Button key={id} variant={kind === id ? "default" : "outline"} aria-pressed={kind === id} disabled={locked}
-          onClick={() => { setKind(id); setPage(1); resetSelection(); }}><Icon name={icon} />{label}
-          <span className="text-xs opacity-90">{count} · {mediaSize(bytes)}</span></Button>;
+        return <button key={id} type="button" className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-none border-b-2 border-transparent px-1 font-semibold hover:text-accent focus-visible:outline-focus aria-pressed:border-accent aria-pressed:text-accent disabled:opacity-60"
+          aria-pressed={kind === id} disabled={locked} data-testid={`media-type-${id || "all"}-button`}
+          onClick={() => { setKind(id); setPage(1); resetSelection(); }}><Icon name={icon} />{en ? englishKinds[id] : label}
+          {summary.length > 0 && id !== "cover" && <span className="text-xs font-normal text-muted">{dashboardNumber.format(count)} · {mediaSize(bytes)}</span>}</button>;
       })}
-      <Button variant="outline" className="sm:ml-auto" aria-pressed={fit} onClick={() => {
-        try { localStorage.setItem(mediaFitKey, fit ? "cover" : "fit"); window.dispatchEvent(new Event(mediaFitKey)); } catch {}
-      }}>{fit ? "Fit" : "Cover"}</Button>
     </div>
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <label className="min-w-0 flex-1 basis-48"><span className="sr-only">Cari media</span>
-        <input type="search" className={field + " mt-0 max-w-sm"} placeholder="Cari media" maxLength={100} value={q} disabled={locked}
+      <label className="relative min-w-0 max-w-sm flex-1 basis-48">
+        <span className="sr-only">{en ? "Search media" : "Cari media"}</span>
+        <Search size={16} aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+        <input type="search" className="ui-field !pl-10" placeholder={en ? "Name or alt text" : "Nama atau teks alternatif"} maxLength={100} value={q} disabled={locked}
           onChange={(event) => { setQuery(event.target.value); setPage(1); resetSelection(); }} />
       </label>
       <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
         <LayoutSwitch value={view} onChange={setView} />
+        <Button variant="outline" aria-pressed={fit} onClick={() => {
+          try { localStorage.setItem(mediaFitKey, fit ? "cover" : "fit"); window.dispatchEvent(new Event(mediaFitKey)); } catch {}
+        }}>{fit ? "Fit" : "Cover"}</Button>
         <DataPopup label="Filter" icon="filter" disabled={locked}>{(close) => {
           function apply(nextKind: string, nextOrphan: boolean) {
             setKind(nextKind);
@@ -394,60 +407,77 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
         }} />
         {remove && <Button variant="outline" disabled={locked} onClick={() => {
           setTrash(!trash); setPage(1); resetSelection();
-        }}>{trash ? "Pustaka" : "Trash"}</Button>}
+        }}>{trash ? (en ? "Library" : "Pustaka") : (en ? "Trash" : "Sampah")}</Button>}
         {upload && !trash && <Button disabled={locked || progress !== undefined} onClick={() => { setError(""); setUploadOpen(true); }}>
-          <Icon name="plus" />Unggah Media
+          <Icon name="plus" />{en ? "Upload media" : "Unggah media"}
         </Button>}
       </div>
     </div>
-    {error && !detail && !uploadOpen && <p role="alert">{error}</p>}
-    <div className="flex flex-wrap items-center gap-2">
+    {!trash && orphan && <FilterChips filters={[{ id: "orphan", label: orphanLabel }]}
+      remove={() => { setOrphan(false); setPage(1); resetSelection(); }} reset={clearFilters} />}
+    {error && !detail && !uploadOpen && <p role="alert" className="break-words text-[var(--ui-danger)]">{error}</p>}
+    <div className={(selected.length ? "ui-bulk " : "") + "flex flex-wrap items-center gap-2"}>
       {remove && <>
         {view === "grid" && <GridSelectAll>{selectAll}</GridSelectAll>}
+        {view === "list" && visibleGroups.length > 0 && <DataPopup label={en ? "Select by type" : "Pilih per jenis"} disabled={locked}>
+          {() => <div className="grid gap-2">{visibleGroups.map(({ key, label, rows }) => <label key={key} className="flex min-h-11 items-center gap-2">
+            {groupControl(rows.map(({ id }) => id), label)}{en ? englishKinds[key] : label}
+          </label>)}</div>}
+        </DataPopup>}
         {trash && <Button variant="outline" disabled={locked || !selected.length} onClick={() => void runBatch(selected, "restore")}>Pulihkan</Button>}
         <DeleteActions count={selected.length} disabled={locked} empty={!current?.total} permanent={trash} total={current?.total} itemLabel="media"
           onSelected={() => queue(selected, trash, true)} onAll={() => void selectMatching(true)} />
       </>}
       {current && !current.error && <ItemsCount count={Math.max(0, current.total - hidden.length)} />}
     </div>
+    {busy && <p role="status" className="text-muted">{en ? "Processing media…" : "Memproses media…"}</p>}
     {message && <p role="status">{message}</p>}
     {confirmation}
     {removal.toast}
-    {view === "grid" ? groups.filter(({ rows }) => rows.length).map(({ key, label, icon, rows }) => <section key={key} aria-label={label} className="space-y-3">
-      <h2 className="flex items-center gap-2 border-b border-rule pb-2 font-display font-semibold"><Icon name={icon} />{label}<ItemsCount count={rows.length} /></h2>
-      <div className="grid gap-3 min-[440px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
-        {rows.map((item) => <MediaTile key={item.id} item={item} uploadedSize={uploadDimensions[item.id]}
+    {!current ? <CollectionLoading page="media" grid={view === "grid"} />
+      : current.error ? <CollectionError page="media" message="Daftar media gagal dimuat."
+        englishMessage="Could not load media." reload={() => reload(value => value + 1)} />
+      : !items.length ? <div className="rounded-panel border border-rule bg-card p-4" data-testid="media-data-empty">
+        <LoadState empty={hasFilters ? (en ? "No media match these filters." : "Tidak ada media yang cocok dengan filter.")
+          : trash ? (en ? "Trash is empty." : "Sampah media kosong.") : (en ? "No media yet." : "Belum ada media.")}
+          action={hasFilters ? <Button variant="outline" disabled={locked} onClick={clearFilters}>{en ? "Clear filters" : "Reset filter"}</Button>
+            : upload && !trash ? <Button disabled={locked || progress !== undefined} onClick={() => { setError(""); setUploadOpen(true); }}>
+              {en ? "Upload media" : "Unggah media"}</Button> : undefined} />
+      </div> : view === "grid" ? <div className="grid gap-3 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {items.map(item => <MediaTile key={item.id} item={item} uploadedSize={uploadDimensions[item.id]}
           select={checkbox(item)} actions={actions(item)} fit={fit} open={() => void open(item.id)} />)}
-      </div>
-    </section>) : tableGroups.map(({ key, label, icon, rows }) => <section key={key} className="space-y-3">
-      <h2 className="flex items-center gap-2 font-display font-semibold"><Icon name={icon} />{label}<ItemsCount count={rows.length} /></h2>
-      {key === "file" && rows.some((item) => item.mimeType === "application/pdf") && <Script src="/media-page-size.js" defer />}
-      <Table>
-        <caption className="sr-only">{label}</caption>
-        <thead><tr>{remove && <th scope="col" aria-label="Seleksi">{groupControl(rows.map(({ id }) => id), label)}</th>}
-          <TableHeading icon="articles">Nama File</TableHeading><TableHeading icon="calendar">Dibuat</TableHeading>
-          <TableHeading icon="folder">Tipe</TableHeading><TableHeading icon="archive">Ukuran File</TableHeading>
-          <TableHeading icon={key === "file" ? "pdf" : key === "audio" ? "history" : "resize"}>
-            {key === "file" ? "Ukuran Halaman" : key === "audio" ? "Durasi Suara" : "Ukuran Pixel"}
-          </TableHeading>
-          <TableHeading icon="person">Pengunggah</TableHeading><TableHeading icon="options">Actions</TableHeading>
-        </tr></thead>
-        <tbody>{!rows.length && <tr><td colSpan={remove ? 8 : 7} className="text-muted">Tidak ada media.</td></tr>}
-        {rows.map((item) => <tr key={item.id}>
-          {remove && <td>{checkbox(item)}</td>}<td><button type="button" className="text-left font-semibold text-accent hover:underline"
-            onClick={() => void open(item.id)}>{name(item)}</button></td>
-          <td>{dateLabel(item.createdAt)}</td><td><span className="rounded-full border border-rule bg-paper px-2 py-1 text-xs font-semibold">{label}</span></td>
-          <td>{(item.sizeBytes / 1000).toFixed(1)} kB</td>
-          <td className="whitespace-nowrap">{key === "audio" ? <AudioDuration key={item.url} value={item.durationSec} /> :
-            key === "file" ? item.url && item.mimeType === "application/pdf" ? createElement("media-page-size", { key: item.url, "data-url": item.url }, "-") : "-" :
-            <MediaDimensions item={item} uploadedSize={uploadDimensions[item.id]} />}</td>
-          <td>{item.uploader ?? "-"}</td><td>{actions(item)}</td>
-        </tr>)}</tbody>
-      </Table>
-    </section>)}
-    {!current && <p role="status" className="text-muted">Memuat media…</p>}
-    {current?.error && <p role="alert">{current.error}</p>}
-    {current && !current.error && !items.length && (view === "grid" || !tableGroups.length) && <p className="text-muted">Tidak ada media.</p>}
+      </div> : <>
+        {items.some(item => item.mimeType === "application/pdf") && <Script src="/media-page-size.js" defer />}
+        <CollectionTable label={en ? "Media library" : "Pustaka media"}>
+          <thead role="rowgroup"><tr role="row">
+            {remove && <th scope="col" aria-label={en ? "Selection" : "Seleksi"}>{selectAll}</th>}
+            <TableHeading icon="articles">{en ? "File name" : "Nama file"}</TableHeading>
+            <TableHeading icon="calendar">{en ? "Created" : "Dibuat"}</TableHeading>
+            <TableHeading icon="folder">{en ? "Type" : "Tipe"}</TableHeading>
+            <TableHeading icon="archive">{en ? "Size" : "Ukuran"}</TableHeading>
+            <TableHeading icon="resize">{en ? "Details" : "Detail"}</TableHeading>
+            <TableHeading icon="person">{en ? "Uploader" : "Pengunggah"}</TableHeading>
+            <TableHeading icon="options">{en ? "Actions" : "Aksi"}</TableHeading>
+          </tr></thead>
+          <tbody role="rowgroup">{items.map(item => {
+            const key = item.kind === "image" && item.isCover ? "cover" : item.kind;
+            const label = en ? englishKinds[key as keyof typeof englishKinds] : categories.find(([id]) => id === key)?.[1];
+            return <tr key={item.id} role="row">
+              {remove && <td role="cell">{checkbox(item)}</td>}
+              <td role="cell"><button type="button" className="text-left font-semibold text-accent hover:underline focus-visible:outline-focus"
+                disabled={locked} onClick={() => void open(item.id)}>{name(item)}</button></td>
+              <td role="cell" data-label={en ? "Created" : "Dibuat"}>{dateLabel(item.createdAt)}</td>
+              <td role="cell" data-label={en ? "Type" : "Tipe"}>{label ?? item.kind}</td>
+              <td role="cell" data-numeric data-label={en ? "Size" : "Ukuran"}>{mediaSize(item.sizeBytes)}</td>
+              <td role="cell" data-label={en ? "Details" : "Detail"}>{key === "audio" ? <AudioDuration key={item.url} value={item.durationSec} /> :
+                key === "file" ? item.url && item.mimeType === "application/pdf" ? createElement("media-page-size", { key: item.url, "data-url": item.url }, "-") : "-" :
+                <MediaDimensions item={item} uploadedSize={uploadDimensions[item.id]} />}</td>
+              <td role="cell" data-label={en ? "Uploader" : "Pengunggah"}>{item.uploader ?? "–"}</td>
+              <td role="cell">{actions(item)}</td>
+            </tr>;
+          })}</tbody>
+        </CollectionTable>
+      </>}
     <div className="flex gap-2">
       {page > 1 && <Button disabled={locked} variant="outline" onClick={() => setPage(page - 1)}>Sebelumnya</Button>}
       {(current?.total ?? 0) > page * 24 && <Button disabled={locked} variant="outline" onClick={() => setPage(page + 1)}>Berikutnya</Button>}
@@ -466,17 +496,17 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
           }} /></label>
         {progress !== undefined && <p role="status">{progress === 100 ? "Memproses media…" : "Mengunggah media…"}
           <progress className="mt-1 block w-full" aria-label="Progres unggahan media" value={progress} max={100} /></p>}
-        {error && <p role="alert">{error}</p>}
+        {error && <p role="alert" className="break-words text-[var(--ui-danger)]">{error}</p>}
       </div>
     </Modal>
-    <Modal open={!!detail} onOpenChange={(open) => { if (!open) setDetail(undefined); }} dismissible={!busy}
+    <Modal drawer open={!!detail} onOpenChange={(open) => { if (!open) setDetail(undefined); }} dismissible={!busy}
       returnFocus={() => focusReturn.current?.focus()}
       onKeyDown={(event) => {
         if ((event.target as HTMLElement).closest("input,textarea,select,video,audio,[role=slider]")) return;
         const target = event.key === "ArrowLeft" ? previous : event.key === "ArrowRight" ? next : undefined;
         if (target) { event.preventDefault(); void open(target.id); }
       }}
-      title={detail?.originalName ?? "Detail media"} description={detail ? `${detail.mimeType} · ${detail.status}` : "Detail media"}>
+      title={detail?.originalName ?? "Detail media"} testId="media-detail-dialog" description={detail ? `${detail.mimeType} · ${detail.status}` : "Detail media"}>
       {detail && <div className="space-y-4">
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" aria-label="Media sebelumnya" disabled={busy || !previous} onClick={() => previous && void open(previous.id)}><Icon name="previous" />Sebelumnya</Button>
@@ -489,14 +519,14 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
           : detail.kind === "audio" ? <AudioControls key={detail.url} url={detail.url} playing={detailPlaying}
             knownDuration={Number(detail.durationSec)} onPlaying={setDetailPlaying} />
             : <a className="text-accent underline focus-visible:outline-focus" href={detail.url} target="_blank" rel="noopener noreferrer">Buka dokumen</a>)}
-        <dl className="grid grid-cols-2 gap-2 rounded-lg border border-rule bg-paper p-3 text-sm sm:grid-cols-3">
+        <dl className="grid grid-cols-2 gap-3 rounded-panel border border-rule bg-ui-surface-2 p-3 text-sm [overflow-wrap:anywhere] sm:grid-cols-3">
           <div><dt className="text-muted">Ukuran</dt><dd>{mediaSize(detail.sizeBytes)}</dd></div>
           <div><dt className="text-muted">Diunggah</dt><dd>{dateLabel(detail.createdAt)}</dd></div>
           <div><dt className="text-muted">Pengunggah</dt><dd>{detail.uploader || "-"}</dd></div>
           {detail.width && detail.height ? <div><dt className="text-muted">Dimensi</dt><dd>{detail.width} × {detail.height} px</dd></div> : null}
           {detail.durationSec && <div><dt className="text-muted">Durasi</dt><dd>{durationLabel(Number(detail.durationSec))}</dd></div>}
         </dl>
-        {error && <p role="alert">{error}</p>}
+        {error && <p role="alert" className="break-words text-[var(--ui-danger)]">{error}</p>}
         {detailNotice && <p role="status" className="text-sm">{detailNotice}</p>}
         {canEdit(detail) ? <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); void saveInfo(); }}>
           {detailMode === "edit" && <label className="block">Nama file<input className={field} value={filename} required maxLength={255}

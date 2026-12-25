@@ -1,36 +1,92 @@
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/surface";
-import { adSlots, type AdBanner, type AdStats } from "@/lib/ads-input";
+import { adSlots, type AdBanner } from "@/lib/ads-input";
 import { useDashboardEnglish } from "../language";
+import { summarizePerformance } from "./performance-data";
 
-export function BannerPerformance({ banners, stats }: { banners: AdBanner[]; stats: AdStats }) {
+const metrics = ["clicks", "views", "ctr"] as const;
+type Metric = typeof metrics[number];
+type Counts = Record<Metric, number>;
+type PerformanceRow = Counts & { banner: Pick<AdBanner, "id" | "name" | "position"> };
+
+const englishSlots = { top: "Top", middle: "Middle", bottom: "Bottom", right: "Right" };
+const slots = ["top", "middle", "bottom", "right"] as const;
+
+function Bar({ value, max }: { value: number; max: number }) {
+  return <svg aria-hidden="true" className="block h-2 w-full rounded-full bg-paper ring-1 ring-inset ring-rule">
+    <rect width={max ? (value / max * 100) + "%" : "0%"} height="100%" className="fill-accent" rx="4" />
+  </svg>;
+}
+
+export function BannerPerformance({ rows }: { rows: readonly PerformanceRow[] }) {
   const en = useDashboardEnglish();
-  const [metric, setMetric] = useState<"clicks" | "views" | "ctr">("clicks");
-  const rows = banners.map(b => {
-    const { views, clicks } = stats[b.id] ?? { views: 0, clicks: 0 };
-    return { ...b, views, clicks, ctr: views ? clicks * 100 / views : 0 };
-  }).sort((a, b) => b[metric] - a[metric] || a.name.localeCompare(b.name));
-  const positions = Object.entries(adSlots).map(([key, label]) => {
-    const items = rows.filter(r => r.position === key);
-    return { key, label, views: items.reduce((n, r) => n + r.views, 0), clicks: items.reduce((n, r) => n + r.clicks, 0) };
-  });
-  const max = Math.max(1, ...positions.flatMap(p => [p.views, p.clicks]));
-  const bar = (value: number, maximum: number, color: string) => <div className="h-2 rounded-full bg-paper"><div
-    className={"h-full rounded-full " + color} style={{ width: (maximum ? value / maximum * 100 : 0) + "%" }} /></div>;
-  return <Card className="space-y-4" data-testid="ads-performance-card">
-    <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold">{en ? "Banner performance" : "Peringkat performa banner"}</h2>
-      <select aria-label={en ? "Rank by" : "Urutkan berdasarkan"} value={metric} onChange={e => setMetric(e.target.value as typeof metric)}>
-        <option value="clicks">{en ? "Clicks" : "Klik"}</option><option value="views">{en ? "Views" : "Tayangan"}</option><option value="ctr">CTR %</option>
-      </select></div>
-    <p className="text-sm text-muted">{en ? "Based on cumulative totals." : "Berdasarkan total akumulasi."}</p>
-    {rows.some(r => r.clicks || r.views) ? <div className="grid gap-6 lg:grid-cols-2">
-      <ol className="space-y-2">{rows.map(r => <li key={r.id} className="rounded p-2 hover:bg-paper focus-visible:outline-focus" tabIndex={0}>
-        <strong>{r.name} · {adSlots[r.position]}</strong><p className="text-sm tabular-nums">{r.clicks} {en ? "clicks" : "klik"} · {r.views} {en ? "views" : "tayangan"} · {r.ctr.toFixed(2)}% CTR</p>
-        {bar(r[metric], rows[0][metric], "bg-accent")}</li>)}</ol>
-      <section className="space-y-2"><h3 className="font-semibold">{en ? "By placement" : "Perbandingan per posisi"}</h3>
-        {positions.map(p => <div key={p.key} className="rounded p-2 hover:bg-paper"><strong>{p.label}</strong>
-          <p className="text-sm tabular-nums">{p.clicks} {en ? "clicks" : "klik"}</p>{bar(p.clicks, max, "bg-accent")}
-          <p className="text-sm tabular-nums">{p.views} {en ? "views" : "tayangan"}</p>{bar(p.views, max, "bg-cyan-500")}
-        </div>)}</section></div> : <p>{en ? "No impressions or clicks yet." : "Belum ada tayangan atau klik."}</p>}
+  const [metric, setMetric] = useState<Metric>("clicks");
+  const labels = { clicks: en ? "Clicks" : "Klik", views: en ? "Views" : "Tayangan", ctr: "CTR %" };
+  const slotLabels = en ? englishSlots : adSlots;
+  const locale = en ? "en-US" : "id-ID";
+  const integer = new Intl.NumberFormat(locale);
+  const percent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 2 });
+  const format = (key: Metric, value: number) => (key === "ctr" ? percent : integer).format(value);
+  const tooltip = (counts: Counts) => metrics.map(key => labels[key] + ": " + format(key, counts[key])).join(" · ");
+  const ranked = [...rows].sort((a, b) => b[metric] - a[metric] || a.banner.name.localeCompare(b.banner.name, locale));
+  const placements = slots.map(slot => ({
+    slot,
+    ...summarizePerformance(rows.filter(({ banner }) => banner.position === slot)),
+  }));
+  const placementMax = Math.max(...placements.map(row => row[metric]));
+  const hasData = rows.some(({ clicks, views }) => clicks > 0 || views > 0);
+
+  return <Card aria-labelledby="ads-performance-title" data-testid="ads-performance-card">
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h2 id="ads-performance-title" className="font-display text-xl font-semibold">{en ? "Banner performance" : "Performa banner"}</h2>
+        <p className="mt-1 text-sm text-muted">{en ? "Based on cumulative totals" : "Berdasarkan total akumulasi"}</p>
+      </div>
+      {hasData && <div role="group" aria-label={en ? "Performance metric" : "Metrik performa"}
+        className="flex flex-wrap gap-1 rounded-lg border border-rule bg-paper p-1">
+        {metrics.map(key => <Button key={key} className="px-2.5" variant={metric === key ? "default" : "ghost"}
+          aria-pressed={metric === key} data-testid={`ads-performance-${key}-button`} onClick={() => setMetric(key)}>
+          {labels[key]}
+        </Button>)}
+      </div>}
+    </div>
+    {hasData ? <div className="mt-5 grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <section aria-labelledby="ads-performance-ranking">
+        <h3 id="ads-performance-ranking" className="mb-2 text-sm font-semibold">{en ? "Banner ranking" : "Peringkat banner"}</h3>
+        <ol className="max-h-96 divide-y divide-rule overflow-y-auto px-1 [scrollbar-gutter:stable]"
+          tabIndex={ranked.length > 4 ? 0 : undefined} aria-labelledby="ads-performance-ranking">
+          {ranked.map(({ banner, ...counts }) => {
+            const title = banner.name + " · " + slotLabels[banner.position];
+            return <li key={banner.id} title={title + " — " + tooltip(counts)} className="space-y-2 px-2 py-3 hover:bg-paper">
+              <div className="flex items-start justify-between gap-3 text-sm font-semibold">
+                <span className="min-w-0 break-words">{title}</span>
+                <span aria-hidden="true" className="shrink-0 tabular-nums text-accent">{format(metric, counts[metric])}</span>
+              </div>
+              <Bar value={counts[metric]} max={ranked[0][metric]} />
+              <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                {metrics.map(key => <div key={key} className="flex gap-1">
+                  <dt className="text-muted">{labels[key]}</dt><dd className="tabular-nums">{format(key, counts[key])}</dd>
+                </div>)}
+              </dl>
+            </li>;
+          })}
+        </ol>
+      </section>
+      <section aria-labelledby="ads-performance-placements" className="border-t border-rule pt-4 xl:border-l xl:border-t-0 xl:pl-5 xl:pt-0">
+        <h3 id="ads-performance-placements" className="mb-2 text-sm font-semibold">{en ? "By placement" : "Perbandingan per posisi"}</h3>
+        <ul className="divide-y divide-rule">
+          {placements.map(({ slot, ...counts }) => <li key={slot} title={tooltip(counts)} className="space-y-2 py-3">
+            <div className="flex items-center justify-between gap-3 text-sm">
+              <span>{slotLabels[slot]}</span>
+              <span className="font-semibold tabular-nums text-accent">{format(metric, counts[metric])}</span>
+            </div>
+            <Bar value={counts[metric]} max={placementMax} />
+          </li>)}
+        </ul>
+      </section>
+    </div> : <p data-testid="ads-performance-empty-state" className="mt-4 rounded-lg border border-dashed border-rule bg-paper p-4 text-sm text-muted">
+      {en ? "No impressions or clicks yet." : "Belum ada tayangan atau klik."}
+    </p>}
   </Card>;
 }

@@ -1,13 +1,14 @@
 import { readFile } from "node:fs/promises";
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
+import { eq } from "drizzle-orm";
 import { expect, it, vi } from "vitest";
 import { PATCH } from "../../app/api/admin/ads/route";
 import { closePool, getDb, getPool } from "../../db/client";
-import { adBannerStats, sessions, siteSettings, users } from "../../db/schema";
+import { adBannerStats, sessions, siteSettings, userPermissions, users } from "../../db/schema";
 import { placements, type AdSettings } from "../../lib/ads-input";
 import { digest, newToken } from "../auth/crypto";
-import { adsWorkspace, publicAds, readAds, trackAd } from "./ads";
+import { adsWorkspace, manageAds, publicAds, readAds, trackAd } from "./ads";
 
 it("memigrasikan iklan lama, memeriksa akses dan mengelola empat slot dengan statistik", async () => {
   const container = await new PostgreSqlContainer("postgres:16-alpine").start();
@@ -17,6 +18,15 @@ it("memigrasikan iklan lama, memeriksa akses dan mengelola empat slot dengan sta
     vi.stubEnv("AUTH_SECRET", newToken());
     const db = getDb();
     await migrate(db, { migrationsFolder: "./drizzle" });
+    for (const name of ["0027_banner_trash.sql", "0028_banner_trash_index.sql"]) {
+      const migration = await readFile("drizzle/" + name, "utf8");
+      await getPool().query(migration);
+      await getPool().query(migration);
+    }
+    const { rows: columns } = await getPool().query("SELECT data_type, is_nullable FROM information_schema.columns WHERE table_name = 'ad_banner_stats' AND column_name = 'deleted_at'");
+    expect(columns).toEqual([{ data_type: "timestamp with time zone", is_nullable: "YES" }]);
+    const { rows: indexes } = await getPool().query("SELECT indexdef FROM pg_indexes WHERE indexname = 'ad_banner_stats_deleted_at_idx'");
+    expect(indexes[0]?.indexdef).toContain("WHERE (deleted_at IS NOT NULL)");
     const prefs = { enabled: true, slots: { top: true, middle: true, bottom: true, right: true }, interval: 5, closeClicks: 1 };
     const base = { enabled: true, name: "Kampanye", duration: { days: 1, hours: 0, minutes: 0 }, url: "https://example.org" };
     const id = crypto.randomUUID();
@@ -33,12 +43,21 @@ it("memigrasikan iklan lama, memeriksa akses dan mengelola empat slot dengan sta
       body: JSON.stringify(data),
     }), {});
     const remove = { action: "trash", ids: [id] };
-    expect((await patch(remove)).status).toBe(401);
+    const actions = [remove, { action: "delete", id }, { action: "restore", ids: [id] },
+      { action: "purge", ids: [id], confirmation: true }, { action: "empty_trash", confirmation: "HAPUS", revision: "a".repeat(64) },
+      { action: "trash_all", confirmation: "HAPUS" }, { action: "disable_all" }, { action: "disable", ids: [id] },
+      { action: "status", id, status: "active" }, { action: "reset_stats", id }];
+    for (const action of actions) expect((await patch(action)).status).toBe(401);
     const [user] = await db.insert(users).values({ name: "Admin", email: "test@example.org", totpEnabled: true }).returning();
     await db.insert(sessions).values({ id: digest(token), userId: user.id, expiresAt: new Date(Date.now() + 3600000) });
-    expect((await patch(remove)).status).toBe(403);
+    for (const action of actions) expect((await patch(action)).status).toBe(403);
+    await expect(manageAds(token, { action: "disable_all" }, { ipHash: "fixture", userAgent: null })).rejects.toMatchObject({ status: 403 });
+    await db.insert(userPermissions).values({ userId: user.id, permission: "ads:manage" });
+    expect((await patch({ action: "status", id, status: "disabled" })).status).toBe(200);
+    expect((await patch({ action: "status", id, status: "active" })).status).toBe(200);
     await db.update(users).set({ isSuperAdmin: true });
-    expect((await patch(remove, token, "https://other.test")).status).toBe(403);
+    for (const action of actions) expect((await patch(action, token, "https://other.test")).status).toBe(403);
+    expect((await patch(remove, token, "")).status).toBe(403);
     expect((await patch(remove)).status).toBe(200);
     expect((await readAds()).banners).toHaveLength(0);
     expect((await db.select().from(adBannerStats))[0]?.deletedAt).toBeInstanceOf(Date);
@@ -46,7 +65,8 @@ it("memigrasikan iklan lama, memeriksa akses dan mengelola empat slot dengan sta
     expect((await readAds()).banners[0]?.enabled).toBe(false);
     expect((await patch({ action: "trash_all", confirmation: "hapus" })).status).toBe(400);
     expect((await patch(remove)).status).toBe(200);
-    expect((await patch({ action: "purge", ids: [id] })).status).toBe(200);
+    expect((await patch({ action: "purge", ids: [id] })).status).toBe(400);
+    expect((await patch({ action: "purge", ids: [id], confirmation: true })).status).toBe(200);
     expect(await db.select().from(adBannerStats)).toHaveLength(0);
     const empty = { top: false, middle: true, bottom: false, right: false };
     expect((await patch({ action: "settings", preferences: { ...prefs, empty, afterParagraph: 3 } })).status).toBe(200);
@@ -72,10 +92,40 @@ it("memigrasikan iklan lama, memeriksa akses dan mengelola empat slot dengan sta
     }
     expect(await db.select().from(adBannerStats)).toMatchObject([{ views: 1, clicks: 1 }]);
     const tracked = ads.banners[0]!.id;
+    expect((await patch({ action: "purge", ids: [tracked], confirmation: true })).status).toBe(200);
+    expect((await readAds()).banners.some(b => b.id === tracked)).toBe(true);
+    expect((await patch({ action: "status", status: "draft", id: tracked })).status).toBe(200);
+    expect((await publicAds(context)).banners.some(b => b.id === tracked)).toBe(false);
     expect((await patch({ action: "disable", ids: [tracked] })).status).toBe(200);
     expect((await publicAds(context)).banners.some(b => b.id === tracked)).toBe(false);
     expect((await patch({ action: "status", status: "active", id: tracked })).status).toBe(200);
     expect((await publicAds(context)).banners.some(b => b.id === tracked)).toBe(true);
+    const beforeTrash = await readAds();
+    expect((await patch({ action: "delete", id: tracked })).status).toBe(200);
+    const deleted = (await adsWorkspace()).trash.find(b => b.id === tracked)!;
+    expect(deleted.deletedAt).toBeTruthy();
+    expect((await adsWorkspace()).stats[tracked]).toEqual({ clicks: 1, views: 1 });
+    // A stale JSON inventory must not bypass the tombstone in any reader or mutation.
+    await db.update(siteSettings).set({ value: beforeTrash }).where(eq(siteSettings.key, "article.ads"));
+    expect((await readAds()).banners.some(b => b.id === tracked)).toBe(false);
+    expect((await adsWorkspace()).initial.banners.some(b => b.id === tracked)).toBe(false);
+    expect((await publicAds(context)).banners.some(b => b.id === tracked)).toBe(false);
+    for (const event of ["view", "click"] as const) {
+      await trackAd({ ...context, id: tracked, event }, { ipHash: "fixture", userAgent: null });
+    }
+    expect((await adsWorkspace()).stats[tracked]).toEqual({ clicks: 1, views: 1 });
+    for (const action of ["status", "reset_stats"]) {
+      expect((await patch({ action, id: tracked, ...(action === "status" && { status: "active" }) })).status).toBe(404);
+    }
+    expect((await patch({ action: "trash", ids: [tracked] })).status).toBe(200);
+    expect((await adsWorkspace()).trash.find(b => b.id === tracked)?.deletedAt).toBe(deleted.deletedAt);
+    expect((await patch({ action: "restore", ids: [tracked] })).status).toBe(200);
+    expect((await patch({ action: "restore", ids: [tracked] })).status).toBe(200);
+    expect((await readAds()).banners.filter(b => b.id === tracked)).toHaveLength(1);
+    expect((await readAds()).banners.find(b => b.id === tracked)).toMatchObject({ enabled: false, draft: false });
+    expect((await adsWorkspace()).stats[tracked]).toEqual({ clicks: 1, views: 1 });
+    expect((await publicAds(context)).banners.some(b => b.id === tracked)).toBe(false);
+    expect((await patch({ action: "status", status: "active", id: tracked })).status).toBe(200);
     expect((await patch({ action: "disable_all" })).status).toBe(200);
     expect((await publicAds(context)).banners).toHaveLength(0);
     expect((await readAds()).banners.find(banner => banner.id === middle.id)?.draft).toBe(true);
@@ -86,7 +136,21 @@ it("memigrasikan iklan lama, memeriksa akses dan mengelola empat slot dengan sta
     expect(archived.trash).toHaveLength(4);
     expect(archived.stats[tracked]).toEqual({ clicks: 1, views: 1 });
     expect((await patch({ action: "empty_trash", revision: stale, confirmation: "HAPUS" })).status).toBe(409);
-    expect((await patch({ action: "empty_trash", revision: archived.revision, confirmation: "HAPUS" })).status).toBe(200);
+    expect((await patch({ action: "restore", ids: [tracked, middle.id] })).status).toBe(200);
+    expect((await readAds()).banners).toHaveLength(2);
+    expect((await readAds()).banners.every(b => !b.enabled && !b.draft)).toBe(true);
+    expect((await publicAds(context)).banners).toHaveLength(0);
+    expect((await adsWorkspace()).stats[tracked]).toEqual({ clicks: 1, views: 1 });
+    expect((await patch({ action: "trash", ids: [tracked, middle.id] })).status).toBe(200);
+    expect((await adsWorkspace()).trash).toHaveLength(4);
+    expect((await patch({ action: "purge", ids: [tracked, middle.id], confirmation: true })).status).toBe(200);
+    expect((await adsWorkspace()).trash).toHaveLength(2);
+    expect((await adsWorkspace()).stats[tracked]).toBeUndefined();
+    await trackAd({ ...context, id: tracked, event: "click" }, { ipHash: "fixture", userAgent: null });
+    expect((await adsWorkspace()).stats[tracked]).toBeUndefined();
+    const current = await adsWorkspace();
+    expect((await patch({ action: "empty_trash", revision: current.revision, confirmation: "hapus" })).status).toBe(400);
+    expect((await patch({ action: "empty_trash", revision: current.revision, confirmation: "HAPUS" })).status).toBe(200);
     expect((await adsWorkspace()).trash).toHaveLength(0);
   } finally {
     await closePool();

@@ -3,6 +3,8 @@ import { api, details, input, json, sessionToken, validateOrigin } from "@/serve
 import { requireManagementPermission } from "@/server/auth/session";
 import { manageAds } from "@/server/services/ads";
 
+export const runtime = "nodejs";
+
 export const PATCH = api(async (request) => {
   const token = sessionToken(request);
   await requireManagementPermission("ads:manage", token);

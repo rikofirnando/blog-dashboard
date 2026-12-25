@@ -2,10 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
-import { Table } from "@/components/ui/surface";
 import { ApiError, dateLabel, field, request } from "../client";
 import { useDashboardEnglish } from "../language";
 import { Modal } from "@/components/ui/dialog";
@@ -25,13 +24,17 @@ const operations = [
 import type { CommentSettings } from "@/lib/comment-settings";
 import { useConfirmDelete } from "../confirm-delete";
 import { ModerationSettings } from "./settings";
+import { SearchBox } from "../ui/list";
+import { CollectionTable } from "../ui/list";
+import { LoadState } from "../ui/feedback";
 
 type Row = {
   id: string; title: string; permalink: string; name: string; email: string | null; body: string;
   createdAt: string; parentId: string | null; replies: number; status: string;
 };
 
-export function ModerationPanel({ rows, settings, status, page, offset, hasNext, focus, total }: {
+export function ModerationPanel({ rows, settings, status, page, offset, hasNext, focus, total, summary }: {
+  summary: React.ReactNode;
   total: number; rows: Row[]; settings: CommentSettings; status: string; focus?: string; page: number; offset: number; hasNext: boolean;
 }) {
   const router = useRouter();
@@ -42,6 +45,7 @@ export function ModerationPanel({ rows, settings, status, page, offset, hasNext,
     row?.scrollIntoView({ block: "center" });
     row?.focus({ preventScroll: true });
   }, [focus]);
+  const [detail, setDetail] = useState<Row>();
   const [reply, setReply] = useState<Row>();
   const [selected, select] = useState<string[]>([]);
   const [refreshing, startRefresh] = useTransition();
@@ -49,7 +53,13 @@ export function ModerationPanel({ rows, settings, status, page, offset, hasNext,
   const [error, setError] = useState("");
 
   const { confirmDelete, confirmation } = useConfirmDelete();
-  const items = rows;
+  const [settingsOpen, showSettings] = useState(false);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState("");
+  const term = query.trim().toLowerCase();
+  const items = term ? rows.filter(({ name, email, body, title }) =>
+    [name, email, body, title].some((value) => value?.toLowerCase().includes(term))
+  ) : rows;
   const chosen = items.filter((row) => selected.includes(row.id));
   const locked = busy || refreshing;
 
@@ -94,8 +104,21 @@ export function ModerationPanel({ rows, settings, status, page, offset, hasNext,
   }
 
   return <>
-    <ModerationSettings settings={settings} disabled={locked} save={save} />
+    <div role="group" aria-label={en ? "Comments view" : "Tampilan komentar"} className="flex flex-wrap gap-2">
+      <Button aria-pressed={!settingsOpen} variant={settingsOpen ? "outline" : "default"} onClick={() => showSettings(false)}>
+        {en ? "Moderation" : "Moderasi"}
+      </Button>
+      <Button aria-pressed={settingsOpen} variant={settingsOpen ? "default" : "outline"} onClick={() => showSettings(true)}>
+        {en ? "Settings" : "Pengaturan"}
+      </Button>
+    </div>
     {confirmation}
+    {error && <p role="alert" className="text-sm text-[var(--color-danger)]">{error}</p>}
+    <section hidden={!settingsOpen}>
+      <ModerationSettings settings={settings} disabled={locked} save={save} />
+    </section>
+    <section hidden={settingsOpen} className="min-w-0 space-y-4" aria-busy={locked}>
+    {summary}
     <nav aria-label="Status komentar" className="flex flex-wrap gap-2">
       {focus && <Button asChild variant="outline"><Link href="/admin/comments?status=all">Lihat semua komentar</Link></Button>}
       {Object.entries({ all: "Semua", ...states }).map(([key, label]) => <Button key={key} asChild variant="outline"
@@ -103,6 +126,8 @@ export function ModerationPanel({ rows, settings, status, page, offset, hasNext,
         <Link aria-current={key === status ? "page" : undefined} href={"/admin/comments?status=" + key}>{label}</Link>
       </Button>)}
     </nav>
+    <SearchBox label={en ? "Search this page" : "Cari di halaman ini"} placeholder={en ? "Name, comment or article" : "Nama, komentar, atau artikel"} inputRef={searchInput} testId="comments-search-input"
+      onSearch={(value) => { setQuery(value); select([]); }} />
     <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Aksi massal">
       {controls(chosen)}
       <Button variant="destructive" data-testid="comments-delete-all-button" disabled={locked || !total} onClick={() => confirmDelete({
@@ -110,12 +135,13 @@ export function ModerationPanel({ rows, settings, status, page, offset, hasNext,
         onConfirm: () => void save({ action: "delete_all", confirmation: "HAPUS", count: total }),
       })}>{en ? "Delete all" : "Hapus semua"} ({total})</Button>
       {!!chosen.length && <span role="status" data-testid="comments-selected-count-status" className="text-sm text-muted">{chosen.length} {en ? "selected" : "terpilih"}</span>}
-      <Button className="ml-auto" variant="outline" disabled={locked} onClick={() => { select([]); router.refresh(); }}>
+      <Button className="ml-auto" variant="outline" disabled={locked} onClick={() => { select([]); startRefresh(() => router.refresh()); }}>
         <Icon name="refresh" />Reload
       </Button>
     </div>
-    {error && <p role="alert" className="text-sm text-[var(--color-danger)]">{error}</p>}
-    <Table>
+    {locked && <p role="status" className="text-sm text-muted">{en ? "Updating comments…" : "Memperbarui komentar…"}</p>}
+    {!items.length && <LoadState empty={en ? "No matching comments on this page." : "Tidak ada komentar yang cocok di halaman ini."} />}
+    {!!items.length && <CollectionTable label={en ? "Comments" : "Komentar"}>
       <thead><tr>
         <th scope="col"><SelectAll checked={items.length > 0 && chosen.length === items.length} partial={chosen.length > 0} disabled={locked || !items.length}
           onChange={() => select(chosen.length === items.length ? [] : items.map((row) => row.id))} /></th>
@@ -125,53 +151,67 @@ export function ModerationPanel({ rows, settings, status, page, offset, hasNext,
         ] as const satisfies readonly (readonly [string, IconName])[]).map(([label, icon]) => <TableHeading key={label} icon={icon}>{label}</TableHeading>)}
       </tr></thead>
       <tbody>
-        {!items.length && <tr><td colSpan={9} className="text-muted">Belum ada komentar dengan status ini.</td></tr>}
-        {items.map((row, index) => <tr key={row.id} id={"comment-" + row.id} tabIndex={focus === row.id ? -1 : undefined}
+        {items.map((row) => <tr key={row.id} id={"comment-" + row.id} tabIndex={focus === row.id ? -1 : undefined}
           className="scroll-mt-5 align-top target:bg-[var(--color-hover)] focus-visible:outline-focus">
-          <td><input type="checkbox" aria-label={`Pilih komentar ${offset + index + 1} dari ${row.name}`} checked={selected.includes(row.id)}
+          <td><input type="checkbox" aria-label={`Pilih komentar ${offset + rows.indexOf(row) + 1} dari ${row.name}`} checked={selected.includes(row.id)}
             className="size-4 accent-accent" disabled={locked} onChange={(event) =>
               select(event.target.checked ? [...selected, row.id] : selected.filter((id) => id !== row.id))} /></td>
-          <td className="tabular-nums text-muted">{offset + index + 1}</td>
-          <td className="font-semibold">{row.name}</td>
-          <td className="break-all">{row.email ?? "-"}</td>
-          <td className="min-w-44">
-            <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{row.body}</p>
+          <td className="tabular-nums text-muted">{offset + rows.indexOf(row) + 1}</td>
+          <td data-label="Nama" className="font-semibold">{row.name}</td>
+          <td data-label="Email" className="break-all">{row.email ?? "-"}</td>
+          <td data-label="Komentar" className="md:min-w-44">
+            <button type="button" className="line-clamp-2 whitespace-pre-wrap text-left break-words hover:underline [overflow-wrap:anywhere]" onClick={() => setDetail(row)}>{row.body}</button>
             {(row.parentId || row.replies > 0) && <p className="mt-1 text-xs text-muted">
               {row.parentId && "Balasan"}{row.parentId && row.replies > 0 && " · "}{row.replies > 0 && `${row.replies} balasan`}
             </p>}
           </td>
-          <td className="min-w-32 break-words [overflow-wrap:anywhere]"><Link className="text-accent underline" href={"/p/" + row.permalink + "#komentar"} target="_blank" rel="noopener noreferrer">{row.title}</Link></td>
-          <td className="whitespace-nowrap text-muted"><time dateTime={row.createdAt}>{dateLabel(row.createdAt)}</time></td>
-          <td><StatusBadge tone={row.status === "approved" ? "green" : row.status === "pending" ? "amber" :
+          <td data-label="Postingan" className="md:min-w-32 break-words [overflow-wrap:anywhere]"><Link className="text-accent underline" href={"/p/" + row.permalink + "#komentar"} target="_blank" rel="noopener noreferrer">{row.title}</Link></td>
+          <td data-label="Waktu" className="whitespace-nowrap text-muted"><time dateTime={row.createdAt}>{dateLabel(row.createdAt)}</time></td>
+          <td data-label="Status"><StatusBadge tone={row.status === "approved" ? "green" : row.status === "pending" ? "amber" :
             row.status === "hidden" ? "gray" : "red"}>{states[row.status]}</StatusBadge></td>
           <td><div className="flex items-center gap-1">
             <RowAction icon="check" label="Setujui" disabled={locked || row.status === "approved" || row.status === "spam"}
               onClick={() => void save({ action: "status", status: "approved", ids: [row.id] })} />
             <RowAction icon="close" label="Tolak" disabled={locked || row.status === "rejected"}
               onClick={() => void save({ action: "status", status: "rejected", ids: [row.id] })} />
+            <details><summary className="cursor-pointer rounded-control px-2 py-2 text-sm focus-visible:outline-focus">{en ? "More" : "Lainnya"}</summary>
+            <div className="flex gap-1">
             <RowAction icon={row.status === "approved" ? "eyeOff" : "preview"} label={row.status === "approved" ? "Sembunyikan" : "Tampilkan"}
               disabled={locked || !["approved", "hidden"].includes(row.status)}
               onClick={() => void save({ action: "status", status: row.status === "approved" ? "hidden" : "approved", ids: [row.id] })} />
             <RowAction icon="reply" label="Balas Komentar" disabled={locked || row.status !== "approved"} onClick={() => setReply(row)} />
             <RowAction icon="trash" label="Hapus" disabled={locked} onClick={() => remove([row.id])} />
+            </div></details>
           </div></td>
         </tr>)}
       </tbody>
-    </Table>
+    </CollectionTable>}
     {(page > 1 || hasNext) && <nav aria-label="Halaman komentar" className="flex items-center justify-center gap-2 text-sm">
       {page > 1 && <Button asChild variant="outline"><Link href={`?status=${status}&page=${page - 1}`}>Sebelumnya</Link></Button>}
       <span className="text-muted">Halaman {page}</span>
       {hasNext && <Button asChild variant="outline"><Link href={`?status=${status}&page=${page + 1}`}>Berikutnya</Link></Button>}
     </nav>}
+    </section>
+    <Modal title={detail?.name ?? "Komentar"} description={detail?.title ?? ""} drawer open={!!detail}
+      onOpenChange={(open) => { if (!open) setDetail(undefined); }}>
+      {detail && <div className="space-y-3">
+        {detail.email && <p className="text-sm text-muted">{detail.email}</p>}
+        <p className="whitespace-pre-wrap">{detail.body}</p>
+        <Link href={"/p/" + detail.permalink + "#komentar"} className="text-accent underline">{en ? "Open article" : "Buka artikel"}</Link>
+        {detail.status === "approved" && <Button variant="outline" className="ml-3" onClick={() => { setDetail(undefined); setReply(detail); }}>
+          {en ? "Reply" : "Balas"}
+        </Button>}
+      </div>}
+    </Modal>
     <Modal title="Balas Komentar" description={reply ? "Balas kepada " + reply.name : "Balasan penulis"} open={!!reply}
       onOpenChange={(open) => { if (!open) setReply(undefined); }}>
       {reply && <form className="space-y-3" onSubmit={(event) => {
         event.preventDefault();
         const body = new FormData(event.currentTarget).get("body");
-        void save({ action: "reply", id: reply.id, body });
-        setReply(undefined);
+        void save({ action: "reply", id: reply.id, body }).then((ok) => { if (ok) setReply(undefined); });
       }}>
         <label>Balasan penulis<textarea className={field} name="body" required maxLength={2000} /></label>
+        {error && <p role="alert">{error}</p>}
         <Button type="submit" disabled={locked}>Balas</Button>
       </form>}
     </Modal>

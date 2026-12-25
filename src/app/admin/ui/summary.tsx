@@ -22,3 +22,14 @@ export function MetricCard({ label, value, context, href }: { label: string; val
   const style = "grid gap-2 rounded-panel border border-rule bg-card p-4 md:p-5";
   return href ? <Link href={href} className={style + " hover:border-accent"}>{content}</Link> : <div className={style}>{content}</div>;
 }
+
+export function ViewTabs<T extends string>({ label, items, value, onChange }: {
+  label: string; items: { id: T; label: string; count?: number }[]; value: T; onChange: (id: T) => void;
+}) {
+  return <div role="group" aria-label={label} className="flex gap-3 overflow-x-auto border-b border-rule p-1">
+    {items.map(item => <button key={item.id} type="button" aria-pressed={item.id === value} onClick={() => onChange(item.id)}
+      className="inline-flex min-h-11 shrink-0 items-center gap-2 border-b-2 border-transparent px-2 font-semibold hover:text-accent aria-pressed:border-accent aria-pressed:text-accent">
+      {item.label}{item.count != null && <span className="text-xs tabular-nums">{dashboardNumber.format(item.count)}</span>}
+    </button>)}
+  </div>;
+}

@@ -10,5 +10,5 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ f
   if (!hasManagementPermission(actor, "scheduler:manage")) notFound();
   const selection = schedulerFocus.safeParse(await searchParams).data;
   const data = await schedulerWorkspace(actor, selection?.focus);
-  return <Workspace actor={actor} title="Scheduler"><SchedulerPanel {...data} focus={selection?.focus} taskId={selection?.task} /></Workspace>;
+  return <Workspace actor={actor} title="Scheduler"><SchedulerPanel {...data} serverNow={new Date().toISOString()} focus={selection?.focus} taskId={selection?.task} /></Workspace>;
 }

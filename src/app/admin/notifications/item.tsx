@@ -14,7 +14,17 @@ const labels = {
   published: ["Artikel terbit otomatis", "Article published automatically", "publish"],
 } as const;
 
-export function NotificationItem({ item, english = false }: { item: DashboardNotification; english?: boolean }) {
+const relativeDate = [new Intl.RelativeTimeFormat("id-ID"), new Intl.RelativeTimeFormat("en")];
+
+export function NotificationItem({ item, english = false, referenceTime }: {
+  item: DashboardNotification; english?: boolean; referenceTime?: number;
+}) {
+  const timestamp = dashboardDate(item.createdAt, english);
+  const minutes = referenceTime === undefined ? undefined : Math.trunc((new Date(item.createdAt).getTime() - referenceTime) / 60_000);
+  const time = minutes === undefined || Math.abs(minutes) >= 7 * 24 * 60 ? timestamp :
+    Math.abs(minutes) >= 24 * 60 ? relativeDate[Number(english)].format(Math.trunc(minutes / (24 * 60)), "day") :
+      Math.abs(minutes) >= 60 ? relativeDate[Number(english)].format(Math.trunc(minutes / 60), "hour") :
+        relativeDate[Number(english)].format(minutes, "minute");
   const [id, en, icon] = labels[item.kind];
   const context = [item.actorName, item.rule && (item.kind === "security" ? item.rule : `Rule ${item.rule}`),
     item.airingAt && `${item.kind === "published" ? (english ? "Published" : "Terbit") : (english ? "Scheduled for" : "Jadwal tayang")} ${dashboardDate(item.airingAt, english)}`,
@@ -34,7 +44,7 @@ export function NotificationItem({ item, english = false }: { item: DashboardNot
         className="rounded-full border border-rule bg-paper px-2 py-0.5 text-xs text-accent">{bannerSlots[slot][0]}</span>)}</span>}
       {item.missing && <span className="block text-xs text-muted">{english ? "Details are unavailable." : "Detail sudah tidak tersedia."}</span>}
       {item.snippet && <span className="block text-sm text-muted">{item.snippet}</span>}
-      <time className="block text-xs text-muted" dateTime={item.createdAt}>{dashboardDate(item.createdAt, english)}</time>
+      <time className="block text-xs text-muted" dateTime={item.createdAt} title={timestamp}>{time}</time>
     </span>
     {item.unread && <span className="mt-2 size-2 shrink-0 rounded-full bg-accent" aria-label={english ? "Unread" : "Belum dibaca"} />}
   </span>;

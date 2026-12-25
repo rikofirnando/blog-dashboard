@@ -3,9 +3,9 @@
 import { useDashboardEnglish } from "../language";
 import { calendarMonth } from "./dates";
 
-export default function Calendar({ month, selected, end, minimum, choose, move, double }: {
+export default function Calendar({ month, selected, end, minimum, choose, move, double, count }: {
   month: string; selected?: string; end?: string; minimum?: string; choose: (day: string) => void;
-  move: (month: string) => void; double?: boolean;
+  move: (month: string) => void; double?: boolean; count?: (day: string) => number;
 }) {
   const en = useDashboardEnglish();
   const locale = en ? "en-GB" : "id-ID";
@@ -25,12 +25,18 @@ export default function Calendar({ month, selected, end, minimum, choose, move, 
           <div className="grid grid-cols-7 text-center">
             {(en ? "Mo Tu We Th Fr Sa Su" : "Sen Sel Rab Kam Jum Sab Min").split(" ").map(text =>
               <span key={text} className="py-2 text-xs text-muted">{text}</span>)}
-            {days.map((day, index) => <button key={day} type="button" disabled={!!minimum && day < minimum}
-              aria-label={index + 1 + " " + heading} aria-pressed={selected === day || end === day}
+            {days.map((day, index) => {
+              const entries = count?.(day) ?? 0;
+              const dateLabel = index + 1 + " " + heading;
+              return <button key={day} type="button" disabled={!!minimum && day < minimum}
+              aria-label={entries ? `${dateLabel}, ${entries} ${en ? "tasks" : "pekerjaan"}` : dateLabel} aria-pressed={selected === day || end === day}
               style={index ? undefined : { gridColumnStart: start }} className={"min-h-11 rounded-control hover:ring-1 hover:ring-accent disabled:opacity-40 md:min-h-9 " +
                 (selected === day || end === day ? "bg-ui-primary text-ui-on-primary" :
                   selected && end && day > selected && day < end ? "bg-ui-surface-2" : "")}
-              onClick={() => choose(day)}>{index + 1}</button>)}
+              onClick={() => choose(day)}>{index + 1}
+              {entries > 0 && <span aria-hidden="true" className="mx-auto block size-1 rounded-full bg-current" />}
+            </button>;
+            })}
           </div>
         </div>;
       })}

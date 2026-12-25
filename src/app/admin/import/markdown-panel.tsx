@@ -3,12 +3,17 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
-import { Button } from "@/components/ui/button";
+import { Action } from "../ui/controls";
 import { Card } from "@/components/ui/surface";
 import { markdownFileAccept, markdownFileName, markdownLimits, type MarkdownImportResult } from "@/lib/markdown-input";
 import { ApiError, request } from "../client";
 
 import { FileQueue } from "./file-queue";
+
+function markdownFileIssue(file: File) {
+  if (!markdownFileName.test(file.name) || file.name.length > 255) return "Format atau nama file tidak didukung.";
+  if (!file.size || file.size > markdownLimits.fileBytes) return "File kosong atau lebih dari 1 MB.";
+}
 
 export function MarkdownPanel({ isSelected }: { isSelected: () => boolean }) {
   const router = useRouter();
@@ -22,7 +27,7 @@ export function MarkdownPanel({ isSelected }: { isSelected: () => boolean }) {
     event.preventDefault();
     if (busy || !files.length) return;
     setError("");
-    const validFiles = files.every((file) => markdownFileName.test(file.name) && file.name.length <= 255 && file.size > 0 && file.size <= markdownLimits.fileBytes);
+    const validFiles = files.every(file => !markdownFileIssue(file));
     if (!validFiles || files.length > markdownLimits.files || files.reduce((size, file) => size + file.size, 0) > markdownLimits.batchBytes) {
       setError("Pilih hingga 128 file .md, .markdown, atau .txt, maksimal 1 MB per file dan 40 MB total.");
       return;
@@ -53,12 +58,12 @@ export function MarkdownPanel({ isSelected }: { isSelected: () => boolean }) {
     <Card>
       <form aria-label="Unggah Markdown" className="space-y-4" onSubmit={submit}>
         <FileQueue id="markdown-files" label="File Markdown atau teks" help="Format .md, .markdown, dan .txt. Maksimal 1 MB per file dan 40 MB per batch."
-          accept={markdownFileAccept} files={files} disabled={busy} onChange={(next) => {
+          accept={markdownFileAccept} files={files} disabled={busy} validate={markdownFileIssue} result={!!result} onChange={(next) => {
             batch.current = "";
             setError("");
             setFiles(next);
           }} />
-        <Button type="submit" disabled={busy || !files.length}>{busy ? "Mengimpor…" : `Impor Semua (${files.length} file)`}</Button>
+        <Action type="submit" loading={busy} disabled={!files.length}>Impor Semua ({files.length} file)</Action>
         {error && <p role="alert" className="text-sm">{error}</p>}
       </form>
     </Card>

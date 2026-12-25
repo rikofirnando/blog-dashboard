@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Upload } from "tus-js-client";
 import { Button } from "@/components/ui/button";
-import { Card, Table } from "@/components/ui/surface";
+import { Card } from "@/components/ui/surface";
 import { uploadLimit } from "@/lib/media-input";
 import { isNotionArchive, notionFileAccept, notionFileName, notionFilesLimit, notionPageLimit, notionReport } from "@/lib/notion-input";
 import { markdownImportResult } from "@/lib/markdown-input";
@@ -14,6 +14,9 @@ import { DeleteActions, RowAction, SelectAll, TableHeading } from "../data-contr
 import { useConfirmDelete } from "../confirm-delete";
 import { useUndoDelete } from "../undo-delete";
 import { dateLabel, request } from "../client";
+import { CollectionTable } from "../ui/list";
+import { Action } from "../ui/controls";
+import { ViewTabs } from "../ui/summary";
 import { FileQueue } from "./file-queue";
 import { MarkdownPanel } from "./markdown-panel";
 
@@ -34,6 +37,13 @@ const errors: Record<string, string> = {
   NOTION_IMPORT_ACCOUNT_UNAVAILABLE: "Akun pengimpor sudah tidak tersedia.",
   FORBIDDEN: "Akun sudah tidak memiliki izin impor.",
 };
+
+function notionFileIssue(file: File) {
+  if (!notionFileName.safeParse(file.name).success) return "Format file tidak didukung.";
+  if (!file.size || file.size > (isNotionArchive(file.name) ? uploadLimit : notionPageLimit)) {
+    return "File kosong atau melampaui batas ukuran.";
+  }
+}
 
 function uploadPart(file: File, onProgress: (bytes: number) => void) {
   return new Promise<string>((resolve, reject) => {
@@ -67,12 +77,8 @@ export function ImportPanel({ initial, counts }: { initial: Job[]; counts: Count
   const notionSelected = useCallback(() => current.current === "notion", []);
   const markdownSelected = useCallback(() => current.current === "markdown", []);
   return <>
-    <div className="flex flex-wrap gap-2" role="group" aria-label="Sumber impor">
-      <Button variant={source === "notion" ? "default" : "outline"} aria-pressed={source === "notion"}
-        onClick={() => select("notion")}>Import dari Notion</Button>
-      <Button variant={source === "markdown" ? "default" : "outline"} aria-pressed={source === "markdown"}
-        onClick={() => select("markdown")}>Import dari Markdown / Obsidian</Button>
-    </div>
+    <ViewTabs label="Sumber impor" value={source} onChange={select}
+      items={[{ id: "notion", label: "Notion" }, { id: "markdown", label: "Markdown / Obsidian" }]} />
     <NotionPanel counts={counts} initial={initial} isSelected={notionSelected} source={source}>
       <MarkdownPanel isSelected={markdownSelected} />
     </NotionPanel>
@@ -153,14 +159,8 @@ function NotionPanel({ initial, isSelected, source, children, counts }: {
       if (!reimportId) {
         if (!files.length || files.length > notionFilesLimit) throw new Error(`Pilih hingga ${notionFilesLimit} file.`);
         const valid = files.filter((file) => {
-          if (!notionFileName.safeParse(file.name).success) {
-            failed.push({ file, reason: "Format file tidak didukung." });
-            return false;
-          }
-          if (!file.size || file.size > (isNotionArchive(file.name) ? uploadLimit : notionPageLimit)) {
-            failed.push({ file, reason: "File kosong atau melampaui batas ukuran." });
-            return false;
-          }
+          const reason = notionFileIssue(file);
+          if (reason) { failed.push({ file, reason }); return false; }
           return true;
         });
         if (multipart && failed.some(({ file }) => isNotionArchive(file.name))) {
@@ -240,7 +240,8 @@ function NotionPanel({ initial, isSelected, source, children, counts }: {
     <div hidden={source !== "notion"}><Card>
       <form aria-label="Unggah ekspor Notion" className="space-y-4" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
         <FileQueue id="notion-archives" label="File ekspor Notion" help="Format ZIP, Markdown, dan HTML. Maksimal 95 MB per ZIP dan 1 MB per halaman."
-          accept={notionFileAccept} files={files} disabled={busy} onChange={(next) => {
+          accept={notionFileAccept} files={files} disabled={busy} validate={notionFileIssue}
+          result={history.some(job => locallyCreated.includes(job.id) && !active(job))} onChange={(next) => {
             attempt.current = "";
             setMessage("");
             setFiles(next);
@@ -252,7 +253,7 @@ function NotionPanel({ initial, isSelected, source, children, counts }: {
             setCombine(event.target.checked);
           }} /> ZIP merupakan bagian dari satu ekspor
         </label>}
-        <Button type="submit" disabled={busy || !files.length}>Impor Semua ({files.length} file)</Button>
+        <Action type="submit" loading={busy} disabled={!files.length}>Impor Semua ({files.length} file)</Action>
         {progress !== null && <div className="flex items-center gap-3 text-sm">
           <progress aria-label="Progres unggahan" className="accent-accent" value={progress} max={100} /> {progress}%
         </div>}
@@ -268,6 +269,7 @@ function NotionPanel({ initial, isSelected, source, children, counts }: {
     <section className="space-y-4" aria-label="Riwayat impor">
       {confirmation}{removal.toast}
       <h2 className="font-display text-xl font-semibold">Riwayat impor</h2>
+      <p className="text-sm text-muted">Menghapus riwayat tidak menghapus artikel yang sudah diimpor.</p>
       {historyError && <p role="alert" className="text-[var(--color-danger)]">{historyError}</p>}
       <div className="flex flex-wrap items-center gap-2">
         <DeleteActions count={checked.length} disabled={locked} empty={!removableTotal} permanent
@@ -276,14 +278,14 @@ function NotionPanel({ initial, isSelected, source, children, counts }: {
         <span className="ml-auto rounded-full border border-rule bg-card px-3 py-1 text-sm tabular-nums text-muted">{total} riwayat</span>
       </div>
       {source === "markdown" && message && <p role="alert">{message}</p>}
-      <Table><thead><tr>
+      <CollectionTable label="Riwayat impor"><thead><tr>
         <th scope="col" className="w-10"><SelectAll label="Pilih semua riwayat" disabled={locked || !removable.length}
           checked={removable.length > 0 && checked.length === removable.length} partial={checked.length > 0}
           onChange={() => setSelected((current) => checked.length === removable.length
             ? current.filter((id) => !removable.includes(id)) : [...new Set([...current, ...removable])])} /></th>
         <TableHeading icon="history">Waktu</TableHeading><TableHeading icon="folder">Sumber</TableHeading>
         <TableHeading icon="articles">File</TableHeading><TableHeading icon="check">Berhasil</TableHeading>
-        <TableHeading icon="close">Gagal</TableHeading><TableHeading icon="filter">Status</TableHeading><TableHeading icon="options">Actions</TableHeading>
+        <TableHeading icon="close">Gagal</TableHeading><TableHeading icon="filter">Status</TableHeading><TableHeading icon="options">Aksi</TableHeading>
       </tr></thead><tbody>
       {!history.length && <tr><td colSpan={8} className="text-muted">Belum ada impor.</td></tr>}
       {history.map((job) => {
@@ -296,17 +298,17 @@ function NotionPanel({ initial, isSelected, source, children, counts }: {
           <td><input type="checkbox" className="size-4 accent-accent" aria-label={`Pilih riwayat ${job.names.join(", ") || dateLabel(job.createdAt)}`}
             checked={checked.includes(job.id)} disabled={locked || active(job)}
             onChange={(event) => setSelected(event.target.checked ? [...selected, job.id] : selected.filter((id) => id !== job.id))} /></td>
-          <td><time dateTime={job.createdAt}>{dateLabel(job.createdAt)}</time></td>
-          <td>{job.source === "notion" ? "Notion" : "Markdown / Obsidian"}</td>
-          <td className="break-all">{job.names.join(", ") || "-"}</td>
-          <td>{good}</td><td>{failed}</td>
-          <td><StatusBadge tone={job.status === "failed" ? "red" : active(job) ? "amber" : failed ? "amber" : "green"}>{statuses[job.status]}</StatusBadge></td>
+          <td data-label="Waktu (WIB)"><time dateTime={job.createdAt}>{dateLabel(job.createdAt)}</time></td>
+          <td data-label="Sumber">{job.source === "notion" ? "Notion" : "Markdown / Obsidian"}</td>
+          <td data-label="File" className="break-all">{job.names.join(", ") || "-"}</td>
+          <td data-label="Berhasil">{good}</td><td data-label="Gagal">{failed}</td>
+          <td data-label="Status"><StatusBadge tone={job.status === "failed" ? "red" : active(job) ? "amber" : failed ? "amber" : "green"}>{statuses[job.status]}</StatusBadge></td>
           <td><RowAction icon="trash" label="Hapus riwayat" disabled={locked || active(job)} onClick={() => confirmDelete({
             description: `Hapus riwayat impor ${job.names.join(", ") || dateLabel(job.createdAt)}?`, onConfirm: () => remove([job.id]),
           })} /></td>
         </tr>;
       })}
-      </tbody></Table>
+      </tbody></CollectionTable>
       {history.filter((job) => job.source === "notion").map((job) => {
         const parsed = notionReport.safeParse(job.report);
         const report = parsed.success ? parsed.data : null;

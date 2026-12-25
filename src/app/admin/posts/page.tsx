@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { Pagination } from "@/components/ui/pagination";
 import { PAGE_SIZE, paginate } from "@/lib/pagination";
@@ -8,31 +9,79 @@ import { authorOptions } from "@/server/services/admin-workspace";
 import { countPosts, listPosts } from "@/server/services/posts";
 import { listTaxonomy } from "@/server/services/taxonomy";
 import { field } from "../client";
+import { CollectionError, CollectionLoading } from "../ui/feedback";
 import { adminActor, Workspace } from "../workspace";
 import { PostFilters } from "./post-filters";
 import { PostsTable } from "./posts-table";
+
+const statuses = [
+  ["", "Semua", "All"], ["published", "Terbit", "Published"], ["scheduled", "Terjadwal", "Scheduled"],
+  ["draft", "Draf", "Draft"], ["archived", "Arsip", "Archived"],
+] as const;
 
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const actor = await adminActor();
   const params = Object.fromEntries(Object.entries(await searchParams).filter((entry): entry is [string, string] => typeof entry[1] === "string" && !!entry[1]));
   const parsed = postListInput.safeParse({ ...params, page: 1, limit: PAGE_SIZE });
   const filter = parsed.success ? parsed.data : postListInput.parse({});
-  const [cats, authors, total] = await Promise.all([listTaxonomy("categories", undefined, 100), authorOptions(), countPosts(actor, filter)]);
-  const { current } = paginate(total, params.page);
-  const rows = await listPosts(actor, { ...filter, page: current, limit: PAGE_SIZE });
+  const view = params.view === "grid" ? "grid" : "list";
+  return <Workspace actor={actor} title={filter.trash === "true" ? "Sampah artikel" : "Artikel"}>
+    <Suspense fallback={<CollectionLoading page="posts" grid={view === "grid"} />}>
+      <ArticleCollection actor={actor} params={params} filter={filter} view={view} />
+    </Suspense>
+  </Workspace>;
+}
+
+async function ArticleCollection({ actor, params, filter, view }: {
+  actor: Awaited<ReturnType<typeof adminActor>>; params: Record<string, string>;
+  filter: ReturnType<typeof postListInput.parse>; view: "list" | "grid";
+}) {
+  const trash = filter.trash === "true";
+  const data = await (async () => {
+    const [cats, authors, total, counts] = await Promise.all([
+      listTaxonomy("categories", undefined, 100), authorOptions(), countPosts(actor, filter),
+      Promise.all(statuses.map(([status]) => !trash && status !== (filter.status ?? "")
+        ? countPosts(actor, { ...filter, status: status || undefined }) : undefined)),
+    ]);
+    const { current } = paginate(total, params.page);
+    const rows = await listPosts(actor, { ...filter, page: current, limit: PAGE_SIZE });
+    return { cats, authors, total, counts, current, rows };
+  })().catch(() => null);
+  if (!data) return <CollectionError page="posts" message="Daftar artikel gagal dimuat." englishMessage="Could not load articles." />;
+  const { cats, authors, total, counts, current, rows } = data;
+  const statusTabs = [...statuses.map(([status, label, englishLabel], index) => {
+    const query = new URLSearchParams(params);
+    query.delete("page");
+    query.delete("trash");
+    if (status) query.set("status", status);
+    else query.delete("status");
+    return { label, englishLabel, href: "/admin/posts?" + query, active: !trash && status === (filter.status ?? ""),
+      count: trash ? undefined : counts[index] ?? total };
+  }), {
+    label: "Sampah", englishLabel: "Trash", active: trash, count: trash ? total : undefined,
+    href: "/admin/posts?" + new URLSearchParams(Object.fromEntries(
+      Object.entries({ ...params, trash: "true" }).filter(([key]) => key !== "page"),
+    )),
+  }];
   const query = new URLSearchParams(params);
   query.delete("view");
   const filters = query.toString();
-  const trash = filter.trash === "true";
   const withoutRelation = new URLSearchParams(params);
   withoutRelation.delete("tagId");
   withoutRelation.delete("seriesId");
   withoutRelation.delete("page");
   const pageLink = (page: number) => "?" + new URLSearchParams({ ...params, page: String(page) });
-  const view = params.view === "grid" ? "grid" : "list";
-  return <Workspace actor={actor} title={trash ? "Trash artikel" : "Artikel"}>
+  const activeFilters = [
+    { id: "status", label: statuses.find(([status]) => status === filter.status)?.[1] },
+    { id: "categoryId", label: cats.flatMap(category => category.id === filter.categoryId && "name" in category ? [category.name] : [])[0] },
+    { id: "authorId", label: authors.find(author => author.id === filter.authorId)?.name },
+    { id: "language", label: filter.language === "id" ? "Indonesia" : filter.language === "en" ? "English" : undefined },
+    { id: "permalink", label: filter.permalink },
+  ].flatMap(({ id, label }) => label ? [{ id, label }] : []);
+  const hasFilters = Boolean(filter.q || filter.status || filter.categoryId || filter.authorId || filter.language || filter.tagId || filter.seriesId || filter.permalink);
+  return <>
     <PostFilters key={[trash, filter.status, filter.categoryId, filter.authorId, filter.language, filter.permalink].join(":")}
-      q={filter.q} sort={filter.sort} view={view} trash={trash} canCreate={hasPermission(actor, "post:create")}>
+      statusTabs={statusTabs} activeFilters={activeFilters} q={filter.q} sort={filter.sort} view={view} trash={trash} canCreate={hasPermission(actor, "post:create")}>
       <label>Status<select className={field} name="status" aria-label="Status" defaultValue={filter.status ?? ""}><option value="">Semua</option>
         {Object.entries({ draft: "Draf", scheduled: "Terjadwal", published: "Terbit", archived: "Arsip" }).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
       </select></label>
@@ -49,8 +98,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     <PostsTable total={total} filters={filters} rows={rows.map((row) => ({ ...row, updatedAt: row.updatedAt.toISOString() }))}
       authors={Object.fromEntries(authors.map((user) => [user.id, user.name]))}
       categories={Object.fromEntries(cats.map((row) => [row.id, "name" in row ? row.name : ""]))}
-      canDelete={hasPermission(actor, "post:delete")} canPublish={hasPermission(actor, "post:publish")} trash={trash} view={view} actorId={actor.id}
+      hasFilters={hasFilters} canCreate={hasPermission(actor, "post:create")} canDelete={hasPermission(actor, "post:delete")} canPublish={hasPermission(actor, "post:publish")} trash={trash} view={view} actorId={actor.id}
       editAny={hasPermission(actor, "post:update:any")} editOwn={hasPermission(actor, "post:update:own")} />
-    <Pagination total={total} page={current} itemLabel="artikel" href={pageLink} />
-  </Workspace>;
+    {total > 0 && <Pagination total={total} page={current} itemLabel="artikel" href={pageLink} />}
+  </>;
 }
