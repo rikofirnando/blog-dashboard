@@ -146,8 +146,8 @@ export function TaxonomyPanel({ kind, rows, q, sort, allowed, canRestorePreset }
     {(busy || pending) && <p role="status" className="text-muted">{en ? "Processing taxonomy…" : "Memproses taksonomi…"}</p>}
     {error && edit === undefined && <p role="alert" className="break-words text-[var(--ui-danger)]">{error}</p>}
     {message && <p role="status">{message}</p>}
-    <div className={(selection.length ? "ui-bulk " : "") + "flex flex-wrap items-center gap-2"}>
-      {allowed && <DeleteActions count={selection.length} disabled={locked} empty={!items.length} permanent total={items.length} itemLabel="item taksonomi"
+    <div data-testid="taxonomy-bulk-actions" className={(selection.length ? "ui-bulk " : "") + "flex flex-wrap !justify-start items-center gap-2"}>
+      {allowed && <DeleteActions showDeleteAll count={selection.length} disabled={locked} empty={!items.length} permanent total={items.length} itemLabel="item taksonomi"
         onSelected={() => queue(selection)} onAll={() => queue(items.map(({ id }) => id))} />}
       <span className="ml-auto rounded-full border border-rule bg-card px-3 py-1 text-sm text-muted">{dashboardNumber.format(items.length)} item</span>
     </div>

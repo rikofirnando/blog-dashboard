@@ -79,6 +79,7 @@ export function EditorScreen({ actorId, commentAuthor, rights, initial, categori
         version: current.version, ...((kind === "schedule" || kind === "publish") && date ? { publishedAt: date.toISOString() } : {}),
       });
       form.accept({ ...next, tags: current.tags }, true);
+      if (initial) router.refresh();
       form.setMessage({ publish: "Artikel terbit", schedule: "Publikasi dijadwalkan", archive: "Artikel diarsipkan", unpublish: "Artikel kembali ke draf" }[kind]);
     });
   }
@@ -91,6 +92,7 @@ export function EditorScreen({ actorId, commentAuthor, rights, initial, categori
       if (restore) {
         const next = await request<Saved>(url + "/restore", "POST");
         form.accept({ ...next, tags: post.tags }, true);
+        router.refresh();
         form.setMessage("Artikel dipulihkan");
       } else {
         await request(url, "DELETE");

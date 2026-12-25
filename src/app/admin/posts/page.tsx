@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { postListInput } from "@/lib/article-input";
 import { hasPermission } from "@/server/auth/session";
 import { authorOptions } from "@/server/services/admin-workspace";
-import { countPosts, listPosts } from "@/server/services/posts";
+import { countPosts, countPostTabs, listPosts } from "@/server/services/posts";
 import { listTaxonomy } from "@/server/services/taxonomy";
 import { field } from "../client";
 import { CollectionError, CollectionLoading } from "../ui/feedback";
@@ -40,8 +40,7 @@ async function ArticleCollection({ actor, params, filter, view }: {
   const data = await (async () => {
     const [cats, authors, total, counts] = await Promise.all([
       listTaxonomy("categories", undefined, 100), authorOptions(), countPosts(actor, filter),
-      Promise.all(statuses.map(([status]) => !trash && status !== (filter.status ?? "")
-        ? countPosts(actor, { ...filter, status: status || undefined }) : undefined)),
+      countPostTabs(actor),
     ]);
     const { current } = paginate(total, params.page);
     const rows = await listPosts(actor, { ...filter, page: current, limit: PAGE_SIZE });
@@ -49,19 +48,21 @@ async function ArticleCollection({ actor, params, filter, view }: {
   })().catch(() => null);
   if (!data) return <CollectionError page="posts" message="Daftar artikel gagal dimuat." englishMessage="Could not load articles." />;
   const { cats, authors, total, counts, current, rows } = data;
-  const statusTabs = [...statuses.map(([status, label, englishLabel], index) => {
+  const trashQuery = new URLSearchParams(params);
+  trashQuery.delete("page");
+  trashQuery.delete("status");
+  trashQuery.set("trash", "true");
+  const statusTabs = [...statuses.map(([status, label, englishLabel]) => {
     const query = new URLSearchParams(params);
     query.delete("page");
     query.delete("trash");
     if (status) query.set("status", status);
     else query.delete("status");
     return { label, englishLabel, href: "/admin/posts?" + query, active: !trash && status === (filter.status ?? ""),
-      count: trash ? undefined : counts[index] ?? total };
+      count: counts[status || "all"] };
   }), {
-    label: "Sampah", englishLabel: "Trash", active: trash, count: trash ? total : undefined,
-    href: "/admin/posts?" + new URLSearchParams(Object.fromEntries(
-      Object.entries({ ...params, trash: "true" }).filter(([key]) => key !== "page"),
-    )),
+    label: "Sampah", englishLabel: "Trash", active: trash, count: counts.trash,
+    href: "/admin/posts?" + trashQuery,
   }];
   const query = new URLSearchParams(params);
   query.delete("view");
@@ -80,8 +81,8 @@ async function ArticleCollection({ actor, params, filter, view }: {
   ].flatMap(({ id, label }) => label ? [{ id, label }] : []);
   const hasFilters = Boolean(filter.q || filter.status || filter.categoryId || filter.authorId || filter.language || filter.tagId || filter.seriesId || filter.permalink);
   return <>
-    <PostFilters key={[trash, filter.status, filter.categoryId, filter.authorId, filter.language, filter.permalink].join(":")}
-      statusTabs={statusTabs} activeFilters={activeFilters} q={filter.q} sort={filter.sort} view={view} trash={trash} canCreate={hasPermission(actor, "post:create")}>
+    <PostFilters filterFormKey={[trash, filter.status, filter.categoryId, filter.authorId, filter.language, filter.permalink].join(":")}
+      statusTabs={statusTabs} activeFilters={activeFilters} q={filter.q} sort={filter.sort} view={view} canCreate={hasPermission(actor, "post:create")}>
       <label>Status<select className={field} name="status" aria-label="Status" defaultValue={filter.status ?? ""}><option value="">Semua</option>
         {Object.entries({ draft: "Draf", scheduled: "Terjadwal", published: "Terbit", archived: "Arsip" }).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
       </select></label>

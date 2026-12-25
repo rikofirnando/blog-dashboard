@@ -73,7 +73,7 @@ Semua judul halaman yang sekarang punya ikon info (i) tetap mempertahankannya.
 
 ```
 Artikel                                                        [+ Tulis artikel]
-[Semua 17] [Terbit 13] [Terjadwal 0] [Draf 3] [Arsip 1] [Sampah]
+[Semua 17] [Terbit 13] [Terjadwal 0] [Draf 3] [Arsip 1] [Sampah 0]
 [Cari…          ] [Filter] [Urutkan] [Kolom] [≡ | ▦] [⋯]
 [tabel]
 [1–17 dari 17]                                                  [25 per halaman]
@@ -84,7 +84,8 @@ Artikel                                                        [+ Tulis artikel]
 - Aksi: Edit terlihat; `⋯` berisi Lihat, Jadwalkan, Arsipkan (bila ada), Hapus. Untuk draf, "Lihat" berarti pratinjau mengikuti perilaku sekarang.
 - "Hapus Semua" di menu `⋯` toolbar, dengan konfirmasi tingkat massal. Jelaskan apakah masuk Sampah atau permanen sesuai kode.
 - Grid: sampul, judul, status, kategori, views, tanggal, menu aksi.
-- Sampah: Pulihkan dan Hapus permanen sesuai fungsi yang ada.
+- Keenam tab selalu menampilkan jumlah sesuai cakupan akses, termasuk nol, terlepas dari filter daftar. Semua tidak mencakup Sampah.
+- Sampah: tab status menjadi navigasi kembali. Bilah kiri berisi Pulihkan terpilih, Hapus terpilih, dan Hapus semua; jumlah hasil di kanan.
 - Duplikat, ubah kategori massal **[BACKEND]**.
 
 **Kosong:** bedakan "belum ada artikel" dan "tidak ada yang cocok dengan filter".
@@ -256,6 +257,7 @@ Susunan:
 - Tambah **cari nama/slug** (103 kategori) dan pagination bernomor. Pencarian harus mencakup semua data, bukan hanya halaman yang tampil **[BACKEND bila API belum mendukung]**.
 - Kolom "No." dibuang. Deskripsi maksimal 2 baris.
 - Jumlah artikel bertaut ke daftar terfilter. Filter "Belum dipakai".
+- Kategori, Tag, dan Seri menampilkan Hapus semua langsung di samping Hapus terpilih, dengan konfirmasi yang sama.
 - Drawer tambah/edit, slug otomatis. Peringatkan bila mengubah slug yang sudah dipakai.
 - Hapus: sebutkan jumlah artikel terdampak dan akibatnya sesuai kode.
 - Gabungkan kategori **[BACKEND]**.

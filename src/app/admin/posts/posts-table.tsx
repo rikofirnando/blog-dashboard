@@ -20,8 +20,6 @@ import { coverActionsClass, GridSelectAll, ItemsCount, RowAction, SelectAll, Tab
 import { useUndoDelete } from "../undo-delete";
 import { useConfirmDelete } from "../confirm-delete";
 import { dateLabel, request } from "../client";
-import { ToolbarControl } from "./editor/toolbar-controls";
-import { ToolbarIcon } from "./editor/toolbar-icons";
 
 export type PostListRow = {
   id: string; title: string; permalink: string; authorId: string | null; categoryId: string | null;
@@ -106,7 +104,10 @@ export function PostsTable({ rows, authors = {}, categories = {}, trash = false,
       group.forEach((id, index) => { if (result[index].status === "rejected") failed.push(id); });
     }
     if (action !== "restore") setHidden({ trash, ids: ids.filter((id) => !failed.includes(id)) });
-    if (activeFilter.current === filters) setSelected(failed);
+    if (activeFilter.current === filters) {
+      setSelected(failed);
+      setAllSelected(false);
+    }
     setMessage(`${ids.length - failed.length} selesai${failed.length ? `, ${failed.length} gagal` : ""}.`);
     setBusy(false);
     if (onRefresh) onRefresh();
@@ -222,14 +223,17 @@ export function PostsTable({ rows, authors = {}, categories = {}, trash = false,
     </tr>)}</tbody>
   </>;
   return <div className="min-w-0 space-y-3">
-    {(canSelect || total !== undefined) && <div className={(!onOpen ? "ui-bulk " : "") + "flex flex-wrap items-center gap-2"}>
+    {(canSelect || total !== undefined) && <div data-testid={trash ? "trash-bulk-actions" : undefined}
+      className={(!onOpen ? "ui-bulk " : "") + "flex flex-wrap items-center gap-2" + (trash ? " !justify-start [&>span:first-child]:!mr-0" : "")}>
       {canSelect && view === "grid" && !onOpen && <GridSelectAll>{select}</GridSelectAll>}
       {canSchedule && <Button variant="outline" disabled={!selected.length || busy || waiting} onClick={openSchedule}>
         <Icon name="calendar" />Jadwalkan Terpilih
       </Button>}
       {canDelete && <>
-      {trash && <ToolbarControl label="Pulihkan terpilih" variant="outline" disabled={!selected.length || busy || waiting}
-        onClick={() => void batch(selected, "restore")}><ToolbarIcon name="restore" /></ToolbarControl>}
+      {trash && <Button variant="outline" disabled={!selected.length || busy || waiting}
+        onClick={() => void batch(selected, "restore")}>
+        <Icon name="restore" />{en ? "Restore selected" : "Pulihkan terpilih"}{selected.length > 0 ? ` (${selected.length})` : ""}
+      </Button>}
       <Button variant="destructive" disabled={busy || waiting || !selected.length} onClick={() => {
         const operation = trash ? (en ? "Permanently delete" : "Hapus permanen") : (en ? "Move to Trash" : "Pindahkan ke Sampah");
         confirmDelete({ description: en ? `${operation} ${selected.length} selected item(s)?` : `${operation} ${selected.length} artikel terpilih?`,
@@ -242,7 +246,7 @@ export function PostsTable({ rows, authors = {}, categories = {}, trash = false,
           all: true, onConfirm: () => void selectAll(true) });
       }}><Icon name="trash" />{en ? "Delete all" : "Hapus semua"}</Button>
       </>}
-      {total !== undefined && <ItemsCount count={Math.max(0, total - (hidden?.trash === trash ? hidden.ids.length : 0))} />}
+      {total !== undefined && <ItemsCount count={total} />}
     </div>}
     {busy && <p role="status" className="text-muted">{en ? "Processing articles…" : "Memproses artikel…"}</p>}
     {message && <p role="status">{message}</p>}
