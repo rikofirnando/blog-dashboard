@@ -6,34 +6,28 @@ import { useRef, useTransition, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { DataPopup, LayoutSwitch, SortMenu, type DataLayout } from "../data-controls";
-import { dashboardNumber } from "@/lib/dashboard-format";
 import { FilterChips, SearchBox } from "../ui/list";
 import { useDashboardEnglish } from "../language";
+import { AnimatedTabs } from "../ui/animated-tabs";
 
 const sortOptions = [
   ["recent", "Terakhir diubah"], ["oldest", "Terlama diubah"], ["title", "Judul A–Z"], ["title-desc", "Judul Z–A"],
 ] as const;
 
-type StatusTab = { label: string; englishLabel: string; href: string; active: boolean; count: number };
+type StatusTab = { id: string; label: string; englishLabel: string; href: string; active: boolean; count: number };
 
-function AnimatedTabs({ items, en }: { items: StatusTab[]; en: boolean }) {
-  return <nav aria-label={en ? "Article status" : "Status artikel"} className="overflow-x-auto border-b border-rule">
-    <div className="relative grid min-w-max"
-      style={{ gridTemplateColumns: `repeat(${items.length}, 1fr)` }}>
-      {items.map(({ label, englishLabel, href, active, count }) => <Link key={label} href={href} prefetch={false}
-        scroll={false} aria-current={active ? "page" : undefined}
-        className="inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap px-2 font-semibold hover:text-accent focus-visible:outline-offset-[-2px] aria-[current=page]:text-accent">
-        {en ? englishLabel : label} <span className={`text-xs tabular-nums ${active ? "text-accent" : "text-muted"}`}>{dashboardNumber.format(count)}</span>
-      </Link>)}
-      <span aria-hidden="true" className="pointer-events-none absolute bottom-0 left-0 h-0.5 bg-accent motion-safe:transition-transform motion-safe:duration-200"
-        style={{ width: `${100 / items.length}%`, transform: `translateX(${items.findIndex(tab => tab.active) * 100}%)` }} />
-    </div>
-  </nav>;
+export function PostStatusTabs({ items }: { items: StatusTab[] }) {
+  const en = useDashboardEnglish();
+  return <AnimatedTabs group="posts-status" label={en ? "Article status" : "Status artikel"}
+    value={items.find(tab => tab.active)?.id ?? ""}
+    items={items.map(tab => ({
+      id: tab.id, href: tab.href, prefetch: false,
+      label: en ? tab.englishLabel : tab.label, count: tab.count,
+    }))} />;
 }
 
-export function PostFilters({ children, filterFormKey, q, sort, view, canCreate, statusTabs, activeFilters }:
+export function PostFilters({ children, filterFormKey, q, sort, view, canCreate, activeFilters }:
   { children: ReactNode; filterFormKey: string; q?: string; sort: string; view: DataLayout; canCreate: boolean;
-    statusTabs: StatusTab[];
     activeFilters: { id: string; label: string }[];
   }) {
   const router = useRouter();
@@ -65,7 +59,6 @@ export function PostFilters({ children, filterFormKey, q, sort, view, canCreate,
   }
 
   return <div className="min-w-0 space-y-3">
-    <AnimatedTabs items={statusTabs} en={en} />
     <div className="flex flex-wrap items-center justify-between gap-3">
       <form key={filterFormKey} method="get" action="/admin/posts" className="relative min-w-0 flex-1 basis-48" onSubmit={(event) => {
         event.preventDefault();
@@ -74,7 +67,7 @@ export function PostFilters({ children, filterFormKey, q, sort, view, canCreate,
         <SearchBox label={en ? "Search articles" : "Cari artikel"} placeholder={en ? "Title or permalink" : "Judul atau permalink"}
           initial={q} inputRef={search} pending={pending} testId="posts-search" onSearch={value => update({ q: value })} />
       </form>
-      <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+      <div data-testid="posts-toolbar-actions" className="ml-auto flex flex-wrap items-center justify-end gap-2">
         <LayoutSwitch value={view} onChange={(layout) => {
           const value = search.current?.value ?? "";
           update({ view: layout, q: value });

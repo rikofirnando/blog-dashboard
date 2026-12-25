@@ -4,9 +4,10 @@ import Link from "next/link";
 import { useEffect, useState, type MouseEvent } from "react";
 import { slug } from "@/lib/article-input";
 import { automaticPermalink, bloggerArticlePath } from "@/lib/permalink";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/surface";
-import { field, request } from "../../client";
+import { field } from "../../client";
+import { MultiSelect } from "../../ui/multi-select";
+import { useDashboardEnglish } from "../../language";
 import { CategoryCombobox } from "./category-combobox";
 import { CoverManager } from "./cover-manager";
 import { verifyPermalink } from "../actions";
@@ -31,57 +32,27 @@ function SelectOption({ label, value, list, onChange }:
   </SingleSelect></label>;
 }
 
-function Tags({ values, onChange }: { values: Tag[]; onChange: (values: Tag[]) => void }) {
-  const [query, setQuery] = useState("");
-  const [suggestions, setSuggestions] = useState<Tag[]>([]);
-  useEffect(() => {
-    if (!query.trim()) return;
-    let active = true;
-    const timer = setTimeout(() => {
-      request<Tag[]>("/api/admin/tags?" + new URLSearchParams({ q: query, limit: "6" }))
-        .then((value) => { if (active) setSuggestions(value); }, () => {});
-    }, 230);
-    return () => { active = false; clearTimeout(timer); };
-  }, [query]);
-  function add(tags: Tag[], rest = "") {
-    const next = [...values];
-    for (const tag of tags) {
-      const name = tag.name.trim().slice(0, 60).trimEnd();
-      if (next.length === 10) break;
-      if (name && !next.some((current) => current.name.toLowerCase() === name.toLowerCase())) {
-        next.push({ ...tag, name });
-      }
-    }
-    if (next.length !== values.length) onChange(next);
-    setQuery(next.length === 10 ? "" : rest.slice(0, 60));
-    setSuggestions([]);
-  }
+const tagName = (tag: Tag) => tag.name;
+async function loadTags(q: string, signal: AbortSignal): Promise<Tag[]> {
+  const response = await fetch("/api/admin/tags?" + new URLSearchParams({ q, limit: "50" }), { signal });
+  if (!response.ok) throw new Error("Tag lookup failed");
+  return response.json();
+}
 
-  return <div className="space-y-2">
-    <label className="grid min-w-0 gap-2">Tags ({values.length}/10)<input className={field} value={query}
-      readOnly={values.length >= 10} onChange={(event) => {
-        const parts = event.target.value.split(",");
-        const rest = parts.pop() ?? "";
-        add(parts.map((name) => ({ name })), parts.length ? rest.trimStart() : rest);
-      }}
-      onKeyDown={(event) => {
-        if (event.nativeEvent.isComposing) return;
-        if (event.key === "Enter") { event.preventDefault(); add([{ name: query }]); }
-        if (event.key === "Backspace" && !query.trim() && values.length) {
-          event.preventDefault();
-          setQuery("");
-          onChange(values.slice(0, -1));
-        }
-      }} /></label>
-    {!!query.trim() && <div className="flex flex-wrap gap-1">
-      {suggestions.map((entry) => <Button variant="outline" key={entry.id} onClick={() => add([entry])}>{entry.name}</Button>)}
-      <Button variant="ghost" onClick={() => add([{ name: query }])}>Tambah “{query}”</Button>
-    </div>}
-    <ul className="flex flex-wrap gap-1.5">{values.map((value, index) => <li key={value.id ?? value.name}>
-      <Button variant="outline" className="min-h-8 rounded-full px-2 py-1" aria-label={"Hapus tag " + value.name} title={"Hapus tag " + value.name}
-        onClick={() => onChange(values.filter((_, at) => at !== index))}>{value.name} ×</Button>
-    </li>)}</ul>
-  </div>;
+function Tags({ values, onChange, disabled }: { values: Tag[]; onChange: (values: Tag[]) => void; disabled: boolean }) {
+  const en = useDashboardEnglish();
+  return <MultiSelect label={en ? "Tags" : "Tag"} values={values} onChange={onChange} disabled={disabled}
+    getLabel={tagName} loadOptions={loadTags} createOption={name => ({ name })} limit={10} maxLength={60}
+    testId="editor-tags-multiselect" messages={{
+      placeholder: en ? "Choose tags…" : "Pilih tag…",
+      search: en ? "Search tags…" : "Cari tag…",
+      clear: en ? "Clear search" : "Hapus pencarian",
+      loading: en ? "Loading tags…" : "Memuat tag…",
+      empty: en ? "No matching tags." : "Tidak ada tag yang cocok.",
+      error: en ? "Could not load tags." : "Tag gagal dimuat.",
+      create: name => en ? `Create tag “${name}”` : `Buat tag “${name}”`,
+      remove: name => en ? `Remove tag ${name}` : `Hapus tag ${name}`,
+    }} />;
 }
 
 export function SettingsSidebar({ draft, saved, date, onDate, onChange, editable, canUpload, onCoverUpload, any, categories, series, authors, translation, canManage, siteBase, onPermalinkClick }: Props) {
@@ -142,7 +113,7 @@ export function SettingsSidebar({ draft, saved, date, onDate, onChange, editable
       <fieldset disabled={!editable} className="space-y-5">
         <div className="space-y-2"><CategoryCombobox value={draft.categoryId} options={categoryOptions} onChange={(categoryId) => onChange({ categoryId })} />
         <p className="text-xs text-muted">Opsional (otomatis masuk ke Uncategorized jika kosong). {canManage && <Link href="/admin/taxonomy" className="text-accent underline">Kelola kategori</Link>}</p></div>
-        <Tags values={draft.tags} onChange={(tags) => onChange({ tags })} />
+        <Tags disabled={!editable} values={draft.tags} onChange={(tags) => onChange({ tags })} />
         <SelectOption label="Seri" value={draft.seriesId} list={series}
           onChange={(seriesId) => onChange({ seriesId, seriesOrder: seriesId ? draft.seriesOrder : null })} />
         {draft.seriesId && <label className="grid min-w-0 gap-2">Urutan seri<input className={field} type="number" min={1} max={32767}

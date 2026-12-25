@@ -420,9 +420,8 @@ test("Taksonomi menyediakan Filter, Sort, dan Tambah pada setiap tab", async ({ 
   try {
     await page.goto("/admin/taxonomy");
     for (const label of ["Kategori", "Tag", "Seri"]) {
-      await page.getByRole("link", { name: label, exact: true }).click();
-      await page.getByRole("button", { name: "Urutkan", exact: true }).click();
-      await page.getByRole("button", { name: "Nama Z–A", exact: true }).click();
+      await page.getByRole("tab", { name: label, exact: true }).click();
+      await chooseSingleSelect(page.getByRole("combobox", { name: "Urutkan", exact: true }), "name-desc");
       await expect(page).toHaveURL(/sort=name-desc/);
       await page.getByRole("button", { name: "Filter", exact: true }).click();
       await page.getByRole("searchbox", { name: "Cari " + label.toLowerCase() }).fill(prefix);
@@ -443,7 +442,7 @@ test("Taksonomi menyediakan Filter, Sort, dan Tambah pada setiap tab", async ({ 
       await page.getByRole("columnheader").getByRole("checkbox", { name: "Select All" }).check();
       await expect(page.getByRole("button", { name: "Hapus terpilih (1)" })).toBeEnabled();
       await page.getByRole("button", { name: "Hapus terpilih (1)" }).click();
-      await page.getByRole("button", { name: "Ya, Hapus", exact: true }).click();
+      await page.getByRole("dialog", { name: "Konfirmasi penghapusan" }).getByRole("button", { name: "Hapus", exact: true }).click();
       await expect(results).toHaveCount(0);
       await page.getByRole("button", { name: "Undo", exact: true }).click();
       await expect(results).toHaveCount(1);

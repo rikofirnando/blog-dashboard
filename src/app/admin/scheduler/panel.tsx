@@ -9,10 +9,11 @@ import { Modal } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
 import { SocialIcon } from "@/components/ui/social-icon";
 import { localDate } from "../posts/editor/model";
+import { AnimatedTabs, TabPanel } from "../ui/animated-tabs";
 import { CollectionTable } from "../ui/list";
 import { Action, Check } from "../ui/controls";
 import { LoadState } from "../ui/feedback";
-import { ViewTabs } from "../ui/summary";
+
 import { StatusBadge } from "../status-badge";
 import { RowAction, TableHeading } from "../data-controls";
 import { Card } from "@/components/ui/surface";
@@ -393,10 +394,11 @@ export function SchedulerPanel({ rules, articles, tasks, socialAvailable, focus,
       </div>
       <Action onClick={() => setEditing(emptyRule)} disabled={locked}><Icon name="plus" />Tambah rule</Action>
     </div>
-    <ViewTabs label="Tampilan Scheduler" value={view} onChange={view => setChoice({ key, view })} items={[
+    <AnimatedTabs group="scheduler-view" label="Tampilan Scheduler" value={view} items={([
       { id: "rules", label: "Aturan saya", count: personal.length }, { id: "queue", label: "Antrean", count: tasks.length },
       { id: "calendar", label: "Kalender" }, { id: "templates", label: "Template", count: templates.length },
-    ]} />
+    ] as const).map(item => ({ ...item, onSelect: () => setChoice({ key, view: item.id }) }))} />
+    <TabPanel group="scheduler-view" value={view}>
     {status && <p role={status.error ? "alert" : "status"} className={status.error ? "text-ui-danger" : "text-muted"}>{status.text}</p>}
     {view === "rules" && (personal.length ? <div className="grid gap-3 xl:grid-cols-2">{personal.map(rule => {
       const summary = ruleSummary(rule);
@@ -484,5 +486,6 @@ export function SchedulerPanel({ rules, articles, tasks, socialAvailable, focus,
           </Link>}</td>
       </tr>)}</tbody>
     </CollectionTable>}</LoadState></section>
+    </TabPanel>
   </div>;
 }

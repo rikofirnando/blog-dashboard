@@ -85,7 +85,7 @@ Artikel                                                        [+ Tulis artikel]
 - "Hapus Semua" di menu `⋯` toolbar, dengan konfirmasi tingkat massal. Jelaskan apakah masuk Sampah atau permanen sesuai kode.
 - Grid: sampul, judul, status, kategori, views, tanggal, menu aksi.
 - Keenam tab selalu menampilkan jumlah sesuai cakupan akses, termasuk nol, terlepas dari filter daftar. Semua tidak mencakup Sampah.
-- Sampah: tab status menjadi navigasi kembali. Bilah kiri berisi Pulihkan terpilih, Hapus terpilih, dan Hapus semua; jumlah hasil di kanan.
+- Sampah: tab status menjadi navigasi kembali. Bilah kiri berisi Pulihkan terpilih, Hapus terpilih, dan Hapus semua; jumlah hasil di kanan. Hapus semua mencakup seluruh Sampah yang dapat diakses, termasuk di luar filter aktif, dan memerlukan konfirmasi.
 - Duplikat, ubah kategori massal **[BACKEND]**.
 
 **Kosong:** bedakan "belum ada artikel" dan "tidak ada yang cocok dengan filter".
@@ -329,3 +329,9 @@ Tidak ada screenshot. Baca kodenya, terapkan token dan komponen yang sama tanpa 
 | Tetap native | [latihan/catalog.tsx](../../src/app/latihan/catalog.tsx), [latihan/checkout.tsx](../../src/app/latihan/checkout.tsx), [latihan/inspector.tsx](../../src/app/latihan/inspector.tsx), [latihan/form-mahasiswa/controls.tsx](../../src/app/latihan/form-mahasiswa/controls.tsx), [ads/panel.tsx](../../src/app/admin/ads/panel.tsx) | Katalog, checkout, inspector, dan combobox mahasiswa mempertahankan DOM dan locator latihan QA. Kategori target iklan tetap native karena mendukung beberapa pilihan. |
 
 Tag editor, menu perintah editor, pilihan radio, menu aksi overflow, dan menu navigasi/akun tidak diubah.
+
+## Batch 2: Tag editor dan transisi tab
+
+- Editor baru/edit memakai pemilih tag yang sama. Pencarian tetap memakai API taksonomi; Enter/koma membuat tag baru, Backspace pada pencarian kosong melepas tag terakhir. Maksimal 10 tag, tanpa duplikat nama. Pilihan tetap tersimpan di draf/autosave; payload menggunakan ID tag lama atau nama tag baru.
+- Artikel, Media, Taksonomi, Scheduler, dan Iklan memakai indikator tab yang sama. Pindah fokus dengan panah kiri/kanan, Home, atau End; aktifkan dengan Enter/Spasi. Tab berbasis URL tetap mengikuti riwayat browser. Sampah media tetap tombol mode terpisah, dengan transisi panel yang sama.
+- Cek manual: simpan dan buka kembali artikel dengan banyak tag, lalu lepas semuanya; uji keyboard, klik luar, dan kontras di tema terang/gelap. Pada viewport sempit, pindah tab sambil menggulir baris tab, ubah badge, lalu ulangi dengan reduced motion aktif.
