@@ -3,6 +3,7 @@ import type { NextConfig } from "next";
 const siteHeaders = [
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "X-Frame-Options", value: "DENY" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
   ...(process.env.NODE_ENV === "production"
     ? [{ key: "Strict-Transport-Security", value: "max-age=31536000" }] : []),
@@ -10,9 +11,13 @@ const siteHeaders = [
 const adminHeaders = [
   { key: "Cache-Control", value: "private, no-store" },
   { key: "Referrer-Policy", value: "no-referrer" },
-  { key: "X-Frame-Options", value: "DENY" },
   { key: "Content-Security-Policy", value: "form-action 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'" },
 ];
+const reportOnlyCsp = {
+  key: "Content-Security-Policy-Report-Only",
+  value: "script-src 'self' https://challenges.cloudflare.com https://cdn.gtranslate.net; frame-src 'self' https://challenges.cloudflare.com https://www.youtube-nocookie.com https://player.vimeo.com; object-src 'none'; base-uri 'none'",
+};
+const noIndex = { key: "X-Robots-Tag", value: "noindex, nofollow" };
 
 const config: NextConfig = {
   output: "standalone",
@@ -24,6 +29,7 @@ const config: NextConfig = {
   },
   turbopack: { root: process.cwd() },
   poweredByHeader: false,
+  productionBrowserSourceMaps: false,
   serverExternalPackages: ["@node-rs/argon2", "pdfkit"],
   async redirects() {
     return [
@@ -37,11 +43,22 @@ const config: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: siteHeaders },
-      ...["/login", "/register", "/admin/:path*", "/api/admin/:path*", "/api/auth/:path*"].map((source) => ({ source, headers: adminHeaders })),
+      ...["/login", "/register", "/admin/:path*", "/api/admin/:path*", "/api/auth/:path*"].map((source) => ({
+        source, headers: [...adminHeaders, noIndex, ...(process.env.NODE_ENV === "production" ? [reportOnlyCsp] : [])],
+      })),
+      ...["/latihan/:path*", "/api/internal/:path*"].map((source) => ({
+        source, headers: [noIndex, { key: "Cache-Control", value: "private, no-store" }],
+      })),
+      ...["/unduh", "/interview", "/privacy", "/latihan/:path*"].map((source) => ({ source, headers: [
+        { key: "Content-Security-Policy", value: "form-action 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'" },
+        ...(process.env.NODE_ENV === "production" ? [reportOnlyCsp] : []),
+      ] })),
       { source: "/preview/:path*", headers: [
         { key: "Cache-Control", value: "private, no-store" },
         { key: "Referrer-Policy", value: "no-referrer" },
-        { key: "X-Robots-Tag", value: "noindex, nofollow" },
+        { key: "X-Frame-Options", value: "SAMEORIGIN" },
+        noIndex,
+        ...(process.env.NODE_ENV === "production" ? [reportOnlyCsp] : []),
         { key: "Content-Security-Policy", value: "object-src 'none'; base-uri 'none'; frame-ancestors 'self'" },
       ] },
     ];

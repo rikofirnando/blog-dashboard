@@ -23,7 +23,7 @@ const lessons = [
   {
     key: "performance", url: "/performance", icon: "chart", title: "Performance Testing",
     intro: ["Akademi Performance Testing. Baca laporan Locust, bandingkan cycle, lalu praktik API Shop dengan tool pihak ketiga.", "Performance academy. Read Locust reports, compare cycles and practice Shop flows with third-party tools."],
-    positive: ["Bandingkan p50 dan p95 dari kueri katalog yang sama dengan limit 10 dan 100.", "Compare p50 and p95 for the same catalogue query at limits of 10 and 100."],
+    positive: ["Bandingkan p50 dan p95 dari kueri katalog yang sama dengan limit 10 dan 50.", "Compare p50 and p95 for the same catalogue query at limits of 10 and 50."],
     negative: ["Uji limit 101 dan pisahkan respons 400 saat membaca metrik latensi sukses.", "Try limit 101 and separate the 400 responses when reading successful-request latency."],
     action: ["Buka latihan performa", "Open performance practice"],
   },

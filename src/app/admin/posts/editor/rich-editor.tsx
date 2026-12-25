@@ -3,8 +3,9 @@ import Script from "next/script";
 import { EditorContent, ReactNodeViewRenderer, useEditor, type Editor } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
 import type { JSONContent } from "@tiptap/core";
+import { closeHistory } from "@tiptap/pm/history";
 import { NodeSelection, Selection } from "@tiptap/pm/state";
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { articleExtensions, ArticleCodeBlock, AudioPlayer, LocalVideo, OnlineEmbed, PdfDocument, ResizableImage } from "@/editor/extensions";
 import { ArticleFormattingShortcuts, changeTextBlocks } from "@/editor/format-commands";
 import { Card } from "@/components/ui/surface";
@@ -28,6 +29,8 @@ import { InlineDetails } from "./inline-details";
 import { PreferencesDialog } from "./preferences-dialog";
 import { preferenceStore, typingPreferences, withTypingPreferences, type Preferences } from "./preferences";
 import { codeBlockView, codeSyntaxPlugin } from "./code-block-view";
+import { FindReplacePanel } from "./find-replace-panel";
+import { replaceRichMatches, replaceSourceMatches, type Match } from "./find-replace";
 
 const clientExtensions = articleExtensions.map((extension) => {
   if (extension.name === "codeBlock") return ArticleCodeBlock.extend({ addNodeView: () => codeBlockView, addProseMirrorPlugins: () => [codeSyntaxPlugin()] });
@@ -44,8 +47,32 @@ const PaintDialog = dynamic(() => import("./paint").then((module) => module.Pain
 
 const imageFile = (file: File) => /^image\//.test(file.type) || /\.(png|jpe?g|gif|webp|avif|hei[cf])$/i.test(file.name);
 
+function revealSourceMatch(input: HTMLTextAreaElement, from: number) {
+  // Textarea selections have no DOM range to scroll into view. Mirror the wrap and line metrics.
+  const style = getComputedStyle(input);
+  const mirror = document.createElement("div");
+  Object.assign(mirror.style, {
+    position: "fixed", visibility: "hidden", pointerEvents: "none", inset: "0 auto auto 0",
+    width: input.clientWidth + "px", boxSizing: "border-box", padding: style.padding,
+    font: style.font, letterSpacing: style.letterSpacing, lineHeight: style.lineHeight,
+    whiteSpace: style.whiteSpace, overflowWrap: style.overflowWrap, wordBreak: style.wordBreak, tabSize: style.tabSize,
+  });
+  const marker = document.createElement("span");
+  marker.textContent = "\u200b";
+  mirror.append(input.value.slice(0, from), marker, input.value.slice(from));
+  input.after(mirror);
+  const line = marker.offsetTop;
+  const lineBottom = line + marker.offsetHeight;
+  if (line < input.scrollTop) input.scrollTop = line;
+  else if (lineBottom > input.scrollTop + input.clientHeight) input.scrollTop = lineBottom - input.clientHeight;
+  mirror.remove();
+}
+
 export function RichEditor({ value, fileName, editable, canUpload, onChange, onUploadState, commentAuthor, language }:
   { value: JSONContent; commentAuthor: CommentAuthor; language: "id" | "en"; fileName: string; editable: boolean; canUpload: boolean; onChange: (value: JSONContent) => void; onUploadState: (busy: boolean) => void }) {
+  const [findOpen, setFindOpen] = useState(false);
+  const findId = useId();
+  const findReturnFocus = useRef<HTMLElement | null>(null);
   const [panel, setPanel] = useState<ToolPanel>();
   const [slash, setSlash] = useState<SlashState>();
   const [contextMenu, setContextMenu] = useState<MenuPoint & { selection?: { from: number; to: number } }>();
@@ -65,7 +92,7 @@ export function RichEditor({ value, fileName, editable, canUpload, onChange, onU
   const committedSource = useRef("");
   const sourceTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const bubbleOptions = useMemo(() => ({ placement: "top" as const, offset: 8, scrollTarget: canvas ?? undefined }), [canvas]);
-  const slashExtension = useMemo(() => slashCommands(setPanel, setSlash), []);
+  const slashExtension = useMemo(() => slashCommands(setPanel, setSlash), [setPanel, setSlash]);
   const [store] = useState(() => preferenceStore("riko-editor-preferences:" + commentAuthor.id));
   const [preferences, setPreferences] = useState(store.read);
   const [painting, setPainting] = useState(false);
@@ -296,6 +323,68 @@ export function RichEditor({ value, fileName, editable, canUpload, onChange, onU
   const lines = compose ? stats.lines : source.split("\n").length;
   const padding = "px-5 py-4 sm:px-8";
 
+  function openFind(trigger: HTMLElement) {
+    if (!findOpen) findReturnFocus.current = trigger;
+    setFindOpen(true);
+    requestAnimationFrame(() => document.getElementById(findId + "-query")?.focus());
+  }
+
+  function closeFind() {
+    setFindOpen(false);
+    const target = findReturnFocus.current?.isConnected ? findReturnFocus.current : sourceInput.current ?? editor?.view.dom;
+    target?.focus({ preventScroll: true });
+  }
+
+  function handleFindKey(event: KeyboardEvent) {
+    if (!editable || panel || painting || preferencesOpen || event.nativeEvent.isComposing ||
+      !(event.target instanceof HTMLElement) || !event.currentTarget.contains(event.target)) return;
+    const inFindPanel = document.getElementById(findId)?.contains(event.target);
+    const inDocument = event.target === sourceInput.current || event.target === editor?.view.dom;
+    if (findOpen && event.key === "Escape" && (inFindPanel || inDocument)) {
+      event.preventDefault();
+      event.stopPropagation();
+      closeFind();
+    } else if ((inFindPanel || inDocument) && (event.ctrlKey || event.metaKey) &&
+      !event.altKey && !event.shiftKey && event.key.toLowerCase() === "h") {
+      event.preventDefault();
+      event.stopPropagation();
+      openFind(event.target);
+    }
+  }
+
+  function selectMatch({ from, to }: Match) {
+    if (compose && editor) {
+      editor.view.focus();
+      editor.chain().setTextSelection({ from, to }).scrollIntoView().run();
+    } else {
+      const input = sourceInput.current;
+      if (!input) return;
+      input.focus({ preventScroll: true });
+      input.setSelectionRange(from, to);
+      revealSourceMatch(input, from);
+    }
+  }
+
+  function replaceMatches(matches: Match[], replacement: string) {
+    if (!editor) return source;
+    if (!editable) return compose ? editor.state.doc : source;
+    if (compose) {
+      const transaction = replaceRichMatches(editor.state, matches, replacement);
+      if (transaction.docChanged) {
+        editor.view.dispatch(transaction);
+        editor.view.dispatch(closeHistory(editor.state.tr));
+      }
+      editor.view.focus();
+      return editor.state.doc;
+    }
+    const text = replaceSourceMatches(source, matches, replacement);
+    if (text !== source) {
+      const cursor = matches[0].from + replacement.length;
+      recordSource({ text, from: cursor, to: cursor }, true);
+    }
+    return text;
+  }
+
   function openImageMenu(event: MouseEvent | KeyboardEvent) {
     const image = event.target instanceof Element ? event.target.closest("[data-image-node]") : null;
     if (!editor?.isEditable || !image || !editor.view.dom.contains(image)) return;
@@ -308,7 +397,7 @@ export function RichEditor({ value, fileName, editable, canUpload, onChange, onU
     setContextMenu({ x: "clientX" in event ? event.clientX : rect.left, y: "clientY" in event ? event.clientY : rect.bottom, image: true });
   }
 
-  return <Card data-rich-editor className="flex min-w-0 flex-col p-0 sm:p-0">
+  return <Card data-rich-editor onKeyDownCapture={handleFindKey} className="flex min-w-0 flex-col p-0 sm:p-0">
     <Script src="/article-audio.js" />
     {compose && <Script type="module" src="/code-tools/toolbar.js" />}
     <Script src="/article-video.js" />
@@ -318,6 +407,12 @@ export function RichEditor({ value, fileName, editable, canUpload, onChange, onU
         {!compose && <SourceActions mode={mode} fileName={fileName} input={sourceInput} editable={editable}
           canUndo={history.index > 0} canRedo={history.index + 1 < history.items.length}
           step={stepSource} replace={(snapshot) => recordSource(snapshot, true)} memoryRef={clipboard} />}
+        {editor && editable && <ToolbarControl label="Cari & Ganti"
+          active={findOpen} aria-expanded={findOpen} aria-controls={findOpen ? findId : undefined}
+          data-testid="editor-artikel-cari-button"
+          onClick={(event) => findOpen ? closeFind() : openFind(event.currentTarget)}>
+          <ToolbarIcon name="search" />
+        </ToolbarControl>}
         {compose && <ToolbarControl label="Preferences" aria-haspopup="dialog" onClick={() => setPreferencesOpen(true)}>
           <ToolbarIcon name="settings" />
         </ToolbarControl>}
@@ -327,6 +422,8 @@ export function RichEditor({ value, fileName, editable, canUpload, onChange, onU
           onClick={() => void changeMode(view)}><ToolbarIcon name={view} /></ToolbarControl>)}
       </div>
       {editor && editable && compose && <Toolbar editor={editor} open={setPanel} paint={() => setPainting(true)} />}
+      {editor && editable && findOpen && <FindReplacePanel id={findId} content={compose ? editor.state.doc : source}
+        select={selectMatch} replace={replaceMatches} close={closeFind} />}
       {editor && editable && painting && <PaintDialog close={() => setPainting(false)} save={(sketchData, src, alt) => {
         const attrs = { sketchData, src, alt, pixelWidth: sketchData.canvasWidth ?? sketchWidth, pixelHeight: sketchData.canvasHeight ?? sketchHeight };
         if (!sketchFitsDocument(editor.getJSON(), attrs)) return false;

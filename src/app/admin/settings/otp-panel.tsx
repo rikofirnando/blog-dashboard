@@ -8,6 +8,7 @@ import { field, formText, request } from "../client";
 import { StatusBadge } from "../status-badge";
 
 type View = {
+  sandboxAvailable: boolean;
   sandbox: boolean;
   configured: Record<"email" | "whatsapp" | "telegram", boolean>;
   smtp?: { host: string; port: number; secure: boolean; from: string; user: string; saved: boolean };
@@ -113,13 +114,13 @@ export function OtpSettingsPanel({ settings }: { settings: View }) {
         </form>
       </ChannelCard>
     </div>
-    <Card>
+    {settings.sandboxAvailable && <Card>
       <form className="space-y-2" onSubmit={(event) => void run(event, "sandbox")}>
         <label className="flex items-center gap-2 font-semibold"><input name="enabled" type="checkbox" defaultChecked={settings.sandbox} />Mode Sandbox OTP</label>
-        <p className="text-sm text-muted">Jangan aktifkan di produksi publik. Kode untuk kanal yang belum dikonfigurasi dicetak di log server.</p>
+        <p className="text-sm text-muted">Untuk pengujian tertutup. Kode kanal yang belum dikonfigurasi dicetak di log server.</p>
         {feedback("sandbox")}
         <Button type="submit" disabled={busy}>Simpan sandbox</Button>
       </form>
-    </Card>
+    </Card>}
   </section>;
 }

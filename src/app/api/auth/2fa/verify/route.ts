@@ -6,7 +6,7 @@ import { completeTotp } from "@/server/services/authentication";
 
 export const POST = api(async (request) => {
   validateOrigin(request);
-  const { challenge, code } = await input(request, z.object({ challenge: opaqueToken, code: factorCode }));
+  const { challenge, code } = await input(request, z.strictObject({ challenge: opaqueToken, code: factorCode }));
   const { token, recoveryCodes } = await completeTotp(challenge, code, sessionToken(request), details(request));
   return json({ ok: true, recoveryCodes }, 200, token);
 });

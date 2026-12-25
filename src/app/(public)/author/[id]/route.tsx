@@ -6,7 +6,7 @@ import { cardImageSizes } from "@/lib/media-path";
 import { siteUrl } from "@/lib/public-seo";
 import { authorSearchScope, pageNumber, publicLanguage, publicSearch } from "@/lib/public-input";
 import { articleCover, publicAuthor } from "@/server/services/public-blog";
-import { publicDocument, publicNotFound, publicPage } from "@/server/render/public-document";
+import { publicDocument, publicNotFound, publicPage, publicSearchLimit } from "@/server/render/public-document";
 import { formatDate } from "../../shell";
 import { coverLinkClass } from "../../article-cards";
 import { PublicShell } from "../../public-shell";
@@ -22,6 +22,10 @@ export function GET(request: Request, { params }: Props) {
     const search = publicSearch.parse(query.get("q"));
     const scope = authorSearchScope.parse(query.get("scope"));
     if (!id.success) return publicNotFound(locale);
+    if (search) {
+      const blocked = await publicSearchLimit(request, locale);
+      if (blocked) return blocked;
+    }
     const requestedPage = pageNumber.parse(query.get("page"));
     const profile = await publicAuthor(id.data, requestedPage, search, scope);
     if (!profile || requestedPage !== profile.page) return publicNotFound(locale);

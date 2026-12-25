@@ -2,6 +2,28 @@
   const article = document.querySelector("[data-article-presentation]");
   if (!article) return;
   const body = article.querySelector("[data-article-body]") ?? article;
+  const taskItems = body.querySelectorAll('li[data-type="taskItem"]');
+  const style = document.createElement("style");
+  style.textContent = `[data-article-body] li[data-type="taskItem"] > label,
+    [data-article-body] li[data-type="taskItem"] > div > p { cursor: pointer; }
+    [data-article-body] li[data-type="taskItem"] input[type="checkbox"] { cursor: pointer; accent-color: var(--color-accent); }
+    [data-article-body] li[data-type="taskItem"] input[type="checkbox"]:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }`;
+  document.head.append(style);
+  for (const item of taskItems) {
+    const checkbox = item.querySelector(':scope > label input[type="checkbox"]');
+    const text = item.querySelector(":scope > div > p");
+    if (!checkbox || !text) continue;
+    checkbox.disabled = false;
+    checkbox.checked = false;
+    checkbox.setAttribute("aria-label", text.textContent.trim());
+    item.dataset.checked = "false";
+    checkbox.addEventListener("change", () => { item.dataset.checked = String(checkbox.checked); });
+    text.addEventListener("click", (event) => {
+      if (event.target.closest("a, button, input, select, textarea")) return;
+      checkbox.click();
+    });
+    addEventListener("pageshow", () => { checkbox.checked = false; item.dataset.checked = "false"; });
+  }
   const header = document.querySelector("[data-public-header]");
   const en = article.lang === "en";
   const bar = document.querySelector("[data-reading-bar]");

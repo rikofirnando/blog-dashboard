@@ -10,6 +10,13 @@ export function limitKey(scope: string, identity: string, ipHash = "") {
   return privateDigest(JSON.stringify([scope, identity, ipHash]));
 }
 
+const searchWindowMs = 60_000;
+export async function allowPublicSearch(ipHash: string) {
+  return await reserveAttempt(limitKey("public-search", ipHash), searchWindowMs, 60)
+    ? { allowed: true as const }
+    : { allowed: false as const, retryAfter: searchWindowMs / 1000 };
+}
+
 export async function reserveAttempt(key: string, duration = windowMs, maxAttempts = 5, transaction?: Transaction) {
   async function reserve(tx: Transaction) {
     const now = new Date();

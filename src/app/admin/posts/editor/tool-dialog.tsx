@@ -226,9 +226,7 @@ function ExistingToolDialog({ panel, editor, close, canUpload, upload, insertAss
             const file = event.target.files?.[0];
             if (file) { upload(file); close(); }
           }} /></label>}
-        <ToolbarControl label="Pilih audio dari pustaka" variant="outline" text onClick={() => setPicker(true)}>
-          Pilih audio dari pustaka
-        </ToolbarControl>
+        <Button variant="outline" onClick={() => setPicker(true)}>Pilih audio dari pustaka</Button>
         <label className="block">URL audio<input name="src" type="url" className={field} required maxLength={2048} placeholder="https://" /></label>
       </>}
       {error && <p role="alert">{error}</p>}

@@ -8,7 +8,7 @@ import type { createUserInput, mutateUserInput } from "../../lib/auth-input";
 import { permissionCodes, type Permission } from "../../lib/permissions";
 import { digest, newToken } from "../auth/crypto";
 import { AuthError, conflict, forbidden } from "../auth/errors";
-import { requirePermission, type Actor } from "../auth/session";
+import { dummyAccountsEnabled, requirePermission, type Actor } from "../auth/session";
 import { audit, invalidateLinks, revokeAccess, securityTransaction, type RequestDetails, type Transaction } from "./security";
 
 function publicUsers(db: ReturnType<typeof getDb>, superAdmin = false) {
@@ -33,7 +33,8 @@ function publicUsers(db: ReturnType<typeof getDb>, superAdmin = false) {
 
 export async function listUsers(actor: Actor) {
   const db = getDb();
-  const list = await publicUsers(db, actor.isSuperAdmin).orderBy(users.name, users.id);
+  const list = await publicUsers(db, actor.isSuperAdmin)
+    .where(dummyAccountsEnabled ? undefined : eq(users.isDummy, false)).orderBy(users.name, users.id);
   const grants = await db.select({ userId: userPermissions.userId, code: userPermissions.permission }).from(userPermissions);
   const byUser = Map.groupBy(grants, ({ userId }) => userId);
   return list.map((user) => {
@@ -56,7 +57,8 @@ export async function listSessions(userId: string) {
 }
 
 export async function userDetails(userId: string) {
-  const [account] = await publicUsers(getDb()).where(eq(users.id, userId));
+  const [account] = await publicUsers(getDb()).where(and(eq(users.id, userId),
+    dummyAccountsEnabled ? undefined : eq(users.isDummy, false)));
   if (!account) throw new AuthError(404, { error: "USER_NOT_FOUND" });
   const log = await getDb().select({
     createdAt: auditLogs.createdAt, ipHash: auditLogs.ipHash,
@@ -126,6 +128,7 @@ export async function inviteUser(token: string | undefined, data: z.infer<typeof
   const superAdmin = !dummy && !!data.superAdmin;
   const invitation = await securityTransaction(async (tx) => {
     const actor = await requirePermission("user:manage", token, tx);
+    if (dummy && !dummyAccountsEnabled) throw forbidden("user:manage");
     if (superAdmin && !actor.isSuperAdmin) throw forbidden("user:manage");
     const [application] = await tx.select({ status: registrationRequests.status }).from(registrationRequests)
       .where(eq(registrationRequests.email, email));
@@ -148,7 +151,7 @@ export async function mutateUser(
   const link = await securityTransaction(async (tx) => {
     const actor = await requirePermission("user:manage", token, tx);
     const [target] = await tx.select().from(users).where(eq(users.id, userId));
-    if (!target) throw new AuthError(404, { error: "USER_NOT_FOUND" });
+    if (!target || !dummyAccountsEnabled && target.isDummy) throw new AuthError(404, { error: "USER_NOT_FOUND" });
     const primary = target.isSuperAdmin && target.email.toLowerCase() === process.env.SEED_ADMIN_EMAIL?.toLowerCase();
     if (primary && actor.id !== userId) throw forbidden("user:manage");
 

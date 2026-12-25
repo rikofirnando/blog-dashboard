@@ -87,7 +87,7 @@ export function SubmissionPage({ kind, locale }: { kind: "feedback" | "ad_reques
           <span data-submission-idle><Icon name="arrow" /></span>
           <span data-submission-loading hidden><i className="public-spinner" aria-hidden="true" />{en ? "Sending…" : "Mengirim…"}</span>
         </button>
-        <p data-submission-status role="status" className="text-sm text-muted empty:hidden" />
+        <p data-submission-status role="status" className="text-sm text-muted" />
       </div>
       <div role="status" aria-atomic="true" className="public-submission-result">
         <div data-submission-success className="public-submission-success" hidden>

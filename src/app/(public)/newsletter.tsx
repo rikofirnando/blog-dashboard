@@ -38,7 +38,7 @@ export function Newsletter({ en }: { en: boolean }) {
             <input hidden name="website" tabIndex={-1} autoComplete="off" />
             <button type="submit" data-testid="public-newsletter-submit">{en ? "Subscribe" : "Berlangganan"}</button>
           </div>
-          <p id="newsletter-status" role="status" data-testid="public-newsletter-status" className="mt-2 text-sm empty:hidden" />
+          <p id="newsletter-status" role="status" data-testid="public-newsletter-status" className="mt-2 text-sm empty:mt-0" />
         </form>
         <p className="text-sm">{en ? "Article updates only, no spam. " : "Hanya dipakai untuk update artikel, bebas spam. "}
           <a href="/privacy">{en ? "Read the privacy policy." : "Baca Kebijakan Privasi."}</a> <a className="inline-block" href="/rss.xml">{en ? "Or follow via RSS →" : "Atau ikuti via RSS →"}</a></p>

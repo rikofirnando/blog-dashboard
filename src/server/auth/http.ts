@@ -56,18 +56,24 @@ export async function input<T extends z.ZodType>(request: Request, schema: T, ma
 }
 
 export function validateOrigin(request: Request) {
-  const origin = new URL(process.env.APP_URL ?? "").origin;
-  if (request.headers.get("origin") !== origin) throw new AuthError(403, { error: "INVALID_ORIGIN" });
+  const expected = URL.parse(process.env.APP_URL ?? "")?.origin;
+  const origin = request.headers.get("origin");
+  const source = origin ?? URL.parse(request.headers.get("referer") ?? "")?.origin;
+  if (!expected || source !== expected) throw new AuthError(403, { error: "INVALID_ORIGIN" });
+}
+
+export function clientIpHash(headers: Headers) {
+  const forwarded = process.env.AUTH_TRUST_CLOUDFLARE === "true"
+    ? headers.get("cf-connecting-ip")
+    : process.env.AUTH_TRUST_FORWARDED_FOR === "true"
+      ? headers.get("x-forwarded-for")?.split(",").at(-1)?.trim()
+      : null;
+  const ip = forwarded && isIP(forwarded) ? forwarded : "unknown";
+  return privateDigest(`ip:${ip}`);
 }
 
 export function details(request: Request) {
-  const forwarded = process.env.AUTH_TRUST_CLOUDFLARE === "true"
-    ? request.headers.get("cf-connecting-ip")
-    : process.env.AUTH_TRUST_FORWARDED_FOR === "true"
-      ? request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim()
-      : null;
-  const ip = forwarded && isIP(forwarded) ? forwarded : "unknown";
-  return { ipHash: privateDigest(`ip:${ip}`), userAgent: request.headers.get("user-agent")?.slice(0, 512) ?? null };
+  return { ipHash: clientIpHash(request.headers), userAgent: request.headers.get("user-agent")?.slice(0, 512) ?? null };
 }
 
 export const sessionToken = (request: Request) => readSessionCookie(request.headers);

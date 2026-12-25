@@ -6,7 +6,7 @@ import { createElement, useEffect, useId, useRef, useState, useSyncExternalStore
 import { audioFileAccept, documentFileAccept, imageFileAccept, videoFileAccept } from "@/lib/media-path";
 import { Icon } from "@/components/ui/icon";
 import { mediaMarkdown } from "@/lib/media-markdown";
-import { mediaSortOptions } from "@/lib/media-input";
+import { mediaPageLimit, mediaSortOptions } from "@/lib/media-input";
 import { DataPopup, DeleteActions, GridSelectAll, ItemsCount, LayoutSwitch, RowAction, SelectAll, SortMenu, TableHeading } from "../data-controls";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/dialog";
@@ -242,13 +242,13 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
 
   async function matchingIds() {
     const ids = new Set<string>();
-    const filter = new URLSearchParams({ q, sort, orphan: String(orphan && !trash), trash: String(trash), limit: "100" });
+    const filter = new URLSearchParams({ q, sort, orphan: String(orphan && !trash), trash: String(trash), limit: String(mediaPageLimit) });
     if (kind) filter.set("kind", kind);
     for (let index = 1; index <= 10_000; index++) {
       filter.set("page", String(index));
       const result = await request<LibraryItem[]>("/api/admin/media?" + filter);
       result.forEach(({ id }) => ids.add(id));
-      if (result.length < 100) break;
+      if (result.length < mediaPageLimit) break;
     }
     return [...ids];
   }

@@ -419,6 +419,7 @@ export async function transitionPost(
   return securityTransaction(async (tx) => {
     const actor = await requirePermission("post:publish", token, tx);
     const post = await findPost(tx, id);
+    requirePostRead(actor, post.authorId);
     assertEditable(post, version);
     return changeStatus(tx, post, action, when, actor, details);
   });
@@ -500,6 +501,7 @@ export async function trashPost(token: string | undefined, id: string, permanent
   return securityTransaction(async (tx) => {
     const actor = await requirePermission("post:delete", token, tx);
     const post = await findPost(tx, id);
+    requirePostRead(actor, post.authorId);
     if (post.status === "published") await invalidatePublic(tx, await articlePaths(tx, post));
     let version = post.version;
     if (permanent) {
@@ -523,6 +525,7 @@ export async function restorePost(token: string | undefined, id: string, details
   return securityTransaction(async (tx) => {
     const actor = await requirePermission("post:delete", token, tx);
     const post = await findPost(tx, id);
+    requirePostRead(actor, post.authorId);
     if (!post.deletedAt) throw conflict("TRASH_REQUIRED");
     const [restored] = await tx.update(posts).set({
       deletedAt: null, version: post.version + 1,

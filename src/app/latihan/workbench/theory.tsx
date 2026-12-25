@@ -8,7 +8,7 @@ const grid = "grid gap-4 md:grid-cols-2";
 const heading = "font-display text-2xl font-bold";
 const best = [
   "Uji alur normal dan gagal.|Test success and failure.",
-  "Coba batas 0, 1, 100 dan 101.|Try boundaries 0, 1, 100 and 101.",
+  "Coba batas 0, 1, 50 dan 51.|Try boundaries 0, 1, 50 and 51.",
   "Cocokkan status dan header.|Verify status and headers.",
   "Periksa bentuk JSON, tipe dan nilai.|Check JSON shape, types and values.",
   "Ukur waktu pada kondisi yang sama.|Time requests under similar conditions.",

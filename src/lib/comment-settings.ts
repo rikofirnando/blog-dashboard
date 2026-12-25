@@ -52,7 +52,7 @@ export const commentPreferences = settingFields.refine(({ minLength, maxLength }
 export const commentPreferenceUpdate = settingFields.partial().extend({ action: z.literal("settings") });
 export type CommentSettings = z.infer<typeof commentPreferences>;
 export const defaultCommentSettings = commentPreferences.parse({
-  mode: "manual", requireEmail: true, allowAnonymous: true, nestedReplies: true,
+  mode: "manual", requireEmail: false, allowAnonymous: true, nestedReplies: true,
   maxDepth: 3, closeAfterDays: 0, cooldownSeconds: 30, hourlyLimit: 5,
   duplicateSeconds: 30, antiBot: true, linkPolicy: "limit", maxLinks: 2,
   minLength: 3, maxLength: 1000, blockCaps: false, filterAction: "reject",

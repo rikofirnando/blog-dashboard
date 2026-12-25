@@ -111,7 +111,7 @@ async function renderArticle(params: Props["params"]) {
           <p data-reply-label hidden className="text-sm text-muted" />
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="min-w-0 text-sm">{en ? "Name" : "Nama"} <input className="mt-1 block w-full rounded border border-rule bg-paper p-2" name="name" autoComplete="name" placeholder={en ? "Optional" : "Opsional"} maxLength={80} /></label>
-            <label className="min-w-0 text-sm">Email <input className="mt-1 block w-full rounded border border-rule bg-paper p-2" name="email" type="email" autoComplete="email" required maxLength={254} /></label>
+            <label className="min-w-0 text-sm"><span data-comment-email-label>{en ? "Email (optional)" : "Email (opsional)"}</span> <input className="mt-1 block w-full rounded border border-rule bg-paper p-2" name="email" type="email" autoComplete="email" maxLength={254} /></label>
           </div>
           <label className="sr-only" aria-hidden="true">Company <input name="company" tabIndex={-1} autoComplete="off" /></label>
           <label className="text-sm">{en ? "Comment" : "Komentar"} <textarea className="mt-1 block w-full rounded border border-rule bg-paper p-2" name="body" rows={3} required maxLength={2000} aria-describedby="comment-counter" /></label>

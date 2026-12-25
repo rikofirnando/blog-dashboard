@@ -3,7 +3,7 @@ import { sendOtp } from "./otp-delivery";
 import { otpDeliverySettings } from "./otp-settings";
 
 vi.mock("./otp-settings", () => ({ otpDeliverySettings: vi.fn() }));
-afterEach(() => { vi.restoreAllMocks(); vi.clearAllMocks(); });
+afterEach(() => { vi.restoreAllMocks(); vi.clearAllMocks(); vi.unstubAllEnvs(); });
 
 const code = "003415";
 const text = "Blog Learn With Riko: kode masuk Anda " + code + ". Berlaku 5 menit. Jangan bagikan kode ini.";
@@ -13,6 +13,7 @@ it.each([
   ["evolution", "/message/sendText/kelas", { apikey: "fixture" }, { number: "6281234567890", text }],
   ["webhook", "", { Authorization: "Bearer fixture" }, { phone: "6281234567890", text, code, purpose: "login", expiresIn: 300 }],
 ] as const)("mengirim satu POST dengan kontrak %s", async (provider, path, headers, body) => {
+  vi.stubEnv("OTP_TRUSTED_WHATSAPP_ORIGIN", "https://gateway.test");
   vi.mocked(otpDeliverySettings).mockResolvedValue({
     sandbox: false, configured: { email: false, whatsapp: true, telegram: false },
     smtp: undefined, telegram: () => "", whatsapp: {

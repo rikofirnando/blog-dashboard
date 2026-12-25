@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 export const uploadLimit = 95_000_000;
+export const mediaPageLimit = 50;
 export const uploadName = z.string().trim().min(1).max(255).regex(/^[^\u0000-\u001f\u007f/\\]+$/u);
 export const mediaSortOptions = [
   ["latest", "Terbaru"], ["oldest", "Terlama"], ["name", "Nama A–Z"], ["name-desc", "Nama Z–A"],
@@ -10,7 +11,7 @@ export const mediaListInput = z.object({
   pdf: z.literal("true").optional(),
   total: z.literal("true").optional(),
   summary: z.literal("true").optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(20),
+  limit: z.coerce.number().int().min(1).max(mediaPageLimit).default(20),
   page: z.coerce.number().int().min(1).max(10_000).default(1),
   sort: z.enum(mediaSortOptions.map(([value]) => value)).default("latest"),
   kind: z.enum(["image", "cover", "video", "audio", "file"]).optional(),

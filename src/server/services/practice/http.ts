@@ -7,7 +7,7 @@ import { missing, PracticeError, unauthorized } from "./errors";
 import { createProduct, deleteProduct, getProduct, listProducts, updateProduct } from "./products";
 import { addCartItem, checkout, deleteCartItem, getCart, getOrder, listOrders, simulatePayment, updateCartItem } from "./shop";
 import { ensurePracticeEnabled, resetWorkspace } from "./workspace";
-import { practiceCookie, practiceSessionCookie } from "./session-cookie";
+import { practiceCookie, setPracticeSession } from "./session-cookie";
 
 const headers = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" };
 function success(data: unknown, status = 200, meta: PaginationMeta | null = null) {
@@ -88,13 +88,13 @@ const endpoints: Record<string, Endpoint> = {
     await rateLimit("login", request.headers);
     const result = await login(await body(request, loginInput));
     const response = success(result);
-    if (validOrigin(request)) response.headers.set("Set-Cookie", practiceSessionCookie(result.access_token));
+    if (validOrigin(request)) setPracticeSession(response.headers, result.access_token);
     return response;
   } },
   "GET auth/me": { handler: async ({ profile }) => success(profile) },
   "POST auth/logout": { handler: async ({ request, token }) => {
     const response = success(await logout(token!));
-    if (!request.headers.has("authorization")) response.headers.set("Set-Cookie", practiceSessionCookie(""));
+    if (!request.headers.has("authorization")) setPracticeSession(response.headers);
     return response;
   } },
   "GET products": { public: true, handler: async ({ request, profile }) => {
@@ -137,7 +137,8 @@ export async function practiceHttp(request: NextRequest, path: string[]) {
   try {
     if (!endpoint) throw missing();
     await ensurePracticeEnabled();
-    await cleanExpiredPracticeData();
+    if (!endpoint.credentials) await rateLimit(method === "GET" ? "read" : "write", request.headers);
+    if (Math.random() < 0.01) await cleanExpiredPracticeData();
     const authorization = request.headers.get("authorization");
     const cookie = request.cookies.get(practiceCookie)?.value;
     const token = authorization === null ? cookie : /^Bearer ([a-f\d]{64})$/i.exec(authorization)?.[1];

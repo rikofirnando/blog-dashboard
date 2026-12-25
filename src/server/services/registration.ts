@@ -3,8 +3,7 @@ import type { z } from "zod";
 import { getDb } from "@/db/client";
 import { dashboardNotifications, registrationInvites, registrationRequests, siteSettings, userPermissions, users } from "@/db/schema";
 import type { adminRegistrationInput, registrationInput } from "@/lib/modern-auth";
-import { hashPassword } from "better-auth/crypto";
-import { digest, newToken, privateDigest, sealTotp } from "../auth/crypto";
+import { digest, hashPassword, newToken, privateDigest, sealTotp } from "../auth/crypto";
 import { AuthError, conflict, forbidden } from "../auth/errors";
 import { requireSession } from "../auth/session";
 import { enqueue, jobNames } from "@/worker/queues";
@@ -30,6 +29,7 @@ export async function register(data: z.output<typeof registrationInput>, details
   const config = await readAuthPolicy();
   await verifyAuthChallenge(data.captcha, details, config, true);
   const domain = data.email.split("@")[1].toLowerCase();
+  const passwordHash = await hashPassword(data.password);
   return securityTransaction(async (tx) => {
     const { policy } = await readAuthPolicy(tx);
     const inviteHash = data.invite ? digest(data.invite) : undefined;
@@ -46,15 +46,20 @@ export async function register(data: z.output<typeof registrationInput>, details
       .where(or(eq(users.email, data.email), eq(users.phoneNumber, data.phone))).limit(1);
     const [prior] = await tx.select({ id: registrationRequests.id }).from(registrationRequests).where(or(eq(registrationRequests.email, data.email),
       eq(registrationRequests.phone, data.phone))).limit(1);
-    if (existing || prior) throw conflict("REGISTRATION_EXISTS");
+    if (existing || prior) {
+      await audit(tx, "registration.blocked", details, null, null, { reason: "REGISTRATION_EXISTS" });
+      return { status: "pending" };
+    }
     if (policy.uniqueDeviceIp) {
       const [duplicate] = await tx.select({ id: registrationRequests.id }).from(registrationRequests).where(or(
         eq(registrationRequests.deviceHash, deviceHash), eq(registrationRequests.ipHash, details.ipHash),
       )).limit(1);
-      if (duplicate) throw conflict("REGISTRATION_DEVICE_IP");
+      if (duplicate) {
+        await audit(tx, "registration.blocked", details, null, null, { reason: "REGISTRATION_DEVICE_IP" });
+        return { status: "pending" };
+      }
     }
     const { firstName, lastName, email, phone, contribution, reason, telegramChatId } = data;
-    const passwordHash = await hashPassword(data.password);
     const validation = [policy.captchaRequired && "CAPTCHA", invitation && "Undangan",
       policy.whitelist && !invitation && "Whitelist"].filter(Boolean).join(" · ") || "Form tervalidasi";
     const [row] = await tx.insert(registrationRequests).values({

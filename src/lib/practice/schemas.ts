@@ -25,10 +25,11 @@ export const registerInput = z.strictObject({
 });
 
 const dbIntegerMax = 2_147_483_647;
+export const practicePageLimit = 50;
 const unsignedParam = (min: number, max: number) => z.string().regex(/^\d+$/).transform(Number).pipe(z.int().min(min).max(max));
 export const idParam = unsignedParam(1, dbIntegerMax);
 const pagination = {
-  limit: unsignedParam(1, 100).default(10),
+  limit: unsignedParam(1, practicePageLimit).default(10),
   offset: unsignedParam(0, dbIntegerMax).default(0),
 };
 export const orderQuery = z.strictObject(pagination);

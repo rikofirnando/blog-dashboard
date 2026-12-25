@@ -1,4 +1,4 @@
-import { demoCredentials } from "./schemas";
+import { demoCredentials, practicePageLimit } from "./schemas";
 
 export const base = "/api/practice";
 export const tags = ["Auth", "Products", "Cart", "Orders", "System"] as const;
@@ -14,7 +14,7 @@ export type Endpoint = {
   list?: boolean; scenarios: Scenario[];
 };
 const page = { limit: "10", offset: "0" };
-const invalidLimit = { label: "limit=101 · 400", params: { ...page, limit: "101" }, expected: [400], code: "VALIDATION_ERROR" };
+const invalidLimit = { label: `limit=${practicePageLimit + 1} · 400`, params: { ...page, limit: String(practicePageLimit + 1) }, expected: [400], code: "VALIDATION_ERROR" };
 const id = { id: "1" };
 const manual = { id: "" };
 const seed = { label: "Seed · 403", params: id, expected: [403], code: "SEED_PRODUCT_READONLY" };
@@ -104,9 +104,9 @@ export function parameters(e: Endpoint) {
     ["limit", "offset", ...(e.tag === "Products" ? ["search", "category", "inStock", "mine"] : [])];
   return names.map(name => ({
     name, required: name === "id", in: name === "id" ? "path" : "query",
-    schema: ["id","limit","offset"].includes(name) ? { type: "integer", minimum: name === "offset" ? 0 : 1, maximum: name === "limit" ? 100 : 2147483647 } :
+    schema: ["id","limit","offset"].includes(name) ? { type: "integer", minimum: name === "offset" ? 0 : 1, maximum: name === "limit" ? practicePageLimit : 2147483647 } :
       { type: ["mine","inStock"].includes(name) ? "boolean" : "string" },
-    description: ({ id: "ID > 0", limit: "1–100", offset: "Lewati N hasil|Skip N results", search: "Nama produk|Product name", category: "Electronics / Accessories / Books / Software", inStock: "Stok tersedia|In stock", mine: "Produk sendiri|Owned products" } as Params)[name],
+    description: ({ id: "ID > 0", limit: `1–${practicePageLimit}`, offset: "Lewati N hasil|Skip N results", search: "Nama produk|Product name", category: "Electronics / Accessories / Books / Software", inStock: "Stok tersedia|In stock", mine: "Produk sendiri|Owned products" } as Params)[name],
   }));
 }
-export const statuses = (e: Endpoint) => [...new Set([...e.scenarios[0].expected, 400, ...(!e.public ? [401] : []), ...(!["GET","HEAD"].includes(e.method) ? [403] : []), 404, ...e.errors ?? [], 500])].sort();
+export const statuses = (e: Endpoint) => [...new Set([...e.scenarios[0].expected, 400, ...(!e.public ? [401] : []), ...(!["GET","HEAD"].includes(e.method) ? [403] : []), 404, 429, ...e.errors ?? [], 500])].sort();

@@ -7,6 +7,7 @@ import { headingSlug } from "../../lib/slugs";
 import { readingImageSizes } from "../../lib/media-path";
 import { parseYouTube, youtubePlayerUrl, youtubeWatchUrl } from "../../lib/embeds";
 import { youtubeTitle } from "./youtube-title";
+import { sanitizeArticle } from "./sanitize";
 
 const parser = unified().use(rehypeParse, { fragment: true });
 const heading = /^h[2-6]$/;
@@ -109,8 +110,8 @@ type PresentationOptions = {
   middle?: { minParagraphs: number; afterParagraph?: number; attributes: ReturnType<typeof import("./article-ads").articleSlot> };
 };
 
-export async function presentArticleHtml(sanitizedHtml: string, locale: "id" | "en", { deferVimeo = false, middle }: PresentationOptions = {}) {
-  const tree = parser.parse(sanitizedHtml) as Root;
+export async function presentArticleHtml(html: string, locale: "id" | "en", { deferVimeo = false, middle }: PresentationOptions = {}) {
+  const tree = parser.parse(sanitizeArticle(html)) as Root;
   const targets = new Map<string, string>();
   const ids = new Set<string>();
   const videos: { figure: Element; player: Element; video: NonNullable<ReturnType<typeof parseYouTube>> }[] = [];
@@ -169,9 +170,8 @@ export async function presentArticleHtml(sanitizedHtml: string, locale: "id" | "
         node.properties.decoding = "async";
         if (node.properties.srcSet) node.properties.sizes = readingImageSizes;
       }
-      if (node.tagName === "a" && String(node.properties.target).toLowerCase() === "_blank") {
-        const rel = Array.isArray(node.properties.rel) ? node.properties.rel : [];
-        node.properties.rel = [...new Set([...rel, "noopener", "noreferrer"])];
+      if (node.tagName === "iframe" && !node.properties.title) {
+        node.properties.title = locale === "en" ? "Embedded video" : "Video sematan";
       }
       if (node.tagName === "pre") node.properties.tabIndex = 0;
       if (node.tagName === "pre" && !("dataMath" in node.properties)) {
@@ -216,14 +216,14 @@ export async function presentArticleHtml(sanitizedHtml: string, locale: "id" | "
   }
   const titles = new Map<string, ReturnType<typeof youtubeTitle>>();
   await Promise.all(videos.map(async ({ figure, player, video }) => {
-    let remoteTitle = titles.get(video.id);
-    if (!remoteTitle) {
-      remoteTitle = youtubeTitle(video.id);
-      titles.set(video.id, remoteTitle);
-    }
     const caption = figure.children.find((child) => isElement(child) && child.tagName === "figcaption");
-    const title = await remoteTitle || (caption && textOf(caption).trim()) || (locale === "en" ? "YouTube video" : "Video YouTube");
-    figure.children[figure.children.indexOf(player)] = youtubeFacade(video, title, locale);
+    let title = caption && textOf(caption).trim();
+    if (!title) {
+      const remoteTitle = titles.get(video.id) ?? youtubeTitle(video.id);
+      titles.set(video.id, remoteTitle);
+      title = await remoteTitle;
+    }
+    figure.children[figure.children.indexOf(player)] = youtubeFacade(video, title || (locale === "en" ? "YouTube video" : "Video YouTube"), locale);
   }));
   function cleanText(nodes: RootContent[]) {
     for (const node of nodes) {

@@ -185,6 +185,7 @@
       return;
     }
     form.elements.email.required = policy.requireEmail;
+    form.querySelector("[data-comment-email-label]").textContent = policy.requireEmail ? "Email" : (en ? "Email (optional)" : "Email (opsional)");
     form.elements.name.required = !policy.allowAnonymous;
     form.elements.anonymous.closest("label").hidden = !policy.allowAnonymous;
     form.elements.anonymous.closest("label").classList.toggle("!hidden", !policy.allowAnonymous);

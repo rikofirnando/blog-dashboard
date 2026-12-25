@@ -16,7 +16,7 @@ import { useDashboardEnglish } from "../language";
 import { DataPopup } from "../data-controls";
 import { Ellipsis } from "lucide-react";
 import { Table } from "@/components/ui/surface";
-import { coverActionsClass, DeleteActions, GridSelectAll, ItemsCount, RowAction, SelectAll, TableHeading, type DataLayout } from "../data-controls";
+import { coverActionsClass, GridSelectAll, ItemsCount, RowAction, SelectAll, TableHeading, type DataLayout } from "../data-controls";
 import { useUndoDelete } from "../undo-delete";
 import { useConfirmDelete } from "../confirm-delete";
 import { dateLabel, request } from "../client";
@@ -203,7 +203,7 @@ export function PostsTable({ rows, authors = {}, categories = {}, trash = false,
     {onOpen && <TableHeading icon="orderedList">No.</TableHeading>}
     <TableHeading icon="articles">{en ? "Article" : "Artikel"}</TableHeading><TableHeading icon="taskList">Status</TableHeading>
     {!onOpen && <><TableHeading icon="folder">{en ? "Category" : "Kategori"}</TableHeading><TableHeading icon="person">{en ? "Author" : "Penulis"}</TableHeading>
-      <TableHeading icon="globe">{en ? "Language" : "Bahasa"}</TableHeading><TableHeading icon="preview">{en ? "Views" : "Tayangan"}</TableHeading>
+      <TableHeading icon="preview">{en ? "Views" : "Tayangan"}</TableHeading>
       <TableHeading icon="person">{en ? "Readers" : "Pembaca"}</TableHeading></>}
     <TableHeading icon="calendar">{en ? "Updated" : "Diubah"}</TableHeading><TableHeading icon="options">{en ? "Actions" : "Aksi"}</TableHeading>
   </tr></thead>
@@ -211,14 +211,10 @@ export function PostsTable({ rows, authors = {}, categories = {}, trash = false,
       {canSelect && <td role="cell">{checkbox(row)}</td>}
       {onOpen && <td role="cell" className="tabular-nums">{rowOffset + index + 1}</td>}
       <td role="cell"><div className="flex min-w-0 items-center gap-3">
-        {!onOpen && <span className="relative grid aspect-[4/3] w-12 shrink-0 place-items-center overflow-hidden rounded-control bg-ui-surface-2 text-muted">
-          {row.coverUrl ? <Image src={row.coverUrl} alt="" fill unoptimized sizes="48px" className="object-cover" /> : <Icon name="articles" />}
-        </span>}
         <div className="min-w-0 md:min-w-28">{titleLink(row)}<span className="block break-all font-mono text-xs text-muted">/{row.permalink}</span></div>
       </div></td>
       <td role="cell">{status(row)}</td>{!onOpen && <><td role="cell" data-label={en ? "Category" : "Kategori"}>{category(row)}</td>
         <td role="cell" data-label={en ? "Author" : "Penulis"}>{authors[row.authorId ?? ""] ?? "–"}</td>
-        <td role="cell" data-label={en ? "Language" : "Bahasa"}>{row.language.toUpperCase()}</td>
         <td role="cell" data-label={en ? "Views" : "Tayangan"} data-numeric>{metric(row.views, "preview")}</td>
         <td role="cell" data-label={en ? "Readers" : "Pembaca"} data-numeric>{metric(row.readers, "person")}</td></>}
       <td role="cell" data-label={en ? "Updated" : "Diubah"}>{dateLabel(row.updatedAt)}</td>
@@ -226,7 +222,7 @@ export function PostsTable({ rows, authors = {}, categories = {}, trash = false,
     </tr>)}</tbody>
   </>;
   return <div className="min-w-0 space-y-3">
-    {(canSelect || total !== undefined) && <div className={(!onOpen && selected.length ? "ui-bulk " : "") + "flex flex-wrap items-center gap-2"}>
+    {(canSelect || total !== undefined) && <div className={(!onOpen ? "ui-bulk " : "") + "flex flex-wrap items-center gap-2"}>
       {canSelect && view === "grid" && !onOpen && <GridSelectAll>{select}</GridSelectAll>}
       {canSchedule && <Button variant="outline" disabled={!selected.length || busy || waiting} onClick={openSchedule}>
         <Icon name="calendar" />Jadwalkan Terpilih
@@ -234,8 +230,17 @@ export function PostsTable({ rows, authors = {}, categories = {}, trash = false,
       {canDelete && <>
       {trash && <ToolbarControl label="Pulihkan terpilih" variant="outline" disabled={!selected.length || busy || waiting}
         onClick={() => void batch(selected, "restore")}><ToolbarIcon name="restore" /></ToolbarControl>}
-      <DeleteActions count={selected.length} disabled={busy || waiting} empty={!(total ?? items.length)} permanent={trash} total={total} itemLabel="artikel"
-        onSelected={() => queueTrash(selected, trash, true)} onAll={() => void selectAll(true)} />
+      <Button variant="destructive" disabled={busy || waiting || !selected.length} onClick={() => {
+        const operation = trash ? (en ? "Permanently delete" : "Hapus permanen") : (en ? "Move to Trash" : "Pindahkan ke Sampah");
+        confirmDelete({ description: en ? `${operation} ${selected.length} selected item(s)?` : `${operation} ${selected.length} artikel terpilih?`,
+          all: trash && selected.length > 1, onConfirm: () => queueTrash(selected, trash, true) });
+      }}><Icon name="trash" />{en ? "Delete selected" : "Hapus terpilih"}{selected.length > 0 ? ` (${selected.length})` : ""}</Button>
+      <Button variant="destructive" disabled={busy || waiting || !(total ?? items.length)} onClick={() => {
+        const operation = trash ? (en ? "Permanently delete" : "Hapus permanen") : (en ? "Move to Trash" : "Pindahkan ke Sampah");
+        const amount = total === undefined ? (en ? "all items" : "semua item") : dashboardNumber.format(total) + (en ? " item(s)" : " artikel");
+        confirmDelete({ description: en ? `${operation} ${amount} across all filtered pages?` : `${operation} ${amount} pada hasil filter, termasuk di halaman lain?`,
+          all: true, onConfirm: () => void selectAll(true) });
+      }}><Icon name="trash" />{en ? "Delete all" : "Hapus semua"}</Button>
       </>}
       {total !== undefined && <ItemsCount count={Math.max(0, total - (hidden?.trash === trash ? hidden.ids.length : 0))} />}
     </div>}

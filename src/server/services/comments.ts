@@ -38,7 +38,7 @@ export async function verifyTurnstile(response: string) {
   const secret = process.env.TURNSTILE_SECRET_KEY;
   if (!secret) throw new AuthError(503, { error: "TURNSTILE_UNAVAILABLE" });
   const result = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
-    method: "POST", body: new URLSearchParams({ secret, response }), signal: AbortSignal.timeout(5000),
+    method: "POST", body: new URLSearchParams({ secret, response }), signal: AbortSignal.timeout(5000), redirect: "error",
   }).then(async (res) => res.ok ? res.json() : null).catch(() => null);
   const hostname = new URL(process.env.APP_URL!).hostname;
   if (!result?.success || result.hostname !== hostname || result.action !== "comment") {

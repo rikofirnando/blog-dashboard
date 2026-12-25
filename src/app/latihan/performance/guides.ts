@@ -208,7 +208,7 @@ pm.test("Shop", () => {
       id: "curl",
       name: "curl",
       code: `BASE_URL=\${BASE_URL:-http://localhost:3000}
-for limit in 10 100; do
+for limit in 10 50; do
   curl -sS -o /dev/null -w "limit=$limit HTTP %{http_code} %{time_total}s %{size_download}B\\n" \\
     "$BASE_URL/api/practice/products?limit=$limit"
 done`,

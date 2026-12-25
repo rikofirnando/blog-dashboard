@@ -2,6 +2,8 @@
 import type { ReactNode } from "react";
 import { blogBrand, defaultSocialImage, feedTitles, metadataText, publicTitle, siteUrl } from "../../lib/public-seo";
 import { Shell } from "../../app/(public)/shell";
+import { clientIpHash } from "../auth/http";
+import { allowPublicSearch } from "../services/rate-limit";
 
 // Load the Node renderer in the Route Handler runtime, outside Next's RSC compiler.
 const requireFromApp = process.getBuiltinModule("module").createRequire(process.cwd() + "/package.json");
@@ -74,6 +76,18 @@ export function publicNotFound(locale: "id" | "en" = "id") {
       {en ? "Browse articles" : "Jelajahi artikel"}
     </a>
   </section></Shell>, { title, language: locale }, 404, "no-store");
+}
+
+export async function publicSearchLimit(request: Request, locale: "id" | "en") {
+  const limit = await allowPublicSearch(clientIpHash(request.headers));
+  if (limit.allowed) return;
+  const title = locale === "en" ? "Too many searches" : "Terlalu banyak pencarian";
+  const response = publicDocument(<Shell locale={locale}><section className="space-y-3 py-16">
+    <h1 className="public-title">{title}</h1>
+    <p>{locale === "en" ? "Try again in one minute." : "Coba lagi dalam satu menit."}</p>
+  </section></Shell>, { title, language: locale }, 429, "no-store");
+  response.headers.set("Retry-After", String(limit.retryAfter));
+  return response;
 }
 
 export async function publicPage(render: () => Promise<Response>) {

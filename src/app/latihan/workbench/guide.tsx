@@ -75,7 +75,7 @@ export function Guide({ done, choose, authorize, clear }: {
         {[
           ["401 Unauthorized", t("Sesi kosong atau habis. Pasang token dari akun lab yang sama.","Missing or expired session. Use the same lab account.")],
           ["403 SEED_PRODUCT_READONLY", t("Produk bawaan dikunci agar semua peserta bisa berlatih.","Seed products stay locked for every learner.")],
-          ["400 Validation Error", t("Cek JSON dan parameter. limit=101 melewati batas 100.","Check JSON and parameters. limit=101 exceeds 100.")],
+          ["400 Validation Error", t("Cek JSON dan parameter. limit=51 melewati batas 50.","Check JSON and parameters. limit=51 exceeds 50.")],
         ].map(([code,tip]) => <p key={code} className="text-muted"><strong className="block font-mono text-accent">{code}</strong>{tip}</p>)}
       </aside>
     </div>

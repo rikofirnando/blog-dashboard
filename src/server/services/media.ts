@@ -171,6 +171,12 @@ export async function editMedia(token: string | undefined, id: string, data: z.i
   });
 }
 
+function requireMediaOwner(actor: Actor, row: MediaRow) {
+  if (!actor.isSuperAdmin && row.uploaderId !== actor.id) {
+    throw new AuthError(403, { error: "FORBIDDEN", required: "media:delete" });
+  }
+}
+
 function assetPaths(row: MediaRow) {
   const entries = row.variants && typeof row.variants === "object" ? Object.values(row.variants) : [];
   return [row.storagePath, row.posterPath, ...entries]
@@ -193,6 +199,7 @@ export async function deleteMedia(token: string | undefined, id: string, force: 
     const actor = await requirePermission("media:delete", token, tx);
     const [row] = await tx.select().from(media).where(eq(media.id, id));
     if (!row) throw missing();
+    requireMediaOwner(actor, row);
     await permanentlyDeleteMedia(tx, actor, row, force, details);
   });
 }
@@ -205,7 +212,8 @@ export async function batchMedia(token: string | undefined, data: z.infer<typeof
     try {
       await securityTransaction(async (tx) => {
         const current = await requirePermission("media:delete", token, tx);
-        const [row] = await tx.select().from(media).where(eq(media.id, id));
+        const [row] = await tx.select().from(media).where(and(eq(media.id, id),
+          current.isSuperAdmin ? undefined : eq(media.uploaderId, current.id)));
         if (!row) throw missing();
         if (data.action === "delete") {
           if (!row.deletedAt) throw conflict("MEDIA_TRASH_REQUIRED");

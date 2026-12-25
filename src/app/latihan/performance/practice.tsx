@@ -14,7 +14,7 @@ export function Practice({ t }: { t: Translate }) {
             [
               "Isolated endpoint",
               t("Cari query lambat atau uji konfigurasi.", "Investigate a slow query or test configuration."),
-              "GET /products?limit=100 vs limit=10",
+              "GET /products?limit=50 vs limit=10",
             ],
             [
               "Weighted mix",

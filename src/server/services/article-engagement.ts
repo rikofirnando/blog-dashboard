@@ -1,19 +1,26 @@
-import { and, count, eq, isNull, or, sql } from "drizzle-orm";
+import { and, count, eq, or, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { getDb } from "@/db/client";
 import { articleReactions, articleVisits, posts } from "@/db/schema";
 import { engagementInput, jakartaDay } from "@/lib/public-engagement";
 import { privateDigest } from "../auth/crypto";
 import { AuthError } from "../auth/errors";
+import { publicPost } from "./public-blog";
 import { publicIdentity } from "./public-visitor";
+import { limitKey, reserveAttempt } from "./rate-limit";
 
 export async function recordEngagement(request: Request, session: string, data: z.infer<typeof engagementInput>) {
   const { ipHash, device } = publicIdentity(request, data.fingerprint);
   const visitor = privateDigest(JSON.stringify([ipHash, device]));
+  const action = data.action;
+  if (!await reserveAttempt(limitKey("engagement-ip-" + action, ipHash), 60_000, action === "view" ? 120 : 60) ||
+      !await reserveAttempt(limitKey("engagement-session-" + action, session), 60_000, action === "view" ? 30 : 15)) {
+    throw new AuthError(429, { error: "RATE_LIMITED", retryAfter: 60 });
+  }
   const db = getDb();
   return db.transaction(async (tx) => {
     const [post] = await tx.select({ id: posts.id }).from(posts).where(and(
-      eq(posts.id, data.post), eq(posts.status, "published"), isNull(posts.deletedAt),
+      eq(posts.id, data.post), publicPost,
     )).for("share");
     if (!post) throw new AuthError(404, { error: "POST_NOT_FOUND" });
     if (data.action === "view") {

@@ -9,6 +9,18 @@ export const publicTitle = (title: string) => title.trim().toLowerCase().endsWit
   ? title.trim() : title.trim() + " | " + blogBrand;
 export const metadataText = (value?: string | null) => value?.replace(/\s+/gu, " ").trim() || undefined;
 
+export function publicPageMetadata(label: string, description: string, path: string) {
+  const title = publicTitle(label);
+  const url = siteUrl(path);
+  const image = siteUrl(defaultSocialImage);
+  return {
+    title, description, alternates: { canonical: url },
+    openGraph: { type: "website", locale: "id_ID", siteName: blogBrand, title, description, url,
+      images: [{ url: image, width: 1200, height: 630, alt: blogBrand }] },
+    twitter: { card: "summary_large_image", title, description, images: [{ url: image, alt: blogBrand }] },
+  } as const;
+}
+
 export function articleCanonical(permalink: string, override?: string | null) {
   const own = new URL(siteUrl(articlePath(permalink)));
   if (!override) return own.href;

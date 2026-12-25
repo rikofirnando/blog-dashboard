@@ -1,6 +1,5 @@
 import "server-only";
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
-import { isIP } from "node:net";
 import { promisify } from "node:util";
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
@@ -10,6 +9,7 @@ import type { PracticeProfile, loginInput, registerInput } from "@/lib/practice/
 import type { z } from "zod";
 import { PracticeError, unauthorized } from "./errors";
 import { activeWorkspace, ensurePracticeEnabled, lockPracticeData } from "./workspace";
+import { clientIpHash } from "../../auth/http";
 
 const deriveKey = promisify(scrypt) as (password: string, salt: string, length: number) => Promise<Buffer>;
 const tokenPattern = /^[\da-f]{64}$/;
@@ -22,22 +22,15 @@ const profileFields = {
   id: practiceUsers.id, name: practiceUsers.name, email: practiceUsers.email, demo: practiceUsers.demo,
 };
 
-function ipBucket(headers: Headers) {
-  const forwarded = process.env.AUTH_TRUST_CLOUDFLARE === "true"
-    ? headers.get("cf-connecting-ip")
-    : process.env.AUTH_TRUST_FORWARDED_FOR === "true"
-      ? headers.get("x-forwarded-for")?.split(",").at(-1)?.trim()
-      : null;
-  return forwarded && isIP(forwarded) ? forwarded : "unknown";
-}
-
-export async function rateLimit(action: "login" | "register", headers: Headers) {
-  const value = Number(action === "login" ? process.env.PRACTICE_LOGIN_LIMIT : process.env.PRACTICE_REGISTER_LIMIT);
-  const fallback = action === "login" ? 600 : 300;
+export async function rateLimit(action: "login" | "register" | "read" | "write", headers: Headers) {
+  const value = Number(action === "login" ? process.env.PRACTICE_LOGIN_LIMIT :
+    action === "register" ? process.env.PRACTICE_REGISTER_LIMIT : undefined);
+  const fallback = { login: 600, register: 300, read: 600, write: 120 }[action];
   const limit = Number.isSafeInteger(value) && value > 0 && value <= 100_000 ? value : fallback;
   const now = new Date();
-  const expiresAt = new Date((Math.floor(now.getTime() / (windowSeconds * 1000)) + 1) * windowSeconds * 1000);
-  const key = hash(action + ":" + ipBucket(headers) + ":" + expiresAt.toISOString());
+  const windowMs = (action === "read" || action === "write" ? 60 : windowSeconds) * 1000;
+  const expiresAt = new Date((Math.floor(now.getTime() / windowMs) + 1) * windowMs);
+  const key = hash(action + ":" + clientIpHash(headers) + ":" + expiresAt.toISOString());
   const [row] = await getDb().insert(practiceRateLimits).values({ key, count: 1, expiresAt })
     .onConflictDoUpdate({
       target: practiceRateLimits.key, set: { count: sql`${practiceRateLimits.count} + 1` },

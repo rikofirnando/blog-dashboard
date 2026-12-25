@@ -75,9 +75,19 @@ export function sanitizeArticle(html: string) {
     allowIframeRelativeUrls: false,
     allowProtocolRelative: false,
     transformTags: {
+      a: (tagName, attribs) => {
+        if (attribs.target === "_blank") {
+          attribs.rel = [...new Set([...(attribs.rel ?? "").split(/\s+/).filter(Boolean), "noopener", "noreferrer"])].join(" ");
+        } else {
+          delete attribs.target;
+        }
+        return { tagName, attribs };
+      },
       iframe: (tagName, attribs) => {
         const canonical = normalizeEmbed(attribs.src ?? "");
         if (canonical !== attribs.src) delete attribs.src;
+        attribs.loading = "lazy";
+        attribs.referrerpolicy = "strict-origin-when-cross-origin";
         return { tagName, attribs };
       },
       input: (tagName, attribs) => ({ tagName, attribs: { type: "checkbox", disabled: "", ...("checked" in attribs && { checked: "" }) } }),

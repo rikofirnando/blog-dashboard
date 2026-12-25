@@ -6,6 +6,7 @@ import { automaticPermalink, bloggerArticlePath } from "@/lib/permalink";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/surface";
 import { field, request } from "../../client";
+import { CategoryCombobox } from "./category-combobox";
 import { CoverManager } from "./cover-manager";
 import { verifyPermalink } from "../actions";
 import { PublicationPicker } from "./publication-picker";
@@ -138,7 +139,7 @@ export function SettingsSidebar({ draft, saved, date, onDate, onChange, editable
           {result && <p className={`mt-1 text-xs ${automatic || availability?.result === "available" ? "text-muted" : "text-[var(--color-danger)]"}`}>{result}</p>}
         </fieldset>
       <fieldset disabled={!editable} className="space-y-5">
-        <div className="space-y-2"><SelectOption label="Kategori" value={draft.categoryId} list={categoryOptions} onChange={(categoryId) => onChange({ categoryId })} />
+        <div className="space-y-2"><CategoryCombobox value={draft.categoryId} options={categoryOptions} onChange={(categoryId) => onChange({ categoryId })} />
         <p className="text-xs text-muted">Opsional (otomatis masuk ke Uncategorized jika kosong). {canManage && <Link href="/admin/taxonomy" className="text-accent underline">Kelola kategori</Link>}</p></div>
         <Tags values={draft.tags} onChange={(tags) => onChange({ tags })} />
         <SelectOption label="Seri" value={draft.seriesId} list={series}

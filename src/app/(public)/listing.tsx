@@ -1,5 +1,5 @@
 import { Icon } from "@/components/ui/icon";
-import { publicDocument, publicNotFound, publicPage } from "@/server/render/public-document";
+import { publicDocument, publicNotFound, publicPage, publicSearchLimit } from "@/server/render/public-document";
 import { slug } from "@/lib/article-input";
 import { featuredArchive, pageNumber, publicSearch } from "@/lib/public-input";
 import { collectionIsIndexable, metadataText, siteUrl } from "@/lib/public-seo";
@@ -14,11 +14,11 @@ type Query = Record<string, string | string[] | undefined>;
 export const listingQuery = (request: Request): Query => Object.fromEntries(new URL(request.url).searchParams);
 
 type ListingInput = { query: Query; section?: string; keyName?: string };
-export function Listing(input: ListingInput) {
-  return publicPage(() => renderListing(input));
+export function Listing(input: ListingInput, request: Request) {
+  return publicPage(() => renderListing(input, request));
 }
 
-async function renderListing({ query, section, keyName }: ListingInput) {
+async function renderListing({ query, section, keyName }: ListingInput, request: Request) {
   const page = pageNumber.parse(query.page);
   const locale: Locale = section === "en" || query.lang === "en" ? "en" : "id";
   const en = locale === "en";
@@ -30,6 +30,10 @@ async function renderListing({ query, section, keyName }: ListingInput) {
   const searchPage = section === "search";
   const limit = archive || searchPage ? 12 : 10;
   const search = archive || searchPage ? publicSearch.parse(query.q) : "";
+  if (search) {
+    const blocked = await publicSearchLimit(request, locale);
+    if (blocked) return blocked;
+  }
   const [categories, hasViews, taxonomy, tags, previews, total] = await Promise.all([
     cachedBlogCategories().catch(() => []),
     archive ? cachedPublicViewAvailability().catch(() => false) : false,
@@ -63,9 +67,9 @@ async function renderListing({ query, section, keyName }: ListingInput) {
     : section === "en" ? "Articles in English" : featured ? en ? "Featured articles" : "Artikel Unggulan" : en ? "All articles" : "Semua Artikel");
   const pathname = taxonomy ? "/" + section + "/" + keyName : searchPage ? "/search" : section === "en" ? "/lang/en" : section === "category" ? "/category" : "/articles";
 
-  const { rows, count } = directory ? { rows: previews, count: total } : searchPage ? search ? await browsePosts(filter) : { rows: [], count: 0 }
-    : search ? await browsePosts(filter) : await cachedBrowse(filter);
-  const grouped = Map.groupBy(previews, row => row.categorySlug);
+  const { rows, count } = directory ? { rows: previews, count: total } : search ? await browsePosts(filter)
+    : searchPage ? { rows: [], count: 0 } : await cachedBrowse(filter);
+  const grouped = directory ? Map.groupBy(previews, row => row.categorySlug) : undefined;
   const pages = directory ? 1 : Math.ceil(count / limit);
   if (page > 1 && page > pages) return publicNotFound(locale);
 
@@ -107,7 +111,7 @@ async function renderListing({ query, section, keyName }: ListingInput) {
             <span className="public-count">{item.count} {en ? item.count === 1 ? "article" : "articles" : "artikel"}</span>
             <a className="public-arrow-link" href={url}>{en ? "View all" : "Lihat semua"} <Icon name="arrow" small /></a>
           </div>
-          <ArticleCards rows={grouped.get(item.slug) ?? []} locale={locale} heading="h3" />
+          <ArticleCards rows={grouped?.get(item.slug) ?? []} locale={locale} heading="h3" />
         </section>;
       })}
     </> : <div className={archive ? "public-archive" : undefined}>

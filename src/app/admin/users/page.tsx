@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { getSession, hasPermission, readSessionCookie } from "@/server/auth/session";
+import { dummyAccountsEnabled, getSession, hasPermission, readSessionCookie } from "@/server/auth/session";
 import { registrationAdminData } from "@/server/services/registration";
 import { listUsers } from "@/server/services/user-admin";
 import { Button } from "@/components/ui/button";
@@ -46,7 +46,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
       </nav>
       {admin && activeTab === "approval" && <ApprovalPanel rows={admin.requests.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }))} />}
       {admin && activeTab === "security" && <SecurityPanel policy={admin.policy} secretConfigured={admin.secretConfigured} />}
-      {activeTab === "accounts" && <UsersPanel actor={{ id: actor.id, superAdmin: actor.isSuperAdmin, permissions: actor.permissions }} />}
+      {activeTab === "accounts" && <UsersPanel dummyEnabled={dummyAccountsEnabled} actor={{ id: actor.id, superAdmin: actor.isSuperAdmin, permissions: actor.permissions }} />}
     </div>
   </Workspace>;
 }

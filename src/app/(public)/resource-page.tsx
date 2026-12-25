@@ -7,7 +7,7 @@ import { ShellScript } from "./shell-script";
 import { ResourceList } from "./resource-list";
 import "./resources.css";
 
-const cachedMarkdown = unstable_cache(renderResource, ["resources-markdown-v1"], { revalidate: 3600 });
+const cachedMarkdown = unstable_cache(renderResource, ["resources-markdown-v2"], { revalidate: 3600 });
 
 export type ResourcePageProps = { searchParams: Promise<{ lang?: string }> };
 export async function ResourcePage({ searchParams, kind }: ResourcePageProps & { kind: Kind }) {

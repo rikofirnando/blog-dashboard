@@ -221,8 +221,8 @@ export function Profiles({ t }: { t: Translate }) {
       "Configuration",
       "M2 48H238",
       t(
-        "Beban tetap. Ubah satu hal saja, misalnya limit 10 vs 100, pool DB, cache atau jumlah worker.",
-        "Keep load fixed. Change only page size 10 vs 100, DB pool, cache or worker count.",
+        "Beban tetap. Ubah satu hal saja, misalnya limit 10 vs 50, pool DB, cache atau jumlah worker.",
+        "Keep load fixed. Change only page size 10 vs 50, DB pool, cache or worker count.",
       ),
       "2 × 5 min",
       "Tuning",

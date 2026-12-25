@@ -5,11 +5,12 @@ import { getDb } from "@/db/client";
 import { dashboardNotifications, siteSettings } from "@/db/schema";
 import type { otpSettingsInput } from "@/lib/otp-input";
 import type { z } from "zod";
-import { forbidden } from "../auth/errors";
+import { AuthError, forbidden } from "../auth/errors";
 import { requireSession } from "../auth/session";
 import { audit, type Database, type RequestDetails, type Transaction } from "./security";
 
 const key = "auth.otpDelivery";
+const sandboxAvailable = process.env.NODE_ENV !== "production";
 type Input = z.infer<typeof otpSettingsInput>;
 type Email = Omit<Extract<Input, { channel: "email" }>, "channel">;
 type WhatsApp = Omit<Extract<Input, { channel: "whatsapp" }>, "channel">;
@@ -68,7 +69,7 @@ export async function otpDeliverySettings() {
   const webhook = legacyWebhook();
   const gateway = previous.whatsapp?.url ? previous.whatsapp : undefined;
   return {
-    sandbox: previous.sandbox === true,
+    sandbox: sandboxAvailable && previous.sandbox === true,
     configured: { email: !!smtp, whatsapp: !!(gateway || webhook), telegram: !!previous.telegram },
     smtp: smtp && { ...smtp, password: () => previous.email?.host ? open(smtp.password, "smtp") : smtp.password },
     whatsapp: gateway ? { ...gateway, apiKey: () => open(gateway.apiKey, "whatsapp"), legacy: false }
@@ -83,7 +84,8 @@ export async function otpSettingsView(token: string | undefined) {
   const previous = await stored();
   const { email, whatsapp, telegram } = previous;
   return {
-    sandbox: previous.sandbox === true,
+    sandboxAvailable,
+    sandbox: sandboxAvailable && previous.sandbox === true,
     configured: {
       email: Boolean(email?.host || fallbackSmtp()),
       whatsapp: Boolean(whatsapp?.url || legacyWebhook()),
@@ -109,7 +111,10 @@ export async function saveOtpSettings(token: string | undefined, input: Input, d
       value.whatsapp = { url, provider, instance, apiKey: apiKey ? seal(apiKey, "whatsapp") : value.whatsapp?.apiKey ?? "" };
     } else if (input.channel === "telegram") {
       if (input.token) value.telegram = seal(input.token, "telegram");
-    } else value.sandbox = input.enabled;
+    } else {
+      if (input.enabled && !sandboxAvailable) throw new AuthError(403, { error: "OTP_SANDBOX_DISABLED" });
+      value.sandbox = input.enabled;
+    }
     await tx.insert(siteSettings).values({ key, value, updatedBy: actor.id }).onConflictDoUpdate({
       target: siteSettings.key, set: { value, updatedAt: new Date(), updatedBy: actor.id },
     });

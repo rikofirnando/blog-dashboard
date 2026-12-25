@@ -10,6 +10,7 @@ import { forbidden, unauthorized } from "./errors";
 
 const cookieName = "__Host-riko-session";
 const absoluteSeconds = 30 * 24 * 3600;
+export const dummyAccountsEnabled = process.env.NODE_ENV !== "production";
 
 export function sessionCookie(token = "") {
   return `${cookieName}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${token ? absoluteSeconds : 0}`;
@@ -33,6 +34,7 @@ export async function getSession(token: string | undefined, db?: Database | Tran
     eq(sessions.id, hash), gt(sessions.expiresAt, sql`now()`),
     gt(sessions.createdAt, sql`now() - interval '30 days'`),
     eq(users.isActive, true), or(and(eq(users.isSuperAdmin, false), eq(users.requireTotp, false)), eq(users.totpEnabled, true)),
+    dummyAccountsEnabled ? undefined : eq(users.isDummy, false),
   ));
   if (!result || !result.totpEnabled && await requiresAuthenticator(db, result, (await readAuthPolicy(db)).policy)) return;
 

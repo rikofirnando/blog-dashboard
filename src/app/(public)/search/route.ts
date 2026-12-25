@@ -1,2 +1,2 @@
 import { Listing, listingQuery } from "../listing";
-export const GET = (request: Request) => Listing({ query: listingQuery(request), section: "search" });
+export const GET = (request: Request) => Listing({ query: listingQuery(request), section: "search" }, request);

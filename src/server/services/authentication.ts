@@ -3,13 +3,13 @@ import { randomBytes } from "node:crypto";
 import { Secret, TOTP } from "otpauth";
 import QRCode from "qrcode";
 import { recoveryCode } from "@/lib/modern-auth";
-import { getBetterAuth, verifyBetterAuthTotp } from "../auth/better-auth";
+import { verifyBetterAuthTotp } from "../auth/better-auth";
 import { readAuthPolicy, requiresAuthenticator } from "./auth-policy";
 import { getDb } from "../../db/client";
 import { authChallenges, authRateLimits, authTokens, sessions, users } from "../../db/schema";
 import { checkPassword, digest, hashPassword, newToken, openTotp, privateDigest, sealTotp } from "../auth/crypto";
 import { AuthError } from "../auth/errors";
-import { issueSession, requireSession } from "../auth/session";
+import { dummyAccountsEnabled, issueSession, requireSession } from "../auth/session";
 import { audit, invalidateLinks, revokeAccess, securityTransaction, type RequestDetails, type Transaction } from "./security";
 import { limitKey, recordFailure, reserveAttempt } from "./rate-limit";
 
@@ -17,6 +17,7 @@ type User = typeof users.$inferSelect;
 export const invalidCredentials = () => new AuthError(401, { error: "INVALID_CREDENTIALS" });
 const invalidCode = () => new AuthError(401, { error: "INVALID_TOTP" });
 const invalidToken = () => new AuthError(400, { error: "INVALID_TOKEN" });
+const canSignIn = (user: User | undefined): user is User => !!user?.isActive && (dummyAccountsEnabled || !user.isDummy);
 
 export async function startChallenge(
   tx: Transaction, user: User, kind: "login" | "login_enroll" | "profile_enroll", sessionId?: string,
@@ -39,23 +40,26 @@ export async function startChallenge(
 export async function login(email: string, password: string, previous: string | undefined, details: RequestDetails) {
   const db = getDb();
   const key = limitKey("login", email, details.ipHash);
-  if (!await reserveAttempt(key)) {
-    await audit(db, "auth.login_denied", details, null, null, { reason: "rate_limit" });
-    throw new AuthError(429, { error: "INVALID_CREDENTIALS" });
+  if (!await reserveAttempt(limitKey("login-ip", details.ipHash), 15 * 60_000, 40) ||
+      !await reserveAttempt(key) || !await reserveAttempt(limitKey("login-account", email), 15 * 60_000, 15)) {
+    if (await reserveAttempt(limitKey("login-denial-audit", details.ipHash), 60_000, 1)) {
+      await audit(db, "auth.login_denied", details, null, null, { reason: "rate_limit" });
+    }
+    throw new AuthError(429, { error: "INVALID_CREDENTIALS", retryAfter: 900 });
   }
   const [user] = await db.select().from(users).where(eq(users.email, email));
-  const passwordMatches = user?.passwordHash
-    ? await (await getBetterAuth().$context).password.verify({ hash: user.passwordHash, password })
-    : await checkPassword(null, password);
-  if (!passwordMatches || !user?.isActive) {
+  const passwordMatches = await checkPassword(canSignIn(user) ? user.passwordHash : null, password);
+  if (!passwordMatches || !canSignIn(user)) {
     await recordFailure(key);
     await audit(db, "auth.login_failed", details, user?.id ?? null);
     throw invalidCredentials();
   }
+  const upgradedHash = user.passwordHash?.startsWith("$argon2id$") ? undefined : await hashPassword(password);
 
   return securityTransaction(async (tx) => {
     const [current] = await tx.select().from(users).where(eq(users.id, user.id));
-    if (!current?.isActive || current.passwordHash !== user.passwordHash) throw invalidCredentials();
+    if (!canSignIn(current) || current.passwordHash !== user.passwordHash) throw invalidCredentials();
+    if (upgradedHash) await tx.update(users).set({ passwordHash: upgradedHash }).where(eq(users.id, current.id));
     await tx.update(authRateLimits).set({ failures: 0, lockedUntil: null }).where(eq(authRateLimits.key, key));
     const { policy } = await readAuthPolicy(tx);
     if (!policy.password && !current.isSuperAdmin) throw new AuthError(403, { error: "AUTH_METHOD_DISABLED" });
@@ -120,7 +124,7 @@ export async function completeTotp(
     if (!record || (record.kind === "profile_enroll") !== profile) throw invalidCode();
     if (profile && (await requireSession(previous, tx)).sessionId !== record.sessionId) throw invalidCode();
     const [user] = await tx.select().from(users).where(eq(users.id, record.userId));
-    if (!user?.isActive) throw invalidCode();
+    if (!canSignIn(user)) throw invalidCode();
     const enrolling = record.kind !== "login";
     const sealed = enrolling ? record.pendingSecret : user.totpSecret;
     if (!sealed || user.totpEnabled === enrolling || !await consumeFactor(tx, user, sealed, code, enrolling)) {
@@ -144,6 +148,9 @@ export async function completeTotp(
 }
 
 export async function redeemLink(token: string, password: string, purpose: "invite" | "reset_password", details: RequestDetails) {
+  if (!await reserveAttempt(limitKey("redeem-" + purpose, details.ipHash), 15 * 60_000, 25)) {
+    throw new AuthError(429, { error: "INVALID_TOKEN", retryAfter: 900 });
+  }
   const hash = digest(token);
   const where = and(
     eq(authTokens.tokenHash, hash), eq(authTokens.purpose, purpose),
@@ -157,7 +164,7 @@ export async function redeemLink(token: string, password: string, purpose: "invi
     const [record] = await tx.select().from(authTokens).where(where);
     if (!record) throw invalidToken();
     const [user] = await tx.select().from(users).where(eq(users.id, record.userId));
-    if (!user?.isActive || (purpose === "invite" && user.passwordHash)) throw invalidToken();
+    if (!canSignIn(user) || (purpose === "invite" && user.passwordHash)) throw invalidToken();
     await tx.update(users).set({ passwordHash, emailVerified: true }).where(eq(users.id, user.id));
     await invalidateLinks(tx, user.id);
     await revokeAccess(tx, user.id);

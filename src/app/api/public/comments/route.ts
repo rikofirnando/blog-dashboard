@@ -1,10 +1,15 @@
 import { commentChallengeQuery, commentLikeInput, publicCommentInput } from "@/lib/public-input";
-import { api, details, input, json, query, sessionToken, validateOrigin } from "@/server/auth/http";
+import { api, clientIpHash, details, input, json, query, sessionToken, validateOrigin } from "@/server/auth/http";
+import { AuthError } from "@/server/auth/errors";
 import { commentVisitor, issueCommentChallenge, newCommentVisitor } from "@/server/services/comment-challenge";
 import { publicCommentSettings, likeComment, readComments, submitComment } from "@/server/services/comments";
+import { limitKey, reserveAttempt } from "@/server/services/rate-limit";
 
 export const GET = api(async (request) => {
   const { post, challenge } = query(request, commentChallengeQuery);
+  if (!await reserveAttempt(limitKey("comment-read", clientIpHash(request.headers)), 60_000, 120)) {
+    throw new AuthError(429, { error: "COMMENT_RATE_LIMIT", retryAfter: 60 });
+  }
   const existing = commentVisitor(request);
   const visitor = existing ? { id: existing } : newCommentVisitor();
   const policy = await publicCommentSettings(post);

@@ -1,8 +1,8 @@
 # API Workbench
 
-Buka `/latihan/api` atau pilih modul API Testing dari Hub. Gunakan data fiktif. Semua operasi di bawah `/api/practice` memakai database simulasi yang sama dengan Shop.
+Buka `/latihan/api` atau pilih modul API Testing dari Hub. Gunakan data fiktif. API dan Shop berbagi tabel simulasi `practice_*` dan tidak menggunakan sesi CMS. Tabel simulasi berada dalam instance PostgreSQL yang sama dengan blog, bukan database terpisah.
 
-1. Kirim GET products. Cocokkan jumlah item dengan `meta.limit`, `meta.offset` dan `meta.total`. Preset `limit=101` harus menghasilkan 400 VALIDATION_ERROR.
+1. Kirim GET products. Cocokkan jumlah item dengan `meta.limit`, `meta.offset` dan `meta.total`. Preset `limit=51` harus menghasilkan 400 VALIDATION_ERROR.
 2. Masuk sekali melalui Akun lab atau POST auth/login. Setiap login demo membuat workspace baru. Di Authorize, gunakan cookie yang aktif atau terapkan token hasil login. Bearer lebih diutamakan daripada cookie. Bandingkan `workspaceId` melalui GET auth/me.
 3. Jalankan PATCH products/1 dengan stok valid. Harapkan 403 SEED_PRODUCT_READONLY. Untuk pengujian positif, buat produk lewat POST products dan masukkan ID hasilnya pada preset stok sendiri.
 4. Kirim POST cart/items dan buka Keranjang. Pastikan item terpilih, lalu jalankan POST checkout. Cocokkan invoice di Orders. Gunakan ID hasil checkout untuk POST payments/simulate. Reset workspace menghapus data simulasi milik workspace aktif.

@@ -4,7 +4,7 @@ import { getDb } from "@/db/client";
 import { authRateLimits, users } from "@/db/schema";
 import { factorCode, type authenticatorInput, type otpInput } from "@/lib/modern-auth";
 import { AuthError } from "../auth/errors";
-import { issueSession } from "../auth/session";
+import { dummyAccountsEnabled, issueSession } from "../auth/session";
 import { consumeFactor, invalidCredentials, startChallenge } from "./authentication";
 import { readAuthPolicy, requiresAuthenticator, verifyAuthChallenge } from "./auth-policy";
 import { limitKey, reserveAttempt } from "./rate-limit";
@@ -72,7 +72,7 @@ export async function directAuthenticator(data: z.output<typeof authenticatorInp
 
   const result = await securityTransaction(async (tx) => {
     const [current] = await tx.select().from(users).where(find);
-    if (!current?.isActive || current.id !== user.id || !current.totpEnabled || !current.totpSecret ||
+    if (!current?.isActive || !dummyAccountsEnabled && current.isDummy || current.id !== user.id || !current.totpEnabled || !current.totpSecret ||
         await requiresAuthenticator(tx, current, (await readAuthPolicy(tx)).policy) ||
         !data.identifier.includes("@") && !current.phoneNumberVerified) return;
     if (!await consumeFactor(tx, current, current.totpSecret, code, false)) {

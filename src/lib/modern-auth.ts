@@ -14,12 +14,13 @@ export const registrationPasswords = z.object({
   password: z.string().min(8).max(128).regex(/\p{L}/u).regex(/\d/),
   confirmPassword: z.string().max(128),
 }).refine(({ password, confirmPassword }) => password === confirmPassword, { path: ["confirmPassword"] });
-export const registrationInput = z.object({
+export const registrationInput = z.strictObject({
   firstName: z.string().trim().min(1).max(58), lastName: z.string().trim().min(1).max(58),
   email, phone, contribution: z.enum(["Author", "Kontributor", "Editor"]), reason: z.string().trim().min(4).max(1000),
   fingerprint: z.string().regex(/^[a-f\d]{64}$/), invite: opaqueToken.optional(), website: z.string().max(2048).default(""),
   captcha: captchaInput, telegramChatId: telegramChatId.optional(),
-}).and(registrationPasswords);
+  ...registrationPasswords.shape,
+}).refine(({ password, confirmPassword }) => password === confirmPassword, { path: ["confirmPassword"] });
 const host = z.string().toLowerCase().regex(/^(?:[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?\.)+[a-z\d-]{2,63}$/).max(253);
 export const authPolicy = z.object({
   open: z.boolean().default(true), uniqueDeviceIp: z.boolean().default(true), disposable: z.boolean().default(true),
@@ -38,11 +39,11 @@ export const adminRegistrationInput = z.discriminatedUnion("action", [
   z.object({ action: z.literal("policy"), policy: authPolicyInput }),
 ]);
 export const otpInput = z.discriminatedUnion("method", [
-  z.object({ method: z.literal("emailOtp"), email, captcha: captchaInput, code: totpCode.optional() }),
-  z.object({ method: z.literal("phoneOtp"), phone, captcha: captchaInput, code: totpCode.optional() }),
-  z.object({ method: z.literal("telegramOtp"), email, captcha: captchaInput, code: totpCode.optional() }),
+  z.strictObject({ method: z.literal("emailOtp"), email, captcha: captchaInput, code: totpCode.optional() }),
+  z.strictObject({ method: z.literal("phoneOtp"), phone, captcha: captchaInput, code: totpCode.optional() }),
+  z.strictObject({ method: z.literal("telegramOtp"), email, captcha: captchaInput, code: totpCode.optional() }),
 ]);
-export const authenticatorInput = z.object({ identifier: email.or(phone), captcha: captchaInput, code: z.string().trim().max(64) });
-export const modernPasswordInput = z.object({ email, password: suppliedPassword, captcha: captchaInput.optional() });
+export const authenticatorInput = z.strictObject({ identifier: email.or(phone), captcha: captchaInput, code: z.string().trim().max(64) });
+export const modernPasswordInput = z.strictObject({ email, password: suppliedPassword, captcha: captchaInput.optional() });
 export const recoveryCode = z.string().trim().toLowerCase().regex(/^[a-f\d]{8}-[a-f\d]{8}$/);
 export const factorCode = totpCode.or(recoveryCode);

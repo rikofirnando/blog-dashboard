@@ -106,11 +106,11 @@ it("menyediakan seed, pagination stabil, validasi query dan kuota produk secara 
   const first = await data<{ id: number }[]>(await request("products", "GET"), 200);
   expect(first.data.map((item) => item.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
   expect(first.meta).toEqual({ limit: 10, offset: 0, total: 24 });
-  const next = await data<{ id: number }[]>(await request("products?limit=100&offset=10", "GET"), 200);
+  const next = await data<{ id: number }[]>(await request("products?limit=50&offset=10", "GET"), 200);
   expect(next.data.at(-1)?.id).toBe(24);
   const unavailable = await data<{ id: number }[]>(await request("products?inStock=false", "GET"), 200);
   expect(unavailable.data.map((item) => item.id)).toEqual([3, 6, 12, 18, 23]);
-  const invalid = await error(await request("products?limit=101&offset=-1", "GET"), 400, "VALIDATION_ERROR");
+  const invalid = await error(await request("products?limit=51&offset=-1", "GET"), 400, "VALIDATION_ERROR");
   expect(Object.keys(invalid)).toEqual(["limit", "offset"]);
   const { access_token: token } = await demo();
   for (let i = 0; i < 49; i++) await data(await request("products", "POST", customProduct, token), 201);

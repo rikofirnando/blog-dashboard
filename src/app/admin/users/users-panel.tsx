@@ -81,7 +81,7 @@ function Grants({ actor, initial, initialSuper = false, canSetSuper = false }: {
   </fieldset>;
 }
 
-export function UsersPanel({ actor }: { actor: Actor }) {
+export function UsersPanel({ actor, dummyEnabled }: { actor: Actor; dummyEnabled: boolean }) {
   const { confirmDelete, confirmation } = useConfirmDelete();
   const [tab, setTab] = useState<"accounts" | "dummy">("accounts");
   const [roleFilter, setRoleFilter] = useState("");
@@ -175,7 +175,7 @@ export function UsersPanel({ actor }: { actor: Actor }) {
     {confirmation}
     <div className="flex flex-wrap gap-2">
       <Button variant={tab === "accounts" ? "default" : "outline"} aria-pressed={tab === "accounts"} disabled={busy} onClick={() => switchTab("accounts")}>Pengguna</Button>
-      <Button variant={tab === "dummy" ? "default" : "outline"} aria-pressed={tab === "dummy"} disabled={busy} onClick={() => switchTab("dummy")}>User Dummy (Testing)</Button>
+      {dummyEnabled && <Button variant={tab === "dummy" ? "default" : "outline"} aria-pressed={tab === "dummy"} disabled={busy} onClick={() => switchTab("dummy")}>User Dummy (Testing)</Button>}
     </div>
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       {[["Total pengguna", totals.length], ...Object.entries(accountStatuses).map(([id, label]) => [label, totals.filter((user) => accountStatus(user) === id).length])]

@@ -59,7 +59,7 @@ export const updatePostInput = fields.partial().extend({
 export const publishInput = versionInput.extend({ publishedAt: z.iso.datetime({ offset: true }).optional() });
 export const scheduleInput = versionInput.extend({ publishedAt: z.iso.datetime({ offset: true }) });
 const page = z.coerce.number().int().positive().max(10_000).default(1);
-const limit = z.coerce.number().int().positive().max(100).default(20);
+const limit = z.coerce.number().int().positive().max(50).default(20);
 export const postListInput = z.object({
   page, limit, status: status.optional(), trash: z.enum(["true", "false"]).default("false"),
   sort: z.enum(["recent", "oldest", "title", "title-desc"]).default("recent"),

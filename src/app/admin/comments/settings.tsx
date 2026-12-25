@@ -30,8 +30,8 @@ function FilterEntries({ label, values, disabled, max, normalize, change }: {
     <summary className="cursor-pointer font-medium">{label} ({values.length})</summary>
     {!!values.length && <input type="search" className={field} aria-label={`Cari ${label.toLowerCase()}`} value={query}
       onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} />}
-    <label className="block text-sm font-medium">{label}
-      <span className="mt-1 flex gap-2">
+    <label className="flex flex-col gap-2 text-sm font-medium">{label}
+      <span className="flex gap-2">
         <input className={field} value={entry} maxLength={max} disabled={disabled}
           onChange={(event) => setEntry(event.target.value)} onKeyDown={(event) => {
             if (event.key === "Enter") { event.preventDefault(); add(); }
@@ -61,7 +61,7 @@ export function ModerationSettings({ settings, disabled, save }: {
     setError("");
   }
   function choice<K extends "mode" | "linkPolicy" | "filterAction">(key: K, label: string, options: Record<CommentSettings[K], string>) {
-    return <label className="block text-sm font-medium">{label}
+    return <label className="flex flex-col gap-2 text-sm font-medium">{label}
       <select className={field} value={values[key]} onChange={(event) => set(key, event.target.value as CommentSettings[K])}>
         {Object.entries(options).map(([id, name]) => <option key={id} value={id}>{String(name)}</option>)}
       </select>
@@ -69,7 +69,7 @@ export function ModerationSettings({ settings, disabled, save }: {
   }
   function number(key: "maxDepth" | "closeAfterDays" | "cooldownSeconds" | "hourlyLimit" | "duplicateSeconds" | "maxLinks" | "minLength" | "maxLength",
     label: string, min: number, max: number, inactive = false) {
-    return <label className="block text-sm font-medium">{label}
+    return <label className="flex flex-col gap-2 text-sm font-medium">{label}
       <input className={field} type="number" min={min} max={max} required disabled={inactive} value={Number.isNaN(values[key]) ? "" : values[key]}
         onChange={(event) => { set(key, event.target.valueAsNumber); }} />
     </label>;
@@ -80,7 +80,7 @@ export function ModerationSettings({ settings, disabled, save }: {
         onChange={(event) => set(key, event.target.checked)} />{label}
     </label>;
   }
-  const group = "space-y-3 rounded-lg border border-rule bg-card p-4";
+  const group = "space-y-4 rounded-lg border border-rule bg-card p-4";
   return <Card className="mx-auto max-w-[720px] p-4 sm:p-5">
     {confirmation}
     <form className="space-y-4" onSubmit={(event) => {
