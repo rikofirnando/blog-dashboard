@@ -1,4 +1,6 @@
 "use client";
+
+import { BookOpen, FolderTree, Tag } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition, type FormEvent } from "react";
@@ -23,13 +25,14 @@ const postFilter = { categories: "categoryId", tags: "tagId", series: "seriesId"
 const pageSize = 25;
 const sorts = [["name", "Nama A–Z"], ["name-desc", "Nama Z–A"], ["slug", "Slug A–Z"]] as const;
 const labels = { categories: "Kategori", tags: "Tag", series: "Seri" } satisfies Record<TaxonomyKind, string>;
+const icons = { categories: FolderTree, tags: Tag, series: BookOpen };
 const englishLabels = { categories: "Categories", tags: "Tags", series: "Series" };
 
 export function TaxonomyTabs({ kind }: { kind: TaxonomyKind }) {
   const en = useDashboardEnglish();
   return <SegmentedTabs group="taxonomy-kind" label={en ? "Taxonomy type" : "Jenis taksonomi"} value={kind}
     items={(Object.keys(labels) as TaxonomyKind[]).map(id => ({
-      id, label: en ? englishLabels[id] : labels[id], href: "/admin/taxonomy?tab=" + id,
+      id, icon: icons[id], label: en ? englishLabels[id] : labels[id], href: "/admin/taxonomy?tab=" + id,
     }))} />;
 }
 

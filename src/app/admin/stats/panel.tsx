@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Card } from "@/components/ui/surface";
 import type { publicationStats } from "@/server/services/publication-stats";
-import { field } from "../client";
+import { selectAlignedField } from "../client";
 import { OverviewText } from "../overview-state";
 
 const labels = { published: "Terbit", scheduled: "Terjadwal", draft: "Draf", archived: "Arsip" };
@@ -188,15 +188,15 @@ export function PublicationStats({ stats, currentYear, currentMonth, filter, chi
     document.getElementById("stats-detail")?.scrollIntoView({ block: "nearest" });
   }
 
-  return <div className="min-w-0 space-y-6 [&_button:not(.dashboard-heat-cell)]:min-h-11">
-    <Card className="grid min-w-0 gap-3 p-4 sm:grid-cols-3 sm:p-5 [&>label]:min-w-0 [&>label]:text-sm [&>label]:font-semibold">
-      <label>Tahun<SingleSelect data-testid="stats-year-select" className="mt-1 block min-w-0" value={year} onValueChange={nextValue => change({ year: nextValue }, true)}>
+  return <div className="min-w-0 space-y-6 [&_button:not(.dashboard-heat-cell):not(.single-select-trigger)]:min-h-11">
+    <Card className="grid min-w-0 items-end gap-3 p-4 sm:grid-cols-3 sm:p-5 [&>label]:min-w-0 [&>label]:text-sm [&>label]:font-semibold">
+      <label>Tahun<SingleSelect variant="surface" data-testid="stats-year-select" className="mt-1 block min-w-0" value={year} onValueChange={nextValue => change({ year: nextValue }, true)}>
         <option value="">Semua Tahun</option>{years.map((value) => <option key={value}>{value}</option>)}
       </SingleSelect></label>
-      <label>Bulan<SingleSelect data-testid="stats-month-select" className="mt-1 block min-w-0" value={month} onValueChange={nextValue => change({ month: nextValue }, true)}>
+      <label>Bulan<SingleSelect variant="surface" data-testid="stats-month-select" className="mt-1 block min-w-0" value={month} onValueChange={nextValue => change({ month: nextValue }, true)}>
         <option value="">Semua Bulan</option>{months.map((label, index) => <option key={label} value={pad(index + 1)}>{label}</option>)}
       </SingleSelect></label>
-      <label>Status Artikel<SingleSelect data-testid="stats-status-select" className="mt-1 block min-w-0" value={status} onValueChange={nextValue => change({ status: nextValue as Filter["status"] }, true)}>
+      <label>Status Artikel<SingleSelect variant="surface" data-testid="stats-status-select" className="mt-1 block min-w-0" value={status} onValueChange={nextValue => change({ status: nextValue as Filter["status"] }, true)}>
         <option value="">Semua</option>{Object.entries(labels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </SingleSelect></label>
       <div className="flex flex-wrap items-center gap-2 sm:col-span-3">
@@ -225,7 +225,7 @@ export function PublicationStats({ stats, currentYear, currentMonth, filter, chi
       <Card className="min-w-0 space-y-4 p-4 sm:p-5">
         <div className="flex flex-wrap items-end justify-between gap-3 [&>label]:w-full sm:[&>label]:w-36">
           <h2 className="font-display text-lg font-semibold">{type === "Donut/Pie" ? "Komposisi per Kategori" : "Aktivitas Artikel"}</h2>
-          <label className="text-sm">Metrik<SingleSelect data-testid="stats-metric-select" size="sm" className="mt-1 block min-w-0" value={metric} onValueChange={nextValue => change({ metric: nextValue as Filter["metric"] }, true)}>
+          <label className="text-sm">Metrik<SingleSelect variant="surface" data-testid="stats-metric-select" className="mt-1 block min-w-0" value={metric} onValueChange={nextValue => change({ metric: nextValue as Filter["metric"] }, true)}>
             <option value="views">Views</option><option value="readers">Pembaca</option><option value="posts">Postingan</option>
           </SingleSelect></label>
         </div>
@@ -261,13 +261,13 @@ export function PublicationStats({ stats, currentYear, currentMonth, filter, chi
           {(bucket || filter.publishedIn) && <Button variant="ghost" onClick={() => change({ bucket: "", publishedIn: "" })}>
             Bersihkan periode {bucket || filter.publishedIn}
           </Button>}
-          <label className="text-sm">Cari artikel<input type="search" className={field} maxLength={100} defaultValue={filter.q}
+          <label className="text-sm">Cari artikel<input type="search" className={`${selectAlignedField} mt-1`} data-testid="stats-detail-search" maxLength={100} defaultValue={filter.q}
             onChange={(event) => {
               clearTimeout(timer.current);
               const q = event.currentTarget.value;
               timer.current = setTimeout(() => change({ q }), 300);
             }} /></label>
-          <label className="text-sm">Urutkan<SingleSelect data-testid="stats-sort-select" size="sm" className="mt-1 block min-w-0" value={filter.sort ?? "date"} onValueChange={nextValue => change({ sort: nextValue as Filter["sort"] })}>
+          <label className="text-sm">Urutkan<SingleSelect variant="surface" data-testid="stats-sort-select" className="mt-1 block min-w-0" value={filter.sort ?? "date"} onValueChange={nextValue => change({ sort: nextValue as Filter["sort"] })}>
             <option value="date">Tanggal terbaru</option><option value="date-asc">Tanggal terlama</option>
             <option value="views">Views terbanyak</option><option value="views-asc">Views tersedikit</option>
             <option value="readers">Pembaca terbanyak</option><option value="readers-asc">Pembaca tersedikit</option>

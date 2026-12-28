@@ -1,5 +1,7 @@
 "use client";
 
+import { Inbox, LayoutGrid, Megaphone } from "lucide-react";
+
 import { SingleSelect } from "@/components/ui/single-select";
 import { useDashboardEnglish } from "../language";
 import { LoadState, toast } from "../ui/feedback";
@@ -313,8 +315,8 @@ export function AdsPanel({ initial: ads, trash, revision, canUpload, serverNow, 
   return <div className="space-y-4">
     {confirmation}
     <SegmentedTabs group="ads-view" label={en ? "Advertising" : "Iklan"} value={view} items={([
-      { id: "banner", label: "Banner" }, { id: "requests", label: en ? "Requests" : "Pengajuan", count: requests.newCount },
-      { id: "slots", label: en ? "Slot settings" : "Pengaturan slot" },
+      { id: "banner", label: "Banner", icon: Megaphone }, { id: "requests", icon: Inbox, label: en ? "Requests" : "Pengajuan", count: requests.newCount },
+      { id: "slots", icon: LayoutGrid, label: en ? "Slot settings" : "Pengaturan slot" },
     ] as const).map(item => ({ ...item, href: item.id === "requests" ? `/admin/ads?${requestParams}` : `/admin/ads?tab=${item.id}`, prefetch: false }))} />
     <TabPanel group="ads-view" value={view}>
     {view === "requests" && <SubmissionInbox key={focus} inbox={requests} page={requestPage} ad focus={focus} onBanner={(entry: InboxRow) => {

@@ -1,7 +1,8 @@
 "use client";
 
 import { autoUpdate, computePosition, flip, offset, shift, size } from "@floating-ui/dom";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Ellipsis, Trash2 } from "lucide-react";
 import { dashboardNumber } from "@/lib/dashboard-format";
 import { useDashboardEnglish } from "./language";
@@ -10,13 +11,16 @@ import { SingleSelect } from "@/components/ui/single-select";
 import { Button } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
 
-export function DataPopup({ label, testId, icon, triggerContent, triggerClass, disabled, tooltip, sheet, alignStart, fitContent, notificationPanel, children }:
+const subscribeToPortal = () => () => {};
+
+export function DataPopup({ label, testId, icon, triggerContent, triggerClass, disabled, tooltip, sheet, alignStart, fitContent, notificationPanel, portal, children }:
   { label: string; testId?: string; icon?: IconName; triggerContent?: ReactNode; triggerClass?: string; disabled?: boolean; tooltip?: string; sheet?: boolean;
-    alignStart?: boolean; fitContent?: boolean; notificationPanel?: boolean; children: (close: () => void) => ReactNode }) {
+    alignStart?: boolean; fitContent?: boolean; notificationPanel?: boolean; portal?: boolean; children: (close: () => void) => ReactNode }) {
   const id = useId();
   const trigger = useRef<HTMLSpanElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
+  const portalTarget = useSyncExternalStore(subscribeToPortal, () => portal ? document.body : null, () => null);
 
   useEffect(() => {
     if (!open || !trigger.current || !panel.current) return;
@@ -33,18 +37,17 @@ export function DataPopup({ label, testId, icon, triggerContent, triggerClass, d
           },
         })],
       }).then(({ x, y }) => {
+        if (!popup.matches(":popover-open")) return;
+        const firstPosition = popup.style.visibility === "hidden";
         Object.assign(popup.style, { left: x + "px", top: y + "px", visibility: "visible" });
+        if (firstPosition && !popup.querySelector("form")) {
+          popup.querySelector<HTMLElement>("button:enabled, a[href]")?.focus({ preventScroll: true });
+        }
       });
     });
   }, [alignStart, fitContent, notificationPanel, open]);
 
-  return <>
-    <span ref={trigger} className="inline-flex"><Button type="button" variant={triggerContent ? "ghost" : "outline"}
-      data-testid={testId} id={id + "-trigger"} popoverTarget={id} aria-label={triggerContent ? label : undefined} title={tooltip ?? (triggerContent ? label : undefined)}
-      className={triggerClass} disabled={disabled}>
-      {triggerContent ?? <>{icon && <Icon name={icon} />}{label}</>}
-    </Button></span>
-    <div id={id} ref={panel} data-sheet={sheet || undefined} data-fit-content={fitContent || undefined} popover="auto" aria-label={label} role="group"
+  const content = <div id={id} ref={panel} data-sheet={sheet || undefined} data-fit-content={fitContent || undefined} popover="auto" aria-label={label} role="group"
       onKeyDown={event => {
         if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key) ||
           (event.target instanceof Element && event.target.closest("input, textarea, select, [cmdk-root]"))) return;
@@ -63,18 +66,22 @@ export function DataPopup({ label, testId, icon, triggerContent, triggerClass, d
           event.currentTarget.querySelector("form")?.reset();
         }
         setOpen(active);
-        if (active && !event.currentTarget.querySelector("form")) {
-          event.currentTarget.querySelector<HTMLElement>("button:enabled, a[href]")?.focus({ preventScroll: true });
-        }
       }}
       className={"ui-popup fixed inset-auto left-0 top-0 m-0 rounded-lg border border-rule bg-card text-sm text-ink shadow-xl " +
-        (notificationPanel ? "w-[360px] max-w-[calc(100vw-24px)] overflow-visible p-0 sm:w-[392px]" : fitContent ? "w-72 max-w-[calc(100vw-2rem)] p-4" : "w-72 max-w-[calc(100vw-1.5rem)] overflow-auto p-3")}
+        (portal ? "w-52 max-w-[calc(100vw-1.5rem)] overflow-auto p-1.5" : notificationPanel ? "w-[360px] max-w-[calc(100vw-24px)] overflow-visible p-0 sm:w-[392px]" : fitContent ? "w-72 max-w-[calc(100vw-2rem)] p-4" : "w-72 max-w-[calc(100vw-1.5rem)] overflow-auto p-3")}
       style={{ visibility: "hidden" }}>
       {children(() => {
         document.getElementById(id)?.hidePopover();
-        document.getElementById(id + "-trigger")?.focus();
+        document.getElementById(id + "-trigger")?.focus({ preventScroll: true });
       })}
-    </div>
+    </div>;
+  return <>
+    <span ref={trigger} className="inline-flex"><Button type="button" variant={triggerContent ? "ghost" : "outline"}
+      data-testid={testId} id={id + "-trigger"} popoverTarget={id} aria-label={triggerContent ? label : undefined} title={tooltip ?? (triggerContent ? label : undefined)}
+      className={triggerClass} disabled={disabled}>
+      {triggerContent ?? <>{icon && <Icon name={icon} />}{label}</>}
+    </Button></span>
+    {portal ? portalTarget && createPortal(content, portalTarget) : content}
   </>;
 }
 

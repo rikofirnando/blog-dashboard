@@ -1,5 +1,7 @@
 "use client";
 
+import { CalendarDays, LayoutTemplate, ListChecks, ListOrdered } from "lucide-react";
+
 import { SingleSelect } from "@/components/ui/single-select";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -22,7 +24,7 @@ import type { schedulerWorkspace } from "@/server/services/scheduler";
 import { useNotifications } from "../notifications/state";
 import { useUndoDelete } from "../undo-delete";
 import { useConfirmDelete } from "../confirm-delete";
-import { ApiError, dateLabel, field, request } from "../client";
+import { ApiError, dateLabel, request, selectAlignedField } from "../client";
 
 const Calendar = lazy(() => import("../ui/calendar"));
 
@@ -156,38 +158,38 @@ function RuleForm({ rule, busy, setBusy, onSaved, onCancel }:
   }
 
   return <>
-    <form onSubmit={save} onChange={() => setPreview(undefined)} className="space-y-3">
-      <label className="block">Nama rule<input name="name" className={field} defaultValue={rule.name} maxLength={80} required /></label>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label>Frekuensi posting<SingleSelect className="mt-1 block min-w-0" value={period} onValueChange={nextValue => setPeriod(nextValue as keyof typeof periods)}>
+    <form onSubmit={save} onChange={() => setPreview(undefined)} className="space-y-4 text-sm">
+      <label className="block min-w-0 font-medium">Nama rule<input name="name" className={`${selectAlignedField} mt-1.5`} defaultValue={rule.name} maxLength={80} required /></label>
+      <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-2">
+        <label className="min-w-0 font-medium">Frekuensi posting<SingleSelect variant="surface" data-testid="scheduler-period-select" className="mt-1.5 block min-w-0 font-normal" value={period} onValueChange={nextValue => setPeriod(nextValue as keyof typeof periods)}>
           {Object.entries(periods).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </SingleSelect></label>
-        <label>Jumlah kali<input className={field} type="number" min={1} max={maxRuleSlots}
+        <label className="min-w-0 font-medium">Jumlah kali<input className={`${selectAlignedField} mt-1.5`} type="number" min={1} max={maxRuleSlots}
           value={count} onChange={(event) => setCount(event.target.value)} required /></label>
       </div>
       {!once && !calendar && <>
-        <label className="block">Frekuensi hari<SingleSelect className="mt-1 block min-w-0" value={preset} onValueChange={nextValue => setPreset(nextValue)}>
+        <label className="block min-w-0 font-medium">Frekuensi hari<SingleSelect variant="surface" data-testid="scheduler-day-preset-select" className="mt-1.5 block min-w-0 font-normal" value={preset} onValueChange={nextValue => setPreset(nextValue)}>
           <option value="daily">Setiap Hari</option><option value="weekday">Weekday</option>
           <option value="weekend">Weekend</option><option value="days">Pilih Hari Tertentu</option>
         </SingleSelect></label>
         {preset !== "daily" && <fieldset className="flex flex-wrap gap-3" key={preset}><legend className="mb-1 text-sm">Hari</legend>
           {days.map(([number, label]) => <label key={number} className="flex items-center gap-1 text-sm">
-            <input type="checkbox" name="days" value={number} disabled={preset !== "days"}
+            <input type="checkbox" className="size-4 accent-accent" name="days" value={number} disabled={preset !== "days"}
               defaultChecked={preset === "weekday" ? weekdays.includes(number) : preset === "weekend" ? weekend.includes(number) : rule.days.includes(number)} />{label}
           </label>)}
         </fieldset>}
       </>}
-      {once && <label className="block">Tanggal (WIB)<input className={field} name="date" type="date"
+      {once && <label className="block min-w-0 font-medium">Tanggal (WIB)<input className={`${selectAlignedField} mt-1.5`} name="date" type="date"
         defaultValue={rule.schedule?.frequency === "once" ? rule.schedule.date : undefined} required /></label>}
       {Array.from({ length: slotCount }, (_, index) => {
         const time = initialSlots[index];
         const day = time && "day" in time && typeof time.day === "number" ? time.day : eligibleDays[index % eligibleDays.length][0];
-        return <fieldset key={index} className="grid grid-cols-2 gap-3">
+        return <fieldset key={index} className="grid grid-cols-1 items-end gap-4 sm:grid-cols-2">
           {slotCount > 1 && <legend className="text-sm text-muted">Slot {index + 1}</legend>}
-          {weekly && <label className="col-span-2">Hari slot {index + 1}<SingleSelect key={preset} name={"day" + index} className="mt-1 block min-w-0" defaultValue={day}>
+          {weekly && <label className="min-w-0 font-medium sm:col-span-2">Hari slot {index + 1}<SingleSelect variant="surface" key={preset} name={"day" + index} className="mt-1.5 block min-w-0 font-normal" defaultValue={day}>
             {eligibleDays.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </SingleSelect></label>}
-          {period === "monthly" && <fieldset className="col-span-2 rounded-md border border-rule p-2">
+          {period === "monthly" && <fieldset className="min-w-0 rounded-md border border-rule p-2 sm:col-span-2">
             <legend className="px-1 text-sm font-semibold">Tanggal</legend>
             <div className="grid grid-cols-7 gap-1 sm:grid-cols-11">
               {Array.from({ length: 31 }, (_, index) => index + 1).map((date) => {
@@ -205,19 +207,19 @@ function RuleForm({ rule, busy, setBusy, onSaved, onCancel }:
               })}
             </div>
           </fieldset>}
-          {period === "yearly" && <label>Bulan<input type="number" min={1} max={12} name={"month" + index} className={field}
+          {period === "yearly" && <label className="min-w-0 font-medium">Bulan<input type="number" min={1} max={12} name={"month" + index} className={`${selectAlignedField} mt-1.5`}
             required defaultValue={time && "month" in time && typeof time.month === "number" ? time.month : (index % 12) + 1} /></label>}
-          {period === "yearly" && <label>Tanggal<input type="number" min={1} max={31} name={"date" + index} className={field}
+          {period === "yearly" && <label className="min-w-0 font-medium">Tanggal<input type="number" min={1} max={31} name={"date" + index} className={`${selectAlignedField} mt-1.5`}
             required defaultValue={time && "date" in time && typeof time.date === "number" ? time.date : (index % 28) + 1} /></label>}
-          <label>Jam (WIB)<input className={field} name={"hour" + index} type="number" min={0} max={23} defaultValue={time?.hour ?? (index ? (rule.hour + index) % 24 : rule.hour)} required /></label>
-          <label>Menit<input className={field} name={"minute" + index} type="number" min={0} max={59} defaultValue={time?.minute ?? rule.minute} required /></label>
+          <label className="min-w-0 font-medium">Jam (WIB)<input className={`${selectAlignedField} mt-1.5`} name={"hour" + index} type="number" min={0} max={23} defaultValue={time?.hour ?? (index ? (rule.hour + index) % 24 : rule.hour)} required /></label>
+          <label className="min-w-0 font-medium">Menit<input className={`${selectAlignedField} mt-1.5`} name={"minute" + index} type="number" min={0} max={59} defaultValue={time?.minute ?? rule.minute} required /></label>
         </fieldset>;
       })}
-      <Action variant="secondary" disabled={busy || slotCount >= maxRuleSlots} onClick={() => {
+      <Action variant="secondary" className="h-9 !min-h-9" disabled={busy || slotCount >= maxRuleSlots} onClick={() => {
         setPreview(undefined);
         setCount(String(slotCount + 1));
       }}>Tambah jam</Action>
-      <label className="block">Target<SingleSelect className="mt-1 block min-w-0" value={target} onValueChange={nextValue => setTarget(nextValue as Rule["target"])}>
+      <label className="block min-w-0 font-medium">Target<SingleSelect variant="surface" data-testid="scheduler-target-select" className="mt-1.5 block min-w-0 font-normal" value={target} onValueChange={nextValue => setTarget(nextValue as Rule["target"])}>
         <option value="publish">Publikasi Artikel Terjadwal</option><option value="social">Posting Sosial Media</option><option value="both">Keduanya</option>
       </SingleSelect></label>
       {target !== "publish" && <>
@@ -236,17 +238,17 @@ function RuleForm({ rule, busy, setBusy, onSaved, onCancel }:
           })}
           </div>
         </fieldset>
-        <label className="block">Format<SingleSelect className="mt-1 block min-w-0" name="format" defaultValue={rule.format}>
+        <label className="block min-w-0 font-medium">Format<SingleSelect variant="surface" data-testid="scheduler-format-select" className="mt-1.5 block min-w-0 font-normal" name="format" defaultValue={rule.format}>
           <option value="post">Postingan</option><option value="story">Story</option><option value="both">Postingan &amp; Story</option>
         </SingleSelect></label>
       </>}
       <fieldset><legend className="mb-1 text-sm font-medium">Status</legend>
-        <label className="flex items-center gap-2"><input name="active" type="checkbox" defaultChecked={rule.active} /> Aktif</label>
+        <label className="flex items-center gap-2"><input name="active" type="checkbox" className="size-4 accent-accent" defaultChecked={rule.active} /> Aktif</label>
       </fieldset>
       <div className="flex flex-wrap gap-2">
-        <Action type="submit" loading={busy}>Simpan rule</Action>
-        <Action type="submit" value="preview" variant="secondary" disabled={busy}>Pratinjau jadwal</Action>
-        <Button variant="outline" onClick={onCancel} disabled={busy}>Batal</Button>
+        <Action type="submit" className="h-10 !min-h-0" loading={busy}>Simpan rule</Action>
+        <Action type="submit" value="preview" className="h-10 !min-h-0" variant="secondary" disabled={busy}>Pratinjau jadwal</Action>
+        <Button variant="outline" className="h-10 rounded-lg" onClick={onCancel} disabled={busy}>Batal</Button>
       </div>
     </form>
     {preview && <div role="status" className="mt-3 rounded-panel border border-rule bg-ui-surface-2 p-4 text-sm">
@@ -395,8 +397,8 @@ export function SchedulerPanel({ rules, articles, tasks, socialAvailable, focus,
       <Action onClick={() => setEditing(emptyRule)} disabled={locked}><Icon name="plus" />Tambah rule</Action>
     </div>
     <SegmentedTabs group="scheduler-view" label="Tampilan Scheduler" value={view} items={([
-      { id: "rules", label: "Aturan saya", count: personal.length }, { id: "queue", label: "Antrean", count: tasks.length },
-      { id: "calendar", label: "Kalender" }, { id: "templates", label: "Template", count: templates.length },
+      { id: "rules", label: "Aturan saya", icon: ListChecks, count: personal.length }, { id: "queue", label: "Antrean", icon: ListOrdered, count: tasks.length },
+      { id: "calendar", label: "Kalender", icon: CalendarDays }, { id: "templates", label: "Template", icon: LayoutTemplate, count: templates.length },
     ] as const).map(item => ({ ...item, onSelect: () => setChoice({ key, view: item.id }) }))} />
     <TabPanel group="scheduler-view" value={view}>
     {status && <p role={status.error ? "alert" : "status"} className={status.error ? "text-ui-danger" : "text-muted"}>{status.text}</p>}
@@ -454,14 +456,14 @@ export function SchedulerPanel({ rules, articles, tasks, socialAvailable, focus,
       </Card>
     </div>}
     <Modal open={!!editing} dismissible={!busy} onOpenChange={(open) => { if (!open) setEditing(undefined); }}
-      title={editing?.id ? "Edit Rule" : "Tambah rule"} description="Atur frekuensi, waktu dan target Scheduler.">
+      testId="scheduler-rule-dialog" title={editing?.id ? "Edit Rule" : "Tambah rule"} description="Atur frekuensi, waktu dan target Scheduler.">
       {editing && <RuleForm key={editing.id ?? "new"} rule={editing} busy={busy} setBusy={setBusy} onCancel={() => setEditing(undefined)}
         onSaved={() => { setEditing(undefined); setHidden(undefined); setStatus({ text: "Rule disimpan." }); }} />}
     </Modal>
     <Modal open={!!assigning} onOpenChange={(open) => { if (!open) setAssigning(undefined); }} dismissible={!busy}
       title="Jadwalkan Artikel" description={assigning ? "Rule " + assigning.name : "Pilih artikel untuk rule ini."}>
       {assigning && (candidates.length ? <form className="space-y-3" onSubmit={(event) => void assign(event)}>
-        <label className="block">Artikel<SingleSelect name="postId" aria-label="Artikel" className="mt-1 block min-w-0" defaultValue="" required
+        <label className="block">Artikel<SingleSelect variant="surface" data-testid="scheduler-article-select" name="postId" aria-label="Artikel" className="mt-1.5 block min-w-0 font-normal" defaultValue="" required
           searchable>
           <option value="" disabled>Pilih artikel</option>
           {candidates.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}

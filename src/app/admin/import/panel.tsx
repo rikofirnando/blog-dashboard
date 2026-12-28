@@ -1,5 +1,7 @@
 "use client";
 
+import { FileBox, FileCode } from "lucide-react";
+
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -16,7 +18,7 @@ import { useUndoDelete } from "../undo-delete";
 import { dateLabel, request } from "../client";
 import { CollectionTable } from "../ui/list";
 import { Action } from "../ui/controls";
-import { ViewTabs } from "../ui/summary";
+import { SegmentedTabs, TabPanel } from "../ui/animated-tabs";
 import { FileQueue } from "./file-queue";
 import { MarkdownPanel } from "./markdown-panel";
 
@@ -77,11 +79,15 @@ export function ImportPanel({ initial, counts }: { initial: Job[]; counts: Count
   const notionSelected = useCallback(() => current.current === "notion", []);
   const markdownSelected = useCallback(() => current.current === "markdown", []);
   return <>
-    <ViewTabs label="Sumber impor" value={source} onChange={select}
-      items={[{ id: "notion", label: "Notion" }, { id: "markdown", label: "Markdown / Obsidian" }]} />
-    <NotionPanel counts={counts} initial={initial} isSelected={notionSelected} source={source}>
-      <MarkdownPanel isSelected={markdownSelected} />
-    </NotionPanel>
+    <SegmentedTabs group="import-source" label="Sumber impor" value={source} items={[
+      { id: "notion", label: "Notion", icon: FileBox, onSelect: () => select("notion") },
+      { id: "markdown", label: "Markdown / Obsidian", icon: FileCode, onSelect: () => select("markdown") },
+    ]} />
+    <TabPanel group="import-source" value={source}>
+      <NotionPanel counts={counts} initial={initial} isSelected={notionSelected} source={source}>
+        <MarkdownPanel isSelected={markdownSelected} />
+      </NotionPanel>
+    </TabPanel>
   </>;
 }
 

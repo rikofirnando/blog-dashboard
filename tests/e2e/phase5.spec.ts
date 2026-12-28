@@ -181,7 +181,7 @@ test("impor Markdown tunggal memakai judul YAML dan langsung membuka draf yang b
   await page.goto("/admin");
   await expect(page.getByRole("link", { name: "Blog Dashboard", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Import", exact: true }).click();
-  await page.getByRole("button", { name: "Import dari Markdown / Obsidian" }).click();
+  await page.getByRole("tab", { name: "Markdown / Obsidian", exact: true }).click();
   await page.getByLabel("File Markdown atau teks").setInputFiles({
     name: "catatan.markdown", mimeType: "text/markdown",
     buffer: Buffer.from('---\r\ntitle: "Catatan: dari Obsidian"\r\n---\r\n\r\n# Bagian pertama\r\n\r\nTeks **penting**.'),
@@ -199,7 +199,7 @@ test("impor Markdown tunggal memakai judul YAML dan langsung membuka draf yang b
     return [record.status, record.contentHtml];
   }).toEqual(["draft", expect.stringContaining(">Draf Markdown telah diedit.</h2>")]);
   await page.goto("/admin/import");
-  await page.getByRole("button", { name: "Import dari Markdown / Obsidian" }).click();
+  await page.getByRole("tab", { name: "Markdown / Obsidian", exact: true }).click();
   const history = page.getByRole("region", { name: "Riwayat impor" });
   const row = history.getByRole("row").filter({ hasText: "catatan.markdown" });
   await expect(row).toContainText("Markdown / Obsidian");
@@ -216,13 +216,13 @@ test("impor Markdown tunggal memakai judul YAML dan langsung membuka draf yang b
   await expect(page.getByRole("button", { name: "Undo" })).toBeHidden({ timeout: 6500 });
   await expect(row).toHaveCount(0);
   await page.reload();
-  await page.getByRole("button", { name: "Import dari Markdown / Obsidian" }).click();
+  await page.getByRole("tab", { name: "Markdown / Obsidian", exact: true }).click();
   await expect(row).toHaveCount(0);
 });
 
 test("impor beberapa Markdown membuat tautan antar draf dan batch dapat diulang tanpa duplikasi", async ({ page }) => {
   await page.goto("/admin/import");
-  await page.getByRole("button", { name: "Import dari Markdown / Obsidian" }).click();
+  await page.getByRole("tab", { name: "Markdown / Obsidian", exact: true }).click();
   const files = [
     { name: "pangkal.md", source: "# Pangkal Markdown\n\nLihat [rujukan](rujukan.txt)." },
     { name: "rujukan.txt", source: "# Rujukan Markdown\n\n###### Tingkat keenam\n\n- [x] Selesai" },

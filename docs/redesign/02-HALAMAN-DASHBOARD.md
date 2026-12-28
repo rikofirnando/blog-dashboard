@@ -173,9 +173,10 @@ Susunan:
 - Baris: pegangan seret, pertanyaan sebagai judul, badge level, kategori, status, bintang unggulan. Metadata mentah diberi label.
 - Seret untuk mengurutkan memakai endpoint urutan yang ada; sediakan juga naik/turun untuk keyboard. Kalau nilai urutan tidak bisa dipetakan aman, pertahankan input angka.
 - Urut ulang dinonaktifkan saat filter aktif, dengan penjelasan.
-- Edit terlihat; lainnya di `⋯`. Baris bisa dibuka untuk melihat jawaban.
+- Kolom Aksi: ikon Edit, Terbitkan/Tarik ke draf, Unggulan, lalu `⋯`. Baris bisa dibuka untuk melihat jawaban.
+- Menu `⋯` memuat Duplikat, Atur urutan (beserta nilai saat ini), Lihat untuk item terbit, dan Hapus. Urutan diedit di dialog terpisah; Hapus meminta konfirmasi.
 
-**Cek manual:** urutkan, muat ulang, cek urutan di halaman publik.
+**Cek manual:** buka menu di desktop dan mobile; uji navigasi panah dan Esc, simpan urutan dengan Enter, muat ulang dan cek urutan publik, lalu batalkan konfirmasi hapus.
 
 ## Unduhan
 
@@ -339,6 +340,7 @@ Tag editor, menu perintah editor, pilihan radio, menu aksi overflow, dan menu na
 
 - Editor baru/edit memakai pemilih tag yang sama. Pencarian tetap memakai API taksonomi; Enter/koma membuat tag baru, Backspace pada pencarian kosong melepas tag terakhir. Maksimal 10 tag, tanpa duplikat nama. Pilihan tetap tersimpan di draf/autosave; payload menggunakan ID tag lama atau nama tag baru.
 - Artikel (termasuk Sampah), Pustaka media, Taksonomi, Scheduler, filter status Moderasi komentar, dan Iklan memakai segmented control kompak di kiri dengan indikator geser. Pada layar sempit, gulir deretan tab secara horizontal.
+- Import juga memakai segmented control. Semua tab di tujuh halaman ini memakai ikon dekoratif 16 px dengan stroke 1.8, tanpa menambah atau mengurangi jumlah yang sudah ditampilkan. Tombol mode Moderasi dan Pengaturan mempertahankan variannya.
 - Pindah fokus dengan panah kiri/kanan, Home, atau End; aktifkan dengan Enter/Spasi. Tab berbasis URL tetap mengikuti riwayat browser. Sampah media berada setelah Audio, tetap mendukung filter jenis media, dan menampilkan jumlah dari ringkasan Sampah setelah dimuat. Pada grid Sampah artikel, Pilih Semua berada sebelum aksi pulihkan dan hapus.
 - Di tabel Artikel dan Sampah, Tayangan serta Pembaca rata tengah; di ketiga tabel Taksonomi, Jumlah artikel rata tengah dan tetap bertaut ke daftar terfilter. Konfirmasi hapus massal menebalkan kata **HAPUS** tanpa mengubah aturan input.
 - Cek manual: simpan dan buka kembali artikel dengan banyak tag, lalu lepas semuanya; uji keyboard, klik luar, dan kontras di tema terang/gelap. Pada viewport sempit, pindah tab sambil menggulir baris tab, ubah badge, lalu ulangi dengan reduced motion aktif.
@@ -348,3 +350,9 @@ Tag editor, menu perintah editor, pilihan radio, menu aksi overflow, dan menu na
 - Artikel dan Media (termasuk Sampah) memakai trigger `surface`. Menu opsi tetap berada di top layer sebagai anak popover Filter, sehingga memilih opsi tidak menutup panel induk.
 - Popover Artikel menampilkan keempat filter dan tombol aksi tanpa scroll internal; batas tinggi hanya berlaku di bawah 520px. Unduhan dan Interview menyamakan tinggi filter dengan pencarian: 40px di desktop, 44px di layar kecil.
 - Taksonomi tidak memiliki dropdown di dalam popover Filter. Notifikasi tidak termasuk batch ini.
+
+### Batch 2: Statistik, Feedback, dan Scheduler
+
+- Statistik memakai trigger `surface` untuk Tahun, Bulan, Status Artikel, Metrik, dan Urutkan. Pencarian detail dan pengurutan sama-sama 40 px. Paginasi tetap memakai tautan; Export CSV tetap aksi utama.
+- Feedback menyatukan Cari, Kategori, dan Status dalam satu kartu filter. Jumlah hasil dan filter hanya berlaku untuk halaman yang sedang dibuka. Detail menempel di desktop dan tetap dibuka lewat drawer di layar sempit.
+- Scheduler memakai trigger `surface` juga untuk hari slot mingguan, format sosial, dan pemilihan artikel. Di form rule, input dan select berukuran 40 px dengan pasangan kolom seimbang; popup tetap berada di top layer dengan DOM di dalam dialog.

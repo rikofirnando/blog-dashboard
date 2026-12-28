@@ -2,6 +2,7 @@
 
 import { SingleSelect } from "@/components/ui/single-select";
 import { useRef, useState } from "react";
+import { ArrowUpDown, Copy, Ellipsis, Eye, EyeOff, Pencil, Send, Star, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Modal } from "@/components/ui/dialog";
@@ -12,7 +13,11 @@ import { Icon } from "@/components/ui/icon";
 import { Card } from "@/components/ui/surface";
 import { StatusBadge } from "./status-badge";
 import { CollectionTable } from "./ui/list";
-import { LoadState } from "./ui/feedback";
+import { LoadState, Tooltip } from "./ui/feedback";
+import { DataPopup } from "./data-controls";
+import { useConfirmDelete } from "./confirm-delete";
+
+const interviewAction = "h-8 min-h-8 w-8 rounded-lg p-0 text-slate-600 hover:bg-slate-100 hover:text-slate-900 [[data-theme=dark]_&]:text-slate-400 [[data-theme=dark]_&]:hover:bg-slate-800 [[data-theme=dark]_&]:hover:text-slate-100 focus-visible:outline-offset-2 disabled:pointer-events-auto disabled:cursor-not-allowed";
 
 const levels = ["junior", "mid", "senior"];
 const statuses = ["draft", "published"];
@@ -111,6 +116,10 @@ export function ResourcePanel({ kind, initial }: { kind: Kind; initial: Resource
   const [edit, setEdit] = useState<{ id?: string; values: Record<string, string>; featured: boolean; refs: Reference[] }>();
   const [preview, show] = useState<string>();
   const trigger = useRef<HTMLElement | null>(null);
+  const saving = useRef(false);
+  const [ordering, setOrdering] = useState<Resource>();
+  const orderInput = useRef<HTMLInputElement>(null);
+  const { confirmDelete, confirmation } = useConfirmDelete();
   function start(item?: Resource, duplicate = false) {
     trigger.current = document.activeElement as HTMLElement;
     const values: Record<string, string> = { sortOrder: "0", status: "draft", level: "junior" };
@@ -133,7 +142,8 @@ export function ResourcePanel({ kind, initial }: { kind: Kind; initial: Resource
     });
   }
   async function save(id?: string, body?: unknown) {
-    if (busy) return;
+    if (saving.current || busy) return false;
+    saving.current = true;
     pending(true);
     fail("");
     try {
@@ -149,6 +159,7 @@ export function ResourcePanel({ kind, initial }: { kind: Kind; initial: Resource
         );
       });
       setEdit(undefined);
+      return true;
     } catch (err) {
       fail(
         err instanceof ApiError && err.status === 409
@@ -157,7 +168,9 @@ export function ResourcePanel({ kind, initial }: { kind: Kind; initial: Resource
               "Gagal menyimpan. Periksa isian, URL rilis atau GitHub, dan izin akun.|Save failed. Check fields, release or GitHub URL and permissions.",
             ),
       );
+      return false;
     } finally {
+      saving.current = false;
       pending(false);
     }
   }
@@ -259,8 +272,8 @@ export function ResourcePanel({ kind, initial }: { kind: Kind; initial: Resource
           </SingleSelect>
         ))}
       </div>
-      {!edit && message}
-      {busy && !edit && <p role="status" className="text-sm text-muted">{t("Memperbarui daftar…|Updating the list…")}</p>}
+      {!edit && !ordering && message}
+      {busy && !edit && !ordering && <p role="status" className="text-sm text-muted">{t("Memperbarui daftar…|Updating the list…")}</p>}
       {!visible.length && <Card><LoadState empty={rows.length
         ? t("Tidak ada item yang cocok.|No matching items.")
         : downloads ? t("Tambahkan materi yang bisa diunduh pembaca.|Add material readers can download.")
@@ -275,14 +288,17 @@ export function ResourcePanel({ kind, initial }: { kind: Kind; initial: Resource
           <th scope="col">{t("Kategori|Category")}</th>
           <th scope="col">Status</th>
           <th scope="col">{t("Diubah|Updated")}</th>
-          <th scope="col">{t("Aksi|Actions")}</th>
+          <th scope="col" className={downloads ? undefined : "w-[156px] min-w-[156px] text-right"}>{t("Aksi|Actions")}</th>
         </tr></thead>
         <tbody>
       {visible.map((item) => {
         const key = kind + "-" + item.id;
         const published = item.status === "published";
+        const publishLabel = published ? t("Tarik ke draf|Unpublish") : t("Terbitkan|Publish");
+        const featuredLabel = item.isFeatured ? t("Hapus dari unggulan|Remove from featured") : t("Jadikan unggulan|Make featured");
+        const menuLabel = t("Aksi lainnya|More actions");
         return (
-          <tr key={item.id} className="align-top">
+          <tr key={item.id} className={downloads ? "align-top" : "align-middle"}>
             <td className="md:min-w-44 text-left" data-label={downloads ? t("Judul|Title") : t("Pertanyaan|Question")}>
               {"shortAnswer" in item ? <details>
                 <summary className="cursor-pointer text-sm font-semibold [overflow-wrap:anywhere]">{titleOf(item)}</summary>
@@ -299,7 +315,60 @@ export function ResourcePanel({ kind, initial }: { kind: Kind; initial: Resource
               {item.isFeatured && <StatusBadge tone="amber">{featured}</StatusBadge>}
             </div></td>
             <td data-label={t("Diubah|Updated")} className="whitespace-nowrap text-sm text-muted">{dateLabel(new Date(item.updatedAt).toISOString())}</td>
-            <td data-label={t("Aksi|Actions")}><div className="flex flex-wrap items-start gap-2">
+            <td data-label={t("Aksi|Actions")} className={downloads ? undefined : "text-right align-middle md:!h-14"}>
+            {!downloads ? <div className="inline-flex items-center justify-end gap-1 whitespace-nowrap">
+              <Tooltip label="Edit">
+                <Button variant="ghost" className={interviewAction} aria-label="Edit" data-testid={key + "-edit"}
+                  disabled={busy} onClick={() => start(item)}>
+                  <Pencil size={16} aria-hidden />
+                </Button>
+              </Tooltip>
+              <Tooltip label={publishLabel}>
+                <Button variant="ghost" className={interviewAction} aria-label={publishLabel} data-testid={key + "-publish"}
+                  disabled={busy} onClick={() => void save(item.id, { status: published ? "draft" : "published" })}>
+                  {published ? <EyeOff size={16} aria-hidden /> : <Send size={16} aria-hidden />}
+                </Button>
+              </Tooltip>
+              <Tooltip label={featuredLabel}>
+                <Button variant="ghost" className={interviewAction} aria-label={featuredLabel} aria-pressed={item.isFeatured}
+                  data-testid={key + "-featured"} disabled={busy} onClick={() => void save(item.id, { isFeatured: !item.isFeatured })}>
+                  <Star size={16} aria-hidden className={item.isFeatured ? "fill-current text-amber-500 [[data-theme=dark]_&]:text-amber-400" : undefined} />
+                </Button>
+              </Tooltip>
+              <DataPopup portal label={menuLabel} testId={key + "-more-button"} triggerClass={interviewAction}
+                disabled={busy} triggerContent={<Ellipsis size={16} aria-hidden />}>
+                {close => <div className="grid gap-0.5">
+                  <Button variant="ghost" className="min-h-9 justify-start" data-testid={key + "-duplicate"} disabled={busy}
+                    onClick={() => { close(); start(item, true); }}>
+                    <Copy size={15} aria-hidden />{t("Duplikat|Duplicate")}
+                  </Button>
+                  <Button variant="ghost" className="min-h-9 justify-start" data-testid={key + "-order-button"}
+                    aria-label={t("Atur urutan|Set order")} aria-describedby={key + "-order-value"}
+                    disabled={busy || filtered} onClick={() => {
+                      close();
+                      trigger.current = document.activeElement as HTMLElement;
+                      fail("");
+                      setOrdering(item);
+                    }}>
+                    <ArrowUpDown size={15} aria-hidden />{t("Atur urutan|Set order")}
+                    <span id={key + "-order-value"} className="ml-auto tabular-nums text-muted">{item.sortOrder}</span>
+                  </Button>
+                  {published && <Button asChild variant="ghost" className="min-h-9 justify-start">
+                    <a href={page + "#" + item.slug} target="_blank" rel="noopener noreferrer" data-testid={key + "-view"} onClick={close}>
+                      <Eye size={15} aria-hidden />{t("Lihat|View")}
+                    </a>
+                  </Button>}
+                  <hr className="my-1 border-t border-rule" />
+                  <Button variant="ghost" className="min-h-9 justify-start text-ui-danger hover:bg-ui-danger-bg hover:text-ui-danger"
+                    data-testid={key + "-delete-button"} disabled={busy} onClick={() => {
+                      close();
+                      confirmDelete({ title: t("Hapus item?|Delete item?"), description: titleOf(item), onConfirm: () => { void save(item.id); } });
+                    }}>
+                    <Trash2 size={15} aria-hidden />{t("Hapus|Delete")}
+                  </Button>
+                </div>}
+              </DataPopup>
+            </div> : <div className="flex flex-wrap items-start gap-2">
               <Button data-testid={key + "-edit"} disabled={busy} onClick={() => start(item)}>Edit</Button>
               <details className="min-w-20">
                 <summary className="cursor-pointer rounded-control px-2 py-2 text-sm font-semibold focus-visible:outline-focus">
@@ -328,13 +397,13 @@ export function ResourcePanel({ kind, initial }: { kind: Kind; initial: Resource
                 key={item.sortOrder}
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (busy || (!downloads && filtered)) return;
+                  if (busy) return;
                   void save(item.id, { sortOrder: Number(new FormData(e.currentTarget).get("order")) });
                 }}
               >
                 <input
                   type="number"
-                  disabled={busy || (!downloads && filtered)}
+                  disabled={busy}
                   name="order"
                   required
                   className={field + " max-w-24"}
@@ -342,15 +411,10 @@ export function ResourcePanel({ kind, initial }: { kind: Kind; initial: Resource
                   aria-label={t(labels.sortOrder)}
                   data-testid={key + "-order"}
                 />
-                <Button type="submit" disabled={busy || (!downloads && filtered)} variant="outline" data-testid={key + "-sort"}>
+                <Button type="submit" disabled={busy} variant="outline" data-testid={key + "-sort"}>
                   {t("Urutkan|Reorder")}
                 </Button>
               </form>
-              {!downloads && (
-                <Button data-testid={key + "-duplicate"} disabled={busy} variant="outline" onClick={() => start(item, true)}>
-                  {t("Duplikat|Duplicate")}
-                </Button>
-              )}
               {published && (
                 <a
                   href={page + "#" + item.slug}
@@ -371,16 +435,57 @@ export function ResourcePanel({ kind, initial }: { kind: Kind; initial: Resource
                 cancel={t("Batal|Cancel")}
                 close={t("Tutup|Close")}
                 description={titleOf(item)}
-                onConfirm={() => save(item.id)}
+                onConfirm={async () => { await save(item.id); }}
               />
                 </div>
               </details>
-            </div></td>
+            </div>}</td>
           </tr>
         );
       })}
         </tbody>
       </CollectionTable>}
+      {!downloads && confirmation}
+      {ordering && (
+        <Modal open compact title={t("Atur urutan|Set order")} description={titleOf(ordering)}
+          closeLabel={t("Tutup|Close")} dismissible={!busy} testId="interviews-order-dialog"
+          onOpenChange={open => { if (!open) { fail(""); setOrdering(undefined); } }}
+          returnFocus={() => trigger.current?.focus()}
+          onOpenAutoFocus={event => {
+            event.preventDefault();
+            orderInput.current?.focus();
+            orderInput.current?.select();
+          }}>
+          <form className="space-y-4" onSubmit={async event => {
+            event.preventDefault();
+            if (busy || filtered) return;
+            const value = orderInput.current?.valueAsNumber;
+            const result = resourceInputs.interviews.shape.sortOrder.safeParse(value);
+            if (!result.success || result.data === undefined) {
+              fail(t("Masukkan urutan antara -1.000.000 dan 1.000.000.|Enter an order between -1,000,000 and 1,000,000."));
+              orderInput.current?.focus();
+              return;
+            }
+            if (await save(ordering.id, { sortOrder: result.data })) setOrdering(undefined);
+          }}>
+            <label className="block text-sm font-medium">
+              {t(labels.sortOrder)}
+              <input ref={orderInput} type="number" name="order" required disabled={busy}
+                className={field + " mt-1 h-10"} defaultValue={ordering.sortOrder}
+                data-testid="interviews-order-input" />
+            </label>
+            {message}
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" disabled={busy} onClick={() => { fail(""); setOrdering(undefined); }}>
+                {t("Batal|Cancel")}
+              </Button>
+              <Button type="submit" disabled={busy} data-testid="interviews-order-save-button">
+                {busy ? t("Menyimpan…|Saving…") : t("Simpan urutan|Save order")}
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
       {edit && (
         <Modal
           open

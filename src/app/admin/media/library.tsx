@@ -16,7 +16,7 @@ import { CollectionError, CollectionLoading, LoadState } from "../ui/feedback";
 import { SegmentedTabs, TabPanel } from "../ui/animated-tabs";
 import { CollectionTable, FilterChips } from "../ui/list";
 import { useDashboardEnglish } from "../language";
-import { RotateCcw, Search, Trash2 } from "lucide-react";
+import { AudioLines, FileText, Folder, Image as ImageIcon, RotateCcw, ScanEye, Search, Trash2, Video } from "lucide-react";
 import { ApiError, dateLabel, field, request } from "../client";
 import { useUndoDelete } from "../undo-delete";
 import { useConfirmDelete } from "../confirm-delete";
@@ -37,8 +37,8 @@ function getFit() {
   try { return localStorage.getItem(mediaFitKey) !== "cover"; } catch { return true; }
 }
 const categories = [
-  ["image", "Gambar", "image"], ["cover", "Sampul", "preview"], ["video", "Video", "video"],
-  ["file", "Dokumen", "articles"], ["audio", "Audio", "audio"],
+  ["image", "Gambar", ImageIcon], ["cover", "Sampul", ScanEye], ["video", "Video", Video],
+  ["file", "Dokumen", FileText], ["audio", "Audio", AudioLines],
 ] as const;
 const formats = [["Gambar / Sampul", imageFileAccept], ["Video", videoFileAccept], ["Audio", audioFileAccept], ["Dokumen", documentFileAccept]];
 
@@ -331,8 +331,8 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
   const resetSelection = () => { setSelected([]); setAllSelected(false); };
   const selectAll = <SelectAll label={(view === "grid" || trash) && !en ? "Pilih Semua" : "Select All"} checked={allSelected} partial={!!selected.length} disabled={locked || (!items.length && !selected.length)}
     onChange={() => allSelected ? resetSelection() : void selectMatching()} />;
-  const groups = categories.map(([key, label, icon]) => ({
-    key, label, icon, rows: items.filter((item) => (item.kind === "image" && item.isCover ? "cover" : item.kind) === key),
+  const groups = categories.map(([key, label]) => ({
+    key, label, rows: items.filter((item) => (item.kind === "image" && item.isCover ? "cover" : item.kind) === key),
   }));
   const visibleGroups = groups.filter(({ rows }) => rows.length);
   function groupControl(ids: string[], label: string) {
@@ -358,7 +358,7 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
       onClick={() => trash ? void runBatch([item.id], "restore") : queue([item.id])} />
   </div>;
 
-  const tabs = [["", "Semua", "folder"], ...categories] as const;
+  const tabs = [["", "Semua", Folder], ...categories] as const;
   const activeTab = trash ? "trash" : kind;
   function selectTab(id: string) {
     if (id === "trash" && trash) return;
@@ -387,12 +387,13 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
         return {
           id, testId: `media-type-${id || "all"}-button`,
           onSelect: () => selectTab(id),
-          label: <><Icon name={icon} />{en ? englishKinds[id] : label}
+          icon,
+          label: <>{en ? englishKinds[id] : label}
             {summary.length > 0 && id !== "cover" && <span className="text-xs font-normal tabular-nums text-muted">{dashboardNumber.format(count)} · {mediaSize(bytes)}</span>}</>,
         };
       }), ...(remove ? [{
         id: "trash", testId: "media-trash-tab", count: trashCount,
-        label: <><Trash2 size={16} strokeWidth={1.8} className="shrink-0" aria-hidden="true" />{en ? "Trash" : "Sampah"}</>,
+        icon: Trash2, label: en ? "Trash" : "Sampah",
         onSelect: () => selectTab("trash"),
       }] : [])]} />
     <TabPanel group="media-kind" value={activeTab} transitionKey={`${trash}:${kind}`} ready={!!current}>

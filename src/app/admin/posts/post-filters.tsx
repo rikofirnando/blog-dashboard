@@ -1,5 +1,7 @@
 "use client";
 
+import { Archive, CalendarClock, FilePenLine, Globe, Layers, Trash2, type LucideIcon } from "lucide-react";
+
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useTransition, type FormEvent, type ReactNode } from "react";
@@ -14,6 +16,10 @@ const sortOptions = [
   ["recent", "Terakhir diubah"], ["oldest", "Terlama diubah"], ["title", "Judul A–Z"], ["title-desc", "Judul Z–A"],
 ] as const;
 
+const statusIcons: Readonly<Partial<Record<string, LucideIcon>>> = {
+  "": Layers, published: Globe, scheduled: CalendarClock, draft: FilePenLine, archived: Archive, trash: Trash2,
+};
+
 type StatusTab = { id: string; label: string; englishLabel: string; href: string; active: boolean; count: number };
 
 export function PostStatusTabs({ items }: { items: StatusTab[] }) {
@@ -21,7 +27,7 @@ export function PostStatusTabs({ items }: { items: StatusTab[] }) {
   return <SegmentedTabs group="posts-status" label={en ? "Article status" : "Status artikel"}
     value={items.find(tab => tab.active)?.id ?? ""}
     items={items.map(tab => ({
-      id: tab.id, href: tab.href, prefetch: false,
+      id: tab.id, icon: statusIcons[tab.id], href: tab.href, prefetch: false,
       label: en ? tab.englishLabel : tab.label, count: tab.count,
     }))} />;
 }

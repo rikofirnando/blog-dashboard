@@ -1,5 +1,7 @@
 "use client";
 
+import { Ban, CircleCheck, Clock, EyeOff, MessageSquare, MessageSquareCheck, Settings, ShieldAlert, type LucideIcon } from "lucide-react";
+
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -15,6 +17,9 @@ import { RowAction, SelectAll, TableHeading } from "../data-controls";
 const states: Record<string, string> = {
   pending: "Menunggu", approved: "Disetujui", hidden: "Disembunyikan", rejected: "Ditolak", spam: "Spam",
 };
+const statusIcons: Readonly<Partial<Record<string, LucideIcon>>> = {
+  all: MessageSquare, pending: Clock, approved: CircleCheck, hidden: EyeOff, rejected: Ban, spam: ShieldAlert,
+};
 const operations = [
   ["Setujui", "approved", "check", (status: string) => status !== "approved" && status !== "hidden"],
   ["Tolak", "rejected", "clear", (status: string) => status !== "rejected"],
@@ -27,7 +32,7 @@ import { ModerationSettings } from "./settings";
 import { SearchBox } from "../ui/list";
 import { CollectionTable } from "../ui/list";
 import { LoadState } from "../ui/feedback";
-import { SegmentedTabs, TabPanel } from "../ui/animated-tabs";
+import { SegmentedTabs, TabIcon, TabPanel } from "../ui/animated-tabs";
 
 type Row = {
   id: string; title: string; permalink: string; name: string; email: string | null; body: string;
@@ -48,10 +53,12 @@ export function ModerationPanel({ summary, ...data }: ModerationData & { summary
 
   return <>
     <div role="group" aria-label={en ? "Comments view" : "Tampilan komentar"} className="flex flex-wrap gap-2">
-      <Button aria-pressed={!settingsOpen} variant={settingsOpen ? "outline" : "default"} onClick={() => showSettings(false)}>
+      <Button className="gap-1.5 whitespace-nowrap" aria-pressed={!settingsOpen} variant={settingsOpen ? "outline" : "default"} onClick={() => showSettings(false)}>
+        <TabIcon icon={MessageSquareCheck} />
         {en ? "Moderation" : "Moderasi"}
       </Button>
-      <Button aria-pressed={settingsOpen} variant={settingsOpen ? "default" : "outline"} onClick={() => showSettings(true)}>
+      <Button className="gap-1.5 whitespace-nowrap" aria-pressed={settingsOpen} variant={settingsOpen ? "default" : "outline"} onClick={() => showSettings(true)}>
+        <TabIcon icon={Settings} />
         {en ? "Settings" : "Pengaturan"}
       </Button>
     </div>
@@ -60,7 +67,7 @@ export function ModerationPanel({ summary, ...data }: ModerationData & { summary
       <div className="flex flex-wrap items-center gap-2">
         <SegmentedTabs group="comments-status" label={en ? "Comment status" : "Status komentar"} value={status}
           items={Object.entries({ all: "Semua", ...states }).map(([id, label]) => ({
-            id, label, href: "/admin/comments?status=" + id,
+            id, label, icon: statusIcons[id], href: "/admin/comments?status=" + id,
           }))} />
         {focus && <Button asChild variant="outline"><Link href="/admin/comments?status=all">Lihat semua komentar</Link></Button>}
       </div>
