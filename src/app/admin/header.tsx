@@ -1,7 +1,7 @@
 "use client";
 
 import * as Dialog from "@radix-ui/react-dialog";
-import { PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
+import { CheckCheck, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -15,7 +15,7 @@ import { request } from "./client";
 import { DataPopup } from "./data-controls";
 import { AdminNavigation, adminNavigation, isAdminLocation, type AdminAccess } from "./navigation";
 import { CommandPalette } from "./command-palette";
-import { NotificationItem } from "./notifications/item";
+import { NotificationItem, notificationIconButton } from "./notifications/item";
 import { EditProfileModal, type EditableProfile } from "./profile/edit-modal";
 import { useNotifications } from "./notifications/state";
 
@@ -98,9 +98,9 @@ export function DashboardHeader({ user, access, title, actions, children }: {
   const english = useDashboardEnglish();
   const [logoutError, setLogoutError] = useState("");
   const [loggingOut, setLoggingOut] = useState(false);
-  const { feed, error, mark, refresh } = useNotifications();
-  const unread = feed?.unread ?? access.notificationCount;
+  const { feed, unreadCount: unread, marking, error, mark, refresh } = useNotifications();
   const notifications = english ? "Notifications" : "Notifikasi";
+  const markAll = english ? "Mark all as read" : "Tandai semua dibaca";
   const profile = english ? "Profile" : "Profil";
   const language = english ? "Language" : "Bahasa";
   const signOut = english ? "Sign out" : "Keluar";
@@ -128,7 +128,7 @@ export function DashboardHeader({ user, access, title, actions, children }: {
   };
   const heading = translations[title]?.[Number(english)] ?? title;
   const parent = adminNavigation(access).flatMap(({ links }) => links)
-    .find(({ href }) => href !== "/admin" && href !== path && isAdminLocation(path, href));
+    .find(({ href }) => href !== "/admin" && href !== path && path !== "/dashboard/notifikasi" && isAdminLocation(path, href));
   const info = descriptions[title]?.[Number(english)];
   const compactLabel = sidebarCompact ? (english ? "Expand sidebar" : "Lebarkan sidebar") : (english ? "Collapse sidebar" : "Ciutkan sidebar");
   const account = (iconOnly: boolean, onNavigate?: () => void) => <div className="dashboard-sidebar-account">
@@ -211,30 +211,35 @@ export function DashboardHeader({ user, access, title, actions, children }: {
           ))}
         </>}</DataPopup>
         <ThemeToggle testId="admin-theme-button" locale={english ? "en" : "id"} className={`inline-flex shrink-0 items-center focus-visible:outline-focus ${control}`} />
-        <DataPopup testId="admin-notifications-button" label={unread ? `${notifications} (${unread})` : notifications} triggerClass={control} triggerContent={<>
+        <DataPopup notificationPanel testId="admin-notifications-button" label={unread ? `${notifications} (${unread})` : notifications} triggerClass={control} triggerContent={<>
           <Icon name="bell" />
           {unread > 0 && <span className="absolute right-0.5 top-0.5 min-w-4 rounded-full bg-accent px-1 text-[10px] font-bold leading-4 text-[var(--color-on-accent)]">
             {unread > 99 ? "99+" : unread}
           </span>}
         </>}>{(close) => <>
-          <h2 className="border-b border-rule px-2 pb-2 text-base font-bold">{notifications}</h2>
-          <LoadState loading={!error && !feed} error={error && (english ? "Unable to load notifications." : error)}
-            retry={refresh} empty={feed?.items.length === 0 ? (english ? "No notifications yet." : "Belum ada notifikasi.") : undefined} />
-          {!!feed?.items.length && <ul className="max-h-[50dvh] divide-y divide-rule overflow-auto">
-            {feed.items.slice(0, 5).map((item) => <li key={item.id}>
-              <button className="block w-full rounded-lg p-2 text-left hover:bg-paper focus-visible:-outline-offset-2 focus-visible:outline-focus"
-                type="button" onClick={() => {
-                  close();
-                  if (item.unread) void mark(item.id, true).then(() => router.push(item.href));
-                  else router.push(item.href);
-                }}>
-                <NotificationItem item={item} english={english} />
-              </button>
-            </li>)}
+          <div className="flex items-center justify-between border-b border-rule px-4 py-3">
+            <h2 className="text-base font-bold">{notifications}</h2>
+            <button type="button" className={notificationIconButton} aria-label={markAll} title={markAll}
+              disabled={!unread || marking} onClick={() => void mark()}><CheckCheck size={18} aria-hidden="true" /></button>
+          </div>
+          {(!feed || !feed.items.length) && <div className="px-4 py-2">
+            <LoadState loading={!error && !feed} error={error || undefined} retry={refresh}
+              empty={feed?.items.length === 0 ? (english ? "No notifications." : "Tidak ada notifikasi") : undefined} />
+          </div>}
+          {!!feed?.items.length && <ul className="divide-y divide-rule [@media(max-height:540px)]:[&>li:nth-child(5)]:hidden [@media(max-height:460px)]:[&>li:nth-child(4)]:hidden [@media(max-height:385px)]:[&>li:nth-child(3)]:hidden">
+            {feed.items.slice(0, 5).map(item => <NotificationItem key={item.id} item={item} english={english} compact marking={marking}
+              onMark={item => void mark(item.id)} onOpen={async item => {
+                if (item.unread && !await mark(item.id)) return;
+                close();
+                router.push(item.href);
+              }} />)}
           </ul>}
-          <Button asChild variant="outline" className="mt-2 w-full rounded-full">
-            <Link href="/admin/notifications" onClick={close}>{english ? "View all" : "Lihat semua"}</Link>
-          </Button>
+          <div className="border-t border-rule px-3 py-2.5">
+            <Link href="/dashboard/notifikasi" prefetch={false} onClick={close}
+              className="block rounded-lg px-3 py-2 text-center font-semibold text-accent hover:bg-ui-surface-2 focus-visible:outline-focus">
+              {english ? "View all" : "Lihat semua"}
+            </Link>
+          </div>
         </>}</DataPopup>
         <DataPopup testId="admin-profile-button" label={profile} triggerClass={control} triggerContent={<Avatar name={user.name} url={user.avatarUrl} className="size-9 text-xs" />}>{(close) => <>
           <div className="mb-2 border-b border-rule px-3 pb-3 pt-1">

@@ -86,16 +86,16 @@ async function ArticleCollection({ actor, params, filter, view }: {
     <TabPanel group="posts-status" value={trash ? "trash" : filter.status ?? ""}>
     <PostFilters filterFormKey={[trash, filter.status, filter.categoryId, filter.authorId, filter.language, filter.permalink].join(":")}
       activeFilters={activeFilters} q={filter.q} sort={filter.sort} view={view} canCreate={hasPermission(actor, "post:create")}>
-      <label>Status<SingleSelect className="mt-1 block min-w-0" name="status" aria-label="Status" defaultValue={filter.status ?? ""}><option value="">Semua</option>
+      <label className="grid gap-1.5 text-xs font-medium text-muted">Status<SingleSelect variant="surface" className="grid min-w-0 font-medium" name="status" aria-label="Status" defaultValue={filter.status ?? ""}><option value="">Semua</option>
         {Object.entries({ draft: "Draf", scheduled: "Terjadwal", published: "Terbit", archived: "Arsip" }).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
       </SingleSelect></label>
-      <label>Kategori<SingleSelect className="mt-1 block min-w-0" name="categoryId" aria-label="Kategori"
+      <label className="grid gap-1.5 text-xs font-medium text-muted">Kategori<SingleSelect variant="surface" className="grid min-w-0 font-medium" name="categoryId" aria-label="Kategori"
         searchable defaultValue={filter.categoryId ?? ""}><option value="">Semua</option>
         {cats.map((category) => <option key={category.id} value={category.id}>{"name" in category ? category.name : ""}</option>)}</SingleSelect></label>
-      <label>Penulis<SingleSelect className="mt-1 block min-w-0" name="authorId" aria-label="Penulis"
+      <label className="grid gap-1.5 text-xs font-medium text-muted">Penulis<SingleSelect variant="surface" className="grid min-w-0 font-medium" name="authorId" aria-label="Penulis"
         searchable defaultValue={filter.authorId ?? ""}><option value="">Semua</option>
         {authors.map((user) => <option key={user.id} value={user.id}>{user.name}</option>)}</SingleSelect></label>
-      <label>Bahasa<SingleSelect className="mt-1 block min-w-0" name="language" aria-label="Bahasa" defaultValue={filter.language ?? ""}><option value="">Semua</option>
+      <label className="grid gap-1.5 text-xs font-medium text-muted">Bahasa<SingleSelect variant="surface" className="grid min-w-0 font-medium" name="language" aria-label="Bahasa" defaultValue={filter.language ?? ""}><option value="">Semua</option>
         <option value="id">Indonesia</option><option value="en">English</option></SingleSelect></label>
     </PostFilters>
     {(filter.tagId || filter.seriesId) && <Button asChild variant="outline">

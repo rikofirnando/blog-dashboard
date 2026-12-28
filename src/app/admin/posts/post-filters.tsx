@@ -72,9 +72,9 @@ export function PostFilters({ children, filterFormKey, q, sort, view, canCreate,
           const value = search.current?.value ?? "";
           update({ view: layout, q: value });
         }} />
-        <DataPopup label="Filter" icon="filter" triggerClass={collectionToolbarOutline} sheet>{(close) => <form key={filterFormKey} className="space-y-3" onSubmit={(event) => apply(event, close)}>
+        <DataPopup label="Filter" icon="filter" triggerClass={collectionToolbarOutline} sheet fitContent testId="posts-filter-trigger">{(close) => <form key={filterFormKey} className="space-y-3" onSubmit={(event) => apply(event, close)}>
           {children}
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2 border-t border-rule pt-3">
             <Button variant="ghost" onClick={() => {
               update({ status: "", categoryId: "", tagId: "", seriesId: "", authorId: "", language: "", permalink: "", q: search.current?.value ?? "" });
               close();

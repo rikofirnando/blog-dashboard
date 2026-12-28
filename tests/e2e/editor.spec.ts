@@ -663,7 +663,12 @@ test("badge Artikel dan Sampah sinkron setelah menghapus dan memulihkan satu art
   await openTrash();
   await expect(page.getByRole("heading", { name: "Sampah artikel" })).toBeVisible();
   await expectCounts(afterDelete);
-  const actions = page.getByTestId("trash-bulk-actions").getByRole("button");
+  const trashBar = page.getByTestId("trash-bulk-actions");
+  await page.getByRole("button", { name: "Grid layout" }).click();
+  await expect(trashBar.locator(":scope > div > :first-child").getByRole("checkbox", { name: "Pilih Semua" })).toBeVisible();
+  await page.getByRole("button", { name: "List layout" }).click();
+  await expect(trashBar.getByRole("checkbox")).toHaveCount(0);
+  const actions = trashBar.getByRole("button");
   await expect(actions).toHaveText(["Pulihkan terpilih", "Hapus terpilih", "Hapus semua"]);
   await expect(actions.nth(0)).toBeDisabled();
   await expect(actions.nth(1)).toBeDisabled();
@@ -1173,7 +1178,7 @@ test("Pustaka media membuka PDF inline dan mempertahankan bingkai seleksi", asyn
     const trashed = await page.request.patch(endpoint, { headers: originHeader, data: { ids: [id], action: "trash" } });
     expect(trashed.ok()).toBeTruthy();
     await page.goto("/admin/media");
-    await page.getByRole("button", { name: "Sampah", exact: true }).click();
+    await page.getByRole("tab", { name: /^(?:Sampah|Trash)(?: |$)/ }).click();
     await expect(filenameButton).toBeVisible();
     expect(await appearance(bar)).toEqual(unchecked);
     await select.click();
@@ -1223,11 +1228,11 @@ test("Pustaka media mengelola seleksi, Undo, dan Trash", async ({ page }) => {
   await page.getByRole("button", { name: "Ya, Hapus", exact: true }).click();
   await expect(item).toHaveCount(0, { timeout: 6500 });
   await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeHidden();
-  await page.getByRole("button", { name: "Trash", exact: true }).click();
+  await page.getByRole("tab", { name: /^(?:Sampah|Trash)(?: |$)/ }).click();
   await item.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Pulihkan", exact: true }).click();
   await expect(item).toHaveCount(0);
-  await page.getByRole("button", { name: "Pustaka", exact: true }).click();
+  await page.getByRole("tab", { name: /^(?:Gambar|Images)(?: |$)/ }).click();
   await expect(item).toBeVisible();
 
   const image = await sharp({ create: { width: 37, height: 23, channels: 3, background: "navy" } }).webp().toBuffer();

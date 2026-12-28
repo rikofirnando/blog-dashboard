@@ -38,7 +38,10 @@ const config: NextConfig = {
     ];
   },
   async rewrites() {
-    return [{ source: "/:permalink([a-z0-9-]+).html", destination: "/p/:permalink" }];
+    return [
+      { source: "/dashboard/notifikasi", destination: "/admin/notifications" },
+      { source: "/:permalink([a-z0-9-]+).html", destination: "/p/:permalink" },
+    ];
   },
   async headers() {
     return [
@@ -49,7 +52,7 @@ const config: NextConfig = {
         missing: [{ type: "query", key: "download", value: "1" }],
         headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }],
       },
-      ...["/login", "/register", "/admin/:path*", "/api/admin/:path*", "/api/auth/:path*"].map((source) => ({
+      ...["/login", "/register", "/admin/:path*", "/dashboard/notifikasi", "/api/admin/:path*", "/api/auth/:path*"].map((source) => ({
         source, headers: [...adminHeaders, noIndex, ...(process.env.NODE_ENV === "production" ? [reportOnlyCsp] : [])],
       })),
       ...["/latihan/:path*", "/api/internal/:path*"].map((source) => ({

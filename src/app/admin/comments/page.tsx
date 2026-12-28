@@ -23,6 +23,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
         <dl><dt className="flex items-center gap-2 text-sm text-muted"><Icon name={icon} />{status ? <Link href={`?status=${status}`} className="hover:underline focus-visible:outline-focus">{label}</Link> : label}</dt>
         <dd className="mt-2 text-2xl font-bold text-accent">{total}</dd></dl>
       </Card>)}
-    </div>} total={totals.reduce((sum, row) => sum + row.total, 0)} key={`${filters.status}-${filters.page}-${filters.focus ?? ""}`} rows={rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }))} settings={settings} {...filters} offset={offset} hasNext={hasNext} />
+    </div>} total={totals.reduce((sum, row) => sum + row.total, 0)} rows={rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }))} settings={settings} {...filters} offset={offset} hasNext={hasNext} />
   </Workspace>;
 }

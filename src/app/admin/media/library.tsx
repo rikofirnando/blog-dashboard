@@ -16,7 +16,7 @@ import { CollectionError, CollectionLoading, LoadState } from "../ui/feedback";
 import { SegmentedTabs, TabPanel } from "../ui/animated-tabs";
 import { CollectionTable, FilterChips } from "../ui/list";
 import { useDashboardEnglish } from "../language";
-import { RotateCcw, Search } from "lucide-react";
+import { RotateCcw, Search, Trash2 } from "lucide-react";
 import { ApiError, dateLabel, field, request } from "../client";
 import { useUndoDelete } from "../undo-delete";
 import { useConfirmDelete } from "../confirm-delete";
@@ -116,6 +116,7 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
   const en = useDashboardEnglish();
   const focusReturn = useRef<HTMLElement | null>(null);
   const [summary, setSummary] = useState<Summary>([]);
+  const [trashCount, setTrashCount] = useState<number>();
   const [detailPlaying, setDetailPlaying] = useState(false);
   const [detailNotice, setDetailNotice] = useState("");
   const [q, setQuery] = useState("");
@@ -159,14 +160,16 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
         const items = await response.json() as LibraryItem[];
         if (!controller.signal.aborted) {
           setResult({ key, items, total: Number(response.headers.get("X-Total-Count") ?? items.length) });
-          setSummary(JSON.parse(response.headers.get("X-Media-Totals") ?? "[]") as Summary);
+          const totals = JSON.parse(response.headers.get("X-Media-Totals") ?? "[]") as Summary;
+          if (trash) setTrashCount(totals.reduce((sum, entry) => sum + entry.count, 0));
+          else setSummary(totals);
         }
       } catch (error) {
         if (!controller.signal.aborted) setResult({ key, items: [], total: 0, error: (error as Error).message });
       }
     }, 180);
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [key, query]);
+  }, [key, query, trash]);
 
   async function add(files: File[]) {
     if (!files.length || uploading.current) return;
@@ -276,6 +279,7 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
       setHidden([]);
       setAllSelected(false);
       setSelected([...failed.map(({ id }) => id), ...ids.slice(done)]);
+      if (!trash) setTrashCount(undefined);
       setPage(1);
       reload((value) => value + 1);
       setBusy(false);
@@ -325,7 +329,7 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
 
   const canEdit = (item: { uploaderId?: string | null }) => !trash && upload && (superAdmin || item.uploaderId === actorId);
   const resetSelection = () => { setSelected([]); setAllSelected(false); };
-  const selectAll = <SelectAll label={view === "grid" && !en ? "Pilih Semua" : "Select All"} checked={allSelected} partial={!!selected.length} disabled={locked || (!items.length && !selected.length)}
+  const selectAll = <SelectAll label={(view === "grid" || trash) && !en ? "Pilih Semua" : "Select All"} checked={allSelected} partial={!!selected.length} disabled={locked || (!items.length && !selected.length)}
     onChange={() => allSelected ? resetSelection() : void selectMatching()} />;
   const groups = categories.map(([key, label, icon]) => ({
     key, label, icon, rows: items.filter((item) => (item.kind === "image" && item.isCover ? "cover" : item.kind) === key),
@@ -339,6 +343,13 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
         setSelected((previous) => checked ? previous.filter((id) => !ids.includes(id)) : [...new Set([...previous, ...ids])]);
       }} />;
   }
+  const englishKinds = { "": "All", image: "Images", cover: "Covers", video: "Video", file: "Documents", audio: "Audio" };
+  const selectByType = view === "list" && <DataPopup label={en ? "Select by type" : "Pilih per jenis"} icon="list" alignStart
+    triggerClass={bulkButtonClass} disabled={locked || !visibleGroups.length}>
+    {() => <div className="grid gap-2">{visibleGroups.map(({ key, label, rows }) => <label key={key} className="flex min-h-11 items-center gap-2">
+      {groupControl(rows.map(({ id }) => id), label)}{en ? englishKinds[key] : label}
+    </label>)}</div>}
+  </DataPopup>;
   const actions = (item: LibraryItem) => <div className="flex flex-wrap gap-0.5 max-md:[&_button]:min-h-11 max-md:[&_button]:min-w-11">
     <RowAction icon="preview" label={"Pratinjau " + name(item)} disabled={locked} onClick={() => void open(item.id)} />
     <RowAction icon="copy" label={"Salin URL " + name(item)} disabled={!item.url} onClick={() => void copy(item)} />
@@ -348,7 +359,14 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
   </div>;
 
   const tabs = [["", "Semua", "folder"], ...categories] as const;
-  const englishKinds = { "": "All", image: "Images", cover: "Covers", video: "Video", file: "Documents", audio: "Audio" };
+  const activeTab = trash ? "trash" : kind;
+  function selectTab(id: string) {
+    if (id === "trash" && trash) return;
+    setTrash(id === "trash");
+    if (id !== "trash") setKind(id);
+    setPage(1);
+    resetSelection();
+  }
   const ordered = items;
   const hasFilters = Boolean(q.trim() || kind || (orphan && !trash));
   const orphanLabel = en ? "Unreferenced for more than 30 days" : "Tanpa referensi >30 hari";
@@ -361,19 +379,23 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
   const next = currentIndex >= 0 ? ordered[currentIndex + 1] : undefined;
 
   return <div className="min-w-0 space-y-4">
-    <SegmentedTabs group="media-kind" label={en ? "Media type" : "Jenis media"} value={kind} disabled={locked}
-      items={tabs.map(([id, label, icon]) => {
+    <SegmentedTabs group="media-kind" label={en ? "Media type" : "Jenis media"} value={activeTab} disabled={locked}
+      items={[...tabs.map(([id, label, icon]) => {
         const totals = summary.filter((entry) => !id || entry.kind === id);
         const count = totals.reduce((sum, entry) => sum + entry.count, 0);
         const bytes = totals.reduce((sum, entry) => sum + entry.bytes, 0);
         return {
           id, testId: `media-type-${id || "all"}-button`,
-          onSelect: () => { setKind(id); setPage(1); resetSelection(); },
+          onSelect: () => selectTab(id),
           label: <><Icon name={icon} />{en ? englishKinds[id] : label}
-            {summary.length > 0 && id !== "cover" && <span className="text-xs font-normal text-muted">{dashboardNumber.format(count)} · {mediaSize(bytes)}</span>}</>,
+            {summary.length > 0 && id !== "cover" && <span className="text-xs font-normal tabular-nums text-muted">{dashboardNumber.format(count)} · {mediaSize(bytes)}</span>}</>,
         };
-      })} />
-    <TabPanel group="media-kind" value={kind} transitionKey={`${trash}:${kind}`} ready={!!current}>
+      }), ...(remove ? [{
+        id: "trash", testId: "media-trash-tab", count: trashCount,
+        label: <><Trash2 size={16} strokeWidth={1.8} className="shrink-0" aria-hidden="true" />{en ? "Trash" : "Sampah"}</>,
+        onSelect: () => selectTab("trash"),
+      }] : [])]} />
+    <TabPanel group="media-kind" value={activeTab} transitionKey={`${trash}:${kind}`} ready={!!current}>
     <div className="flex flex-wrap items-center justify-between gap-3">
       <label className="relative min-w-0 max-w-sm flex-1 basis-48">
         <span className="sr-only">{en ? "Search media" : "Cari media"}</span>
@@ -399,11 +421,11 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
             const values = new FormData(event.currentTarget);
             apply(String(values.get("kind") ?? ""), values.has("orphan"));
           }}>
-            <label className="block">Jenis media<SingleSelect className="mt-1 block min-w-0" name="kind" defaultValue={kind}>
+            <label className="grid gap-1.5 text-xs font-medium text-muted">Jenis media<SingleSelect variant="surface" className="grid min-w-0 font-semibold" name="kind" defaultValue={kind}>
               {([["", "Semua"], ...categories] as const).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </SingleSelect></label>
             {!trash && <label className="flex items-center gap-2"><input type="checkbox" name="orphan" defaultChecked={orphan} /> Tanpa referensi &gt;30 hari</label>}
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-wrap justify-end gap-2 border-t border-rule pt-3">
               <Button variant="ghost" onClick={() => apply("", false)}>Reset</Button><Button type="submit">Terapkan</Button>
             </div>
           </form>;
@@ -411,9 +433,6 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
         <SortMenu value={sort} options={mediaSortOptions} disabled={locked} onChange={(value) => {
           setSort(value); setPage(1); resetSelection();
         }} />
-        {remove && <Button variant="outline" className={collectionToolbarOutline} disabled={locked} onClick={() => {
-          setTrash(!trash); setPage(1); resetSelection();
-        }}>{trash ? (en ? "Library" : "Pustaka") : (en ? "Trash" : "Sampah")}</Button>}
         {upload && !trash && <Button className={collectionToolbarButton} disabled={locked || progress !== undefined} onClick={() => { setError(""); setUploadOpen(true); }}>
           <Icon name="plus" />{en ? "Upload media" : "Unggah media"}
         </Button>}
@@ -424,13 +443,8 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
     {error && !detail && !uploadOpen && <p role="alert" className="break-words text-[var(--ui-danger)]">{error}</p>}
     <BulkActionBar testId="media-bulk-bar" count={Math.max(0, (current?.total ?? 0) - hidden.length)}>
       {remove && <>
-        {view === "grid" && <GridSelectAll>{selectAll}</GridSelectAll>}
-        {view === "list" && <DataPopup label={en ? "Select by type" : "Pilih per jenis"} icon="list" alignStart
-          triggerClass={bulkButtonClass} disabled={locked || !visibleGroups.length}>
-          {() => <div className="grid gap-2">{visibleGroups.map(({ key, label, rows }) => <label key={key} className="flex min-h-11 items-center gap-2">
-            {groupControl(rows.map(({ id }) => id), label)}{en ? englishKinds[key] : label}
-          </label>)}</div>}
-        </DataPopup>}
+        {(view === "grid" || trash) && <GridSelectAll>{selectAll}</GridSelectAll>}
+        {!trash && selectByType}
         {trash && <Button variant="outline" className={bulkButtonClass} data-testid="media-restore-selected-button"
           disabled={locked || !selected.length} onClick={() => void runBatch(selected, "restore")}>
           <RotateCcw size={16} strokeWidth={1.8} aria-hidden="true" />{en ? "Restore" : "Pulihkan"}
@@ -438,6 +452,7 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
         <DeleteActions showDeleteAll deleteAllTestId="media-delete-all-button" count={selected.length} disabled={locked}
           empty={!current?.total} permanent={trash} total={current?.total} itemLabel="media" reserveCount
           onSelected={() => queue(selected, trash, true)} onAll={() => void selectMatching(true)} />
+        {trash && selectByType}
       </>}
     </BulkActionBar>
     {busy && <p role="status" className="text-muted">{en ? "Processing media…" : "Memproses media…"}</p>}
@@ -460,7 +475,7 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
         {items.some(item => item.mimeType === "application/pdf") && <Script src="/media-page-size.js" defer />}
         <CollectionTable label={en ? "Media library" : "Pustaka media"}>
           <thead role="rowgroup"><tr role="row">
-            {remove && <th scope="col" aria-label={en ? "Selection" : "Seleksi"}>{selectAll}</th>}
+            {remove && <th scope="col" aria-label={en ? "Selection" : "Seleksi"}>{!trash && selectAll}</th>}
             <TableHeading icon="articles">{en ? "File name" : "Nama file"}</TableHeading>
             <TableHeading icon="calendar">{en ? "Created" : "Dibuat"}</TableHeading>
             <TableHeading icon="folder">{en ? "Type" : "Tipe"}</TableHeading>

@@ -19,7 +19,7 @@ import { GET as listMedia, POST as uploadMedia } from "../../src/app/api/admin/m
 import { DELETE as deleteMedia, GET as readMedia } from "../../src/app/api/admin/media/[id]/route";
 import { HEAD as tusHead, PATCH as tusPatch, POST as tusCreate } from "../../src/app/api/admin/uploads/[[...upload]]/route";
 import { GET as deliver } from "../../src/app/uploads/[...path]/route";
-import { GET as notifications } from "../../src/app/api/admin/notifications/route";
+import { GET as notifications, PATCH as markNotifications } from "../../src/app/api/admin/notifications/route";
 import { POST as scheduler } from "../../src/app/api/admin/scheduler/route";
 import { POST as schedulerSocial } from "../../src/app/api/admin/scheduler/social/route";
 import { getDb, getPool } from "../../src/db/client";
@@ -423,6 +423,41 @@ describe("Scheduler publikasi dan sosial", () => {
       expect.objectContaining({ kind: "published", rule: "Pagi", airingAt: expect.any(String), unread: true }),
       expect.objectContaining({ kind: "scheduled", rule: "Pagi", airingAt: task.dueAt, unread: true }),
     ]);
+  });
+
+  it("membatasi feed lonceng, mengurutkannya menurut waktu, dan menyimpan status baca per akun", async () => {
+    const article = await newPost();
+    const firstAccount = await account(["post:read"]);
+    const secondAccount = await account(["post:read"]);
+    const rows = await getDb().insert(dashboardNotifications).values(
+      [6, 1, 5, 4, 3, 2].map(day => ({
+        kind: "scheduled" as const,
+        title: `Notifikasi feed ${day}`,
+        postId: article.id,
+        createdAt: new Date(Date.UTC(2099, 0, day)),
+      })),
+    ).returning({ id: dashboardNotifications.id });
+    const endpoint = "/api/admin/notifications";
+    const load = async (cookie = firstAccount) => {
+      const response = await notifications(request(endpoint + "?limit=5", "GET", undefined, cookie), undefined);
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+    const mark = (body: object) => markNotifications(request(endpoint, "PATCH", body, firstAccount), undefined);
+
+    const recent = await load();
+    expect(recent.items.map((item: { title: string }) => item.title)).toEqual(
+      [6, 5, 4, 3, 2].map(day => `Notifikasi feed ${day}`),
+    );
+    expect(recent.next).toBeNull();
+    expect((await mark({ id: String(rows[0].id) })).status).toBe(200);
+    const single = await load();
+    expect(single.unread).toBe(recent.unread - 1);
+    expect(single.items[0].unread).toBe(false);
+    expect(single.items[1].unread).toBe(true);
+    expect((await mark({ all: true })).status).toBe(200);
+    expect((await load()).unread).toBe(0);
+    expect((await load(secondAccount)).items[0].unread).toBe(true);
   });
 
   it("mengirim satu payload webhook terautentikasi untuk beberapa platform", async () => {

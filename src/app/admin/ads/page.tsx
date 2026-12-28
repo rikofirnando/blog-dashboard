@@ -11,9 +11,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ f
   if (!hasManagementPermission(actor, "ads:manage")) notFound();
   const params = await searchParams;
   const { focus, page } = inboxQuery.catch({ page: 1 }).parse(params);
-  const requestsTab = Boolean(focus || params.tab === "requests");
+  const view = focus || params.tab === "requests" ? "requests" : params.tab === "slots" ? "slots" : "banner";
   const [workspace, requests] = await Promise.all([adsWorkspace(), inboxEntries("ad_request", page, focus)]);
   return <Workspace actor={actor} title="Iklan">
-    <AdsPanel key={focus ?? String(requestsTab)} {...workspace} requests={requests} requestsTab={requestsTab} requestPage={page} focus={focus} canUpload={hasPermission(actor, "media:upload")} />
+    <AdsPanel {...workspace} requests={requests} view={view} requestPage={page} focus={focus} canUpload={hasPermission(actor, "media:upload")} />
   </Workspace>;
 }

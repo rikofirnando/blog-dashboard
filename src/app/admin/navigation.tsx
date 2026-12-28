@@ -56,6 +56,7 @@ export function adminNavigation(access: AdminAccess) {
 }
 
 export function isAdminLocation(path: string, href: string) {
+  if (path === "/dashboard/notifikasi") path = "/admin/notifications";
   return path === href || (href !== "/admin" && path.startsWith(href + "/"));
 }
 

@@ -5,7 +5,7 @@ import { useDashboardEnglish } from "../language";
 import { LoadState, toast } from "../ui/feedback";
 import { Action } from "../ui/controls";
 import { Dropzone } from "../ui/dropzone";
-import { AnimatedTabs, TabPanel } from "../ui/animated-tabs";
+import { SegmentedTabs, TabPanel } from "../ui/animated-tabs";
 import { CollectionTable } from "../ui/list";
 import { MetricCard } from "../ui/summary";
 import { BannerPerformance } from "./performance";
@@ -237,12 +237,11 @@ function BannerForm({ banner, previews, categories, canUpload, busy, save }: {
   </form>;
 }
 
-export function AdsPanel({ initial: ads, trash, revision, canUpload, serverNow, stats, categories, previews, requests, requestsTab, requestPage, focus }: {
-  revision: string; trash: (Banner & { deletedAt: string })[]; initial: AdSettings; canUpload: boolean; serverNow: number; stats: AdStats; categories: Category[]; previews: Record<string, string | undefined>; requests: Parameters<typeof SubmissionInbox>[0]["inbox"]; requestsTab: boolean; requestPage: number; focus?: string;
+export function AdsPanel({ initial: ads, trash, revision, canUpload, serverNow, stats, categories, previews, requests, view, requestPage, focus }: {
+  revision: string; trash: (Banner & { deletedAt: string })[]; initial: AdSettings; canUpload: boolean; serverNow: number; stats: AdStats; categories: Category[]; previews: Record<string, string | undefined>; requests: Parameters<typeof SubmissionInbox>[0]["inbox"]; view: "banner" | "requests" | "slots"; requestPage: number; focus?: string;
 }) {
   const router = useRouter();
   const { confirmDelete, confirmation } = useConfirmDelete();
-  const [view, setView] = useState<"banner" | "requests" | "slots">(requestsTab ? "requests" : "banner");
   const en = useDashboardEnglish();
   const [refreshing, startRefresh] = useTransition();
   const refresh = () => startRefresh(() => router.refresh());
@@ -307,14 +306,18 @@ export function AdsPanel({ initial: ads, trash, revision, canUpload, serverNow, 
   const totals = summarizePerformance(performanceRows);
   const percentage = (ctr: number) => ctr.toLocaleString("id-ID", { style: "percent", maximumFractionDigits: 2 });
 
+  const requestParams = new URLSearchParams({ tab: "requests" });
+  if (requestPage > 1) requestParams.set("page", String(requestPage));
+  if (focus) requestParams.set("focus", focus);
+
   return <div className="space-y-4">
     {confirmation}
-    <AnimatedTabs group="ads-view" label={en ? "Advertising" : "Iklan"} value={view} items={([
+    <SegmentedTabs group="ads-view" label={en ? "Advertising" : "Iklan"} value={view} items={([
       { id: "banner", label: "Banner" }, { id: "requests", label: en ? "Requests" : "Pengajuan", count: requests.newCount },
       { id: "slots", label: en ? "Slot settings" : "Pengaturan slot" },
-    ] as const).map(item => ({ ...item, onSelect: () => setView(item.id) }))} />
+    ] as const).map(item => ({ ...item, href: item.id === "requests" ? `/admin/ads?${requestParams}` : `/admin/ads?tab=${item.id}`, prefetch: false }))} />
     <TabPanel group="ads-view" value={view}>
-    {view === "requests" && <SubmissionInbox inbox={requests} page={requestPage} ad focus={focus} onBanner={(entry: InboxRow) => {
+    {view === "requests" && <SubmissionInbox key={focus} inbox={requests} page={requestPage} ad focus={focus} onBanner={(entry: InboxRow) => {
       setFeedback("");
       setEditing({ name: entry.name, position: readAdPositions(entry.positions, entry.category)[0] });
     }} />}

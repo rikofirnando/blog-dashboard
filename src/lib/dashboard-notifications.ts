@@ -7,6 +7,7 @@ const notificationId = z.string().regex(/^[1-9]\d{0,18}$/)
 export const notificationTypes = ["registration", "feedback", "ad_request", "comment", "security"] as const;
 export const notificationQuery = z.object({
   before: notificationId.optional(),
+  limit: z.literal("5").optional(),
   unread: z.enum(["true", "false"]).default("false"),
   type: z.enum(notificationTypes).optional(),
   q: z.string().trim().max(100).optional(),

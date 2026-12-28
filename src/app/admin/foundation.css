@@ -437,11 +437,14 @@
     inset: auto 0 0 !important;
     width: 100%;
     max-width: none;
-    max-height: 85dvh !important;
     border-radius: var(--ui-radius-modal) var(--ui-radius-modal) 0 0;
     padding: 1rem 1rem max(1rem, env(safe-area-inset-bottom));
   }
+  .ui-popup[data-sheet]:not([data-fit-content]) { max-height: 85dvh !important; }
   .ui-popup[data-sheet]::backdrop { background: var(--ui-overlay); }
+}
+@media (height < 520px) {
+  .ui-popup[data-fit-content] { max-height: calc(100dvh - 2rem); overflow-y: auto; }
 }
 @supports (backdrop-filter: blur(12px)) {
   .ui-bulk { background-color: color-mix(in srgb, var(--ui-surface) 80%, transparent); }

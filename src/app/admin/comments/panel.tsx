@@ -27,16 +27,50 @@ import { ModerationSettings } from "./settings";
 import { SearchBox } from "../ui/list";
 import { CollectionTable } from "../ui/list";
 import { LoadState } from "../ui/feedback";
+import { SegmentedTabs, TabPanel } from "../ui/animated-tabs";
 
 type Row = {
   id: string; title: string; permalink: string; name: string; email: string | null; body: string;
   createdAt: string; parentId: string | null; replies: number; status: string;
 };
 
-export function ModerationPanel({ rows, settings, status, page, offset, hasNext, focus, total, summary }: {
-  summary: React.ReactNode;
+type ModerationData = {
   total: number; rows: Row[]; settings: CommentSettings; status: string; focus?: string; page: number; offset: number; hasNext: boolean;
-}) {
+};
+
+export function ModerationPanel({ summary, ...data }: ModerationData & { summary: React.ReactNode }) {
+  const en = useDashboardEnglish();
+  const { status, page, focus } = data;
+  const routeKey = `${status}-${page}-${focus ?? ""}`;
+  const [mode, setMode] = useState({ routeKey, settingsOpen: false });
+  const settingsOpen = mode.routeKey === routeKey && mode.settingsOpen;
+  const showSettings = (open: boolean) => setMode({ routeKey, settingsOpen: open });
+
+  return <>
+    <div role="group" aria-label={en ? "Comments view" : "Tampilan komentar"} className="flex flex-wrap gap-2">
+      <Button aria-pressed={!settingsOpen} variant={settingsOpen ? "outline" : "default"} onClick={() => showSettings(false)}>
+        {en ? "Moderation" : "Moderasi"}
+      </Button>
+      <Button aria-pressed={settingsOpen} variant={settingsOpen ? "default" : "outline"} onClick={() => showSettings(true)}>
+        {en ? "Settings" : "Pengaturan"}
+      </Button>
+    </div>
+    <div hidden={settingsOpen} className="min-w-0 space-y-4">
+      {summary}
+      <div className="flex flex-wrap items-center gap-2">
+        <SegmentedTabs group="comments-status" label={en ? "Comment status" : "Status komentar"} value={status}
+          items={Object.entries({ all: "Semua", ...states }).map(([id, label]) => ({
+            id, label, href: "/admin/comments?status=" + id,
+          }))} />
+        {focus && <Button asChild variant="outline"><Link href="/admin/comments?status=all">Lihat semua komentar</Link></Button>}
+      </div>
+    </div>
+    <ModerationContent key={routeKey} {...data} settingsOpen={settingsOpen} />
+  </>;
+}
+
+function ModerationContent({ rows, settings, status, page, offset, hasNext, focus, total, settingsOpen }:
+  ModerationData & { settingsOpen: boolean }) {
   const router = useRouter();
   const en = useDashboardEnglish();
   useEffect(() => {
@@ -53,7 +87,6 @@ export function ModerationPanel({ rows, settings, status, page, offset, hasNext,
   const [error, setError] = useState("");
 
   const { confirmDelete, confirmation } = useConfirmDelete();
-  const [settingsOpen, showSettings] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const term = query.trim().toLowerCase();
@@ -104,28 +137,13 @@ export function ModerationPanel({ rows, settings, status, page, offset, hasNext,
   }
 
   return <>
-    <div role="group" aria-label={en ? "Comments view" : "Tampilan komentar"} className="flex flex-wrap gap-2">
-      <Button aria-pressed={!settingsOpen} variant={settingsOpen ? "outline" : "default"} onClick={() => showSettings(false)}>
-        {en ? "Moderation" : "Moderasi"}
-      </Button>
-      <Button aria-pressed={settingsOpen} variant={settingsOpen ? "default" : "outline"} onClick={() => showSettings(true)}>
-        {en ? "Settings" : "Pengaturan"}
-      </Button>
-    </div>
     {confirmation}
     {error && <p role="alert" className="text-sm text-[var(--color-danger)]">{error}</p>}
     <section hidden={!settingsOpen}>
       <ModerationSettings settings={settings} disabled={locked} save={save} />
     </section>
     <section hidden={settingsOpen} className="min-w-0 space-y-4" aria-busy={locked}>
-    {summary}
-    <nav aria-label="Status komentar" className="flex flex-wrap gap-2">
-      {focus && <Button asChild variant="outline"><Link href="/admin/comments?status=all">Lihat semua komentar</Link></Button>}
-      {Object.entries({ all: "Semua", ...states }).map(([key, label]) => <Button key={key} asChild variant="outline"
-        className={`rounded-full ${status === key ? "border-accent text-accent" : ""}`}>
-        <Link aria-current={key === status ? "page" : undefined} href={"/admin/comments?status=" + key}>{label}</Link>
-      </Button>)}
-    </nav>
+    <TabPanel group="comments-status" value={status}>
     <SearchBox label={en ? "Search this page" : "Cari di halaman ini"} placeholder={en ? "Name, comment or article" : "Nama, komentar, atau artikel"} inputRef={searchInput} testId="comments-search-input"
       onSearch={(value) => { setQuery(value); select([]); }} />
     <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Aksi massal">
@@ -191,6 +209,7 @@ export function ModerationPanel({ rows, settings, status, page, offset, hasNext,
       <span className="text-muted">Halaman {page}</span>
       {hasNext && <Button asChild variant="outline"><Link href={`?status=${status}&page=${page + 1}`}>Berikutnya</Link></Button>}
     </nav>}
+    </TabPanel>
     </section>
     <Modal title={detail?.name ?? "Komentar"} description={detail?.title ?? ""} drawer open={!!detail}
       onOpenChange={(open) => { if (!open) setDetail(undefined); }}>

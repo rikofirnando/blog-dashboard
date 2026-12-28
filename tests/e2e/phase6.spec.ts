@@ -160,7 +160,7 @@ test("publikasi, pencarian, SEO, aksesibilitas, komentar, dan invalidasi", async
     const bulk = moderation.getByRole("group", { name: "Aksi massal" });
     await bulk.getByRole("button", { name: "Setujui", exact: true }).click();
     await expect(commentsTable.getByText("Komentar anonim dari browser.")).toHaveCount(0);
-    await moderation.getByRole("link", { name: "Disetujui", exact: true }).click();
+    await moderation.getByRole("tab", { name: "Disetujui", exact: true }).click();
     await moderation.getByRole("checkbox", { name: "Select All" }).check();
     await bulk.getByRole("button", { name: "Hapus", exact: true }).click();
     await moderation.getByRole("button", { name: "Ya, Hapus", exact: true }).click();

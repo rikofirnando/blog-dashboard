@@ -229,9 +229,9 @@ export function ResourcePanel({ kind, initial }: { kind: Kind; initial: Resource
           {t("Lihat halaman|View page")} ↗
         </a>
       </div>
-      <div className="grid gap-3 md:grid-cols-4">
+      <div className={"grid items-start gap-3 md:grid-cols-2 " + (downloads ? "xl:grid-cols-3" : "xl:grid-cols-4")}>
         <input
-          className={field}
+          className="ui-field h-10 !py-0 text-sm max-md:h-11"
           type="search"
           data-testid={kind + "-search-input"}
           value={q}
@@ -243,7 +243,9 @@ export function ResourcePanel({ kind, initial }: { kind: Kind; initial: Resource
           <SingleSelect
             key={key}
             data-testid={kind + "-filter-" + key}
-            className="mt-1 block min-w-0"
+            variant="surface"
+            className="grid min-w-0 font-medium"
+            triggerClassName="max-md:!h-11"
             aria-label={t(labels[key])}
             value={filters[key] ?? ""}
             onValueChange={nextValue => filter({ ...filters, [key]: nextValue })}

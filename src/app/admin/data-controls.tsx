@@ -10,9 +10,9 @@ import { SingleSelect } from "@/components/ui/single-select";
 import { Button } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
 
-export function DataPopup({ label, testId, icon, triggerContent, triggerClass, disabled, tooltip, sheet, alignStart, children }:
+export function DataPopup({ label, testId, icon, triggerContent, triggerClass, disabled, tooltip, sheet, alignStart, fitContent, notificationPanel, children }:
   { label: string; testId?: string; icon?: IconName; triggerContent?: ReactNode; triggerClass?: string; disabled?: boolean; tooltip?: string; sheet?: boolean;
-    alignStart?: boolean; children: (close: () => void) => ReactNode }) {
+    alignStart?: boolean; fitContent?: boolean; notificationPanel?: boolean; children: (close: () => void) => ReactNode }) {
   const id = useId();
   const trigger = useRef<HTMLSpanElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -22,20 +22,21 @@ export function DataPopup({ label, testId, icon, triggerContent, triggerClass, d
     if (!open || !trigger.current || !panel.current) return;
     const reference = trigger.current;
     const popup = panel.current;
+    const padding = fitContent ? 16 : 12;
     return autoUpdate(reference, popup, () => {
       void computePosition(reference, popup, {
         strategy: "fixed", placement: alignStart ? "bottom-start" : "bottom-end",
-        middleware: [offset(6), flip(), shift({ padding: 12 }), size({
-          padding: 12, apply({ availableHeight, elements, rects }) {
-            elements.floating.style.minWidth = Math.min(rects.reference.width, window.innerWidth - 24) + "px";
-            elements.floating.style.maxHeight = Math.min(320, Math.max(0, availableHeight)) + "px";
+        middleware: [offset(notificationPanel ? 8 : 6), flip({ padding }), shift({ padding, crossAxis: fitContent || notificationPanel }), size({
+          padding, apply({ availableHeight, elements, rects }) {
+            elements.floating.style.minWidth = Math.min(rects.reference.width, window.innerWidth - 2 * padding) + "px";
+            if (!fitContent && !notificationPanel) elements.floating.style.maxHeight = Math.min(320, Math.max(0, availableHeight)) + "px";
           },
         })],
       }).then(({ x, y }) => {
         Object.assign(popup.style, { left: x + "px", top: y + "px", visibility: "visible" });
       });
     });
-  }, [alignStart, open]);
+  }, [alignStart, fitContent, notificationPanel, open]);
 
   return <>
     <span ref={trigger} className="inline-flex"><Button type="button" variant={triggerContent ? "ghost" : "outline"}
@@ -43,7 +44,7 @@ export function DataPopup({ label, testId, icon, triggerContent, triggerClass, d
       className={triggerClass} disabled={disabled}>
       {triggerContent ?? <>{icon && <Icon name={icon} />}{label}</>}
     </Button></span>
-    <div id={id} ref={panel} data-sheet={sheet || undefined} popover="auto" aria-label={label} role="group"
+    <div id={id} ref={panel} data-sheet={sheet || undefined} data-fit-content={fitContent || undefined} popover="auto" aria-label={label} role="group"
       onKeyDown={event => {
         if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key) ||
           (event.target instanceof Element && event.target.closest("input, textarea, select, [cmdk-root]"))) return;
@@ -66,7 +67,8 @@ export function DataPopup({ label, testId, icon, triggerContent, triggerClass, d
           event.currentTarget.querySelector<HTMLElement>("button:enabled, a[href]")?.focus({ preventScroll: true });
         }
       }}
-      className="ui-popup fixed inset-auto left-0 top-0 m-0 w-72 max-w-[calc(100vw-1.5rem)] overflow-auto rounded-lg border border-rule bg-card p-3 text-sm text-ink shadow-xl"
+      className={"ui-popup fixed inset-auto left-0 top-0 m-0 rounded-lg border border-rule bg-card text-sm text-ink shadow-xl " +
+        (notificationPanel ? "w-[360px] max-w-[calc(100vw-24px)] overflow-visible p-0 sm:w-[392px]" : fitContent ? "w-72 max-w-[calc(100vw-2rem)] p-4" : "w-72 max-w-[calc(100vw-1.5rem)] overflow-auto p-3")}
       style={{ visibility: "hidden" }}>
       {children(() => {
         document.getElementById(id)?.hidePopover();

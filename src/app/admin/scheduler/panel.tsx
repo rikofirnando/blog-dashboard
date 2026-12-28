@@ -9,7 +9,7 @@ import { Modal } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
 import { SocialIcon } from "@/components/ui/social-icon";
 import { localDate } from "../posts/editor/model";
-import { AnimatedTabs, TabPanel } from "../ui/animated-tabs";
+import { SegmentedTabs, TabPanel } from "../ui/animated-tabs";
 import { CollectionTable } from "../ui/list";
 import { Action, Check } from "../ui/controls";
 import { LoadState } from "../ui/feedback";
@@ -394,7 +394,7 @@ export function SchedulerPanel({ rules, articles, tasks, socialAvailable, focus,
       </div>
       <Action onClick={() => setEditing(emptyRule)} disabled={locked}><Icon name="plus" />Tambah rule</Action>
     </div>
-    <AnimatedTabs group="scheduler-view" label="Tampilan Scheduler" value={view} items={([
+    <SegmentedTabs group="scheduler-view" label="Tampilan Scheduler" value={view} items={([
       { id: "rules", label: "Aturan saya", count: personal.length }, { id: "queue", label: "Antrean", count: tasks.length },
       { id: "calendar", label: "Kalender" }, { id: "templates", label: "Template", count: templates.length },
     ] as const).map(item => ({ ...item, onSelect: () => setChoice({ key, view: item.id }) }))} />

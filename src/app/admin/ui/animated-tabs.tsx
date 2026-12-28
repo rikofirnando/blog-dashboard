@@ -44,6 +44,7 @@ export function AnimatedTabs({ group, label, items, value, disabled, segmented =
     function measure() {
       if (!strip || !indicator || !active) return;
       const rect = active.getBoundingClientRect();
+      if (!rect.width) return;
       indicator.style.transform = `translateX(${rect.left - strip.getBoundingClientRect().left}px)`;
       indicator.style.width = `${rect.width}px`;
       indicator.style.visibility = "visible";

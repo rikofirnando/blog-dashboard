@@ -39,7 +39,7 @@ export async function Workspace({ actor, title, actions, children }:
     audit: actor.isSuperAdmin,
     canImport: hasPermission(actor, "notion:import"),
   };
-  return <NotificationProvider key={actor.id}>
+  return <NotificationProvider key={actor.id} initialUnread={notificationCount}>
     <DashboardHeader user={{ ...profile, name: actor.name, email: actor.email }}
       access={access} title={title} actions={actions}>{children}</DashboardHeader>
   </NotificationProvider>;

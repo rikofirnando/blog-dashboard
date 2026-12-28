@@ -45,7 +45,10 @@ export async function readNotifications(actor: Actor, query: z.infer<typeof noti
       .leftJoin(reads, readJoin(actor)).leftJoin(comments, eq(comments.id, notices.commentId)).where(selected) : [{ value: 0 }],
   ]);
   const { current } = paginate(total.value, query.page);
-  const pageSize = paged ? PAGE_SIZE : 30;
+  const pageSize = paged ? PAGE_SIZE : query.limit ? 5 : 30;
+  // Keep existing ID-based cursors for API consumers; the topbar requests an unpaged recent feed.
+  const order = paged || (query.limit && !query.before)
+    ? [desc(notices.createdAt), desc(notices.id)] : [desc(notices.id)];
   const rows = await db.select({
     id: sql<string>`${notices.id}::text`, kind: notices.kind, title: notices.title, targetRef: notices.targetRef,
     submissionId: notices.submissionId, commentId: notices.commentId, postId: notices.postId, permalink: posts.permalink,
@@ -62,7 +65,7 @@ export async function readNotifications(actor: Actor, query: z.infer<typeof noti
   }).from(notices).leftJoin(posts, eq(posts.id, notices.postId)).leftJoin(reads, readJoin(actor))
     .leftJoin(comments, eq(comments.id, notices.commentId)).leftJoin(publicSubmissions, eq(publicSubmissions.id, notices.submissionId))
     .leftJoin(registrationRequests, and(eq(notices.kind, "registration"), sql`${registrationRequests.id}::text = ${notices.targetRef}`))
-    .where(selected).orderBy(desc(notices.id)).limit(pageSize + Number(!paged)).offset((current - 1) * pageSize);
+    .where(selected).orderBy(...order).limit(pageSize + Number(!paged && !query.limit)).offset((current - 1) * pageSize);
   const schedulerAccess = hasManagementPermission(actor, "scheduler:manage") && hasPermission(actor, "post:publish");
   const items = rows.slice(0, pageSize).map(({ submissionId, commentId, postId, permalink, postStatus, deletedAt, taskId, category, positions, registrationId, targetRef, ...row }) => {
     const { kind } = row;
@@ -78,7 +81,7 @@ export async function readNotifications(actor: Actor, query: z.infer<typeof noti
     return { ...row, href: href || "/admin/notifications?missing=true", missing: !href,
       positions: kind === "ad_request" ? readAdPositions(positions, category ?? undefined) : undefined };
   });
-  return { items, unread: unreadCount, next: rows.length > pageSize ? items.at(-1)!.id : null, total: total.value, page: current };
+  return { items, unread: unreadCount, next: !query.limit && rows.length > pageSize ? items.at(-1)!.id : null, total: total.value, page: current };
 }
 
 export async function markNotificationsRead(actor: Actor, input: z.infer<typeof notificationReadInput>, details: RequestDetails = { ipHash: "", userAgent: null }) {

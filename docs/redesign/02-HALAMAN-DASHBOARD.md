@@ -124,13 +124,15 @@ Artikel                                                        [+ Tulis artikel]
 
 **Wajib ada:** cari, filter, Tandai Semua Dibaca, Hapus yang Sudah Dibaca, Tandai dibaca per item; jenis artikel terbit otomatis, pendaftaran, feedback, komentar baru, komentar menunggu moderasi.
 
-- Tab: Semua, Belum dibaca, Komentar, Feedback, Sistem. Filter lama yang tidak tercakup tetap ada.
+- Tab geser: Semua, Belum dibaca (dengan hitungan), Komentar, Feedback, Keamanan dan audit. Filter lama yang tidak tercakup tetap ada.
+- Toolbar: pencarian berikon dan tiga kontrol surface setinggi 40 px. Halaman juga bisa dibuka dari `/dashboard/notifikasi`.
 - Grup: Hari ini, Kemarin, 7 hari terakhir, Lebih lama.
 - Baris ringkas: ikon jenis, judul, pelaku dan cuplikan, waktu relatif, titik belum dibaca.
 - Klik membuka sumber dan menandai dibaca. Sumber yang sudah dihapus menampilkan pesan, bukan halaman error.
 - Teks status mengikuti kondisi terkini bila datanya tersedia: komentar yang sudah disetujui tidak tampil "menunggu moderasi" **[BACKEND bila perlu]**.
 - "Hapus yang sudah dibaca" di `⋯` dengan jumlah di konfirmasi.
-- Badge sidebar, topbar, dan daftar berubah bersamaan.
+- Popover menampilkan maksimal lima notifikasi terbaru tanpa scroll internal, dengan aksi baca per baris, baca semua, dan tautan Lihat semua.
+- Badge sidebar, topbar, dan kedua daftar berubah bersamaan. Status baca dikembalikan bila penyimpanan gagal.
 
 **Cek manual:** tandai satu dan semua, lalu cek ketiga badge.
 
@@ -238,9 +240,9 @@ Susunan:
 
 ## Media
 
-**Wajib ada:** tab Semua, Gambar, Video, Dokumen, Audio (jumlah dan ukuran); tombol Cover (cek fungsinya); cari, toggle daftar/grid, Filter, Sort, Trash, Unggah Media; Pilih Semua, Hapus Terpilih, Hapus Semua; per item Lihat, Salin, Kode embed, Hapus; Buka/Unduh dokumen; pemutar video dan audio.
+**Wajib ada:** tab Semua, Gambar, Sampul, Video, Dokumen, Audio, Sampah; cari, toggle daftar/grid, Fit/Cover, Filter, Sort, Unggah Media; Pilih Semua, Hapus Terpilih, Hapus Semua; per item Lihat, Salin, Kode embed, Hapus; Buka/Unduh dokumen; pemutar video dan audio.
 
-- Satu koleksi dengan tab: Semua, Gambar, Sampul, Video, Dokumen, Audio. Tidak ada tabel berulang atau section kosong.
+- Satu koleksi dengan tab: Semua, Gambar, Sampul, Video, Dokumen, Audio, Sampah. Tidak ada tabel berulang atau section kosong.
 - Grid default: rasio 4:3, `object-fit: contain` berlatar netral supaya banner lebar utuh. Aksi muncul saat hover atau fokus, selalu terlihat di perangkat sentuh.
 - Tabel: kolom detail menyesuaikan tab (dimensi, halaman, durasi). Format ukuran konsisten.
 - Unggah: seret ke mana saja di halaman, progres per file, coba lagi per file.
@@ -336,7 +338,13 @@ Tag editor, menu perintah editor, pilihan radio, menu aksi overflow, dan menu na
 ## Batch 2: Tag editor dan transisi tab
 
 - Editor baru/edit memakai pemilih tag yang sama. Pencarian tetap memakai API taksonomi; Enter/koma membuat tag baru, Backspace pada pencarian kosong melepas tag terakhir. Maksimal 10 tag, tanpa duplikat nama. Pilihan tetap tersimpan di draf/autosave; payload menggunakan ID tag lama atau nama tag baru.
-- Artikel (termasuk Sampah), Pustaka media, dan Taksonomi memakai segmented control kompak di kiri dengan indikator geser. Pada layar sempit, gulir deretan tab secara horizontal. Scheduler dan Iklan tetap memakai indikator garis bawah.
-- Pindah fokus dengan panah kiri/kanan, Home, atau End; aktifkan dengan Enter/Spasi. Tab berbasis URL tetap mengikuti riwayat browser. Sampah media tetap tombol mode terpisah, dengan transisi panel yang sama.
+- Artikel (termasuk Sampah), Pustaka media, Taksonomi, Scheduler, filter status Moderasi komentar, dan Iklan memakai segmented control kompak di kiri dengan indikator geser. Pada layar sempit, gulir deretan tab secara horizontal.
+- Pindah fokus dengan panah kiri/kanan, Home, atau End; aktifkan dengan Enter/Spasi. Tab berbasis URL tetap mengikuti riwayat browser. Sampah media berada setelah Audio, tetap mendukung filter jenis media, dan menampilkan jumlah dari ringkasan Sampah setelah dimuat. Pada grid Sampah artikel, Pilih Semua berada sebelum aksi pulihkan dan hapus.
 - Di tabel Artikel dan Sampah, Tayangan serta Pembaca rata tengah; di ketiga tabel Taksonomi, Jumlah artikel rata tengah dan tetap bertaut ke daftar terfilter. Konfirmasi hapus massal menebalkan kata **HAPUS** tanpa mengubah aturan input.
 - Cek manual: simpan dan buka kembali artikel dengan banyak tag, lalu lepas semuanya; uji keyboard, klik luar, dan kontras di tema terang/gelap. Pada viewport sempit, pindah tab sambil menggulir baris tab, ubah badge, lalu ulangi dengan reduced motion aktif.
+
+### Batch 2: Dropdown filter koleksi
+
+- Artikel dan Media (termasuk Sampah) memakai trigger `surface`. Menu opsi tetap berada di top layer sebagai anak popover Filter, sehingga memilih opsi tidak menutup panel induk.
+- Popover Artikel menampilkan keempat filter dan tombol aksi tanpa scroll internal; batas tinggi hanya berlaku di bawah 520px. Unduhan dan Interview menyamakan tinggi filter dengan pencarian: 40px di desktop, 44px di layar kecil.
+- Taksonomi tidak memiliki dropdown di dalam popover Filter. Notifikasi tidak termasuk batch ini.

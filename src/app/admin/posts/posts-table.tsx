@@ -228,7 +228,7 @@ export function PostsTable({ rows, authors = {}, categories = {}, trash = false,
   </>;
   return <div className="min-w-0 space-y-3">
     {(canSelect || total !== undefined) && <BulkActionBar testId={trash ? "trash-bulk-actions" : undefined} count={total} plain={!!onOpen}>
-      {canSelect && view === "grid" && !onOpen && !trash && <GridSelectAll>{select}</GridSelectAll>}
+      {canSelect && view === "grid" && !onOpen && <GridSelectAll>{select}</GridSelectAll>}
       {canSchedule && <Button variant="outline" className={bulkButtonClass} disabled={!selected.length || busy || waiting} onClick={openSchedule}>
         <Icon name="calendar" />Jadwalkan Terpilih
       </Button>}
@@ -251,7 +251,6 @@ export function PostsTable({ rows, authors = {}, categories = {}, trash = false,
           all: true, onConfirm: () => void selectAll(true) });
       }}><Trash2 size={16} strokeWidth={1.8} aria-hidden="true" />{en ? "Delete all" : "Hapus semua"}</Button>
       </>}
-      {canSelect && view === "grid" && !onOpen && trash && <GridSelectAll>{select}</GridSelectAll>}
     </BulkActionBar>}
     {busy && <p role="status" className="text-muted">{en ? "Processing articles…" : "Memproses artikel…"}</p>}
     {message && <p role="status">{message}</p>}
