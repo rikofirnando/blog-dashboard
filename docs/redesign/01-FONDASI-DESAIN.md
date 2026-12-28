@@ -243,7 +243,7 @@ Buat sekali, pakai di semua halaman. Setiap komponen interaktif punya state: def
 | Permanen, satu item | Hapus permanen, reset statistik | Dialog yang menyebut nama item dan akibat |
 | Permanen, massal | Hapus Semua, reset data latihan | Dialog dengan jumlah item + ketik `HAPUS` |
 
-"Hapus Semua" pindah ke menu `⋯` paling bawah dengan pemisah.
+"Hapus semua" tampil sebagai tombol danger-outline di samping "Hapus terpilih" pada Artikel, Media, dan Taksonomi. Modul lain yang menempatkannya di menu `⋯` memakai pemisah sebelum aksi tersebut.
 
 ### 4.3 Form
 
@@ -269,7 +269,8 @@ Buat sekali, pakai di semua halaman. Setiap komponen interaktif punya state: def
 - Tinggi popup maksimal 320px dengan scroll, lebar minimal selebar pemicu, pindah ke atas kalau ruang bawah kurang.
 - Keyboard: panah, Home, End, Enter, Space, Esc, dan ketik untuk lompat ke opsi. Pilihan tersimpan diberi tanda centang.
 - Gunakan [SingleSelect](../../src/components/ui/single-select.tsx) untuk satu pilihan. Halaman publik tanpa hidrasi memakai [implementasi yang sama](../../src/components/ui/single-select-dom.ts) dengan fallback HTML native, sehingga nilai form dan navigasi GET tetap bekerja.
-- Trigger dan opsi yang disorot memakai biru solid dengan teks putih. Pada mode gelap, pakai biru tua Ocean Blue untuk fill; primary yang lebih terang tetap dipakai untuk aksen pilihan.
+- Trigger `solid` dan opsi yang disorot memakai biru solid dengan teks putih. Pada mode gelap, pakai biru tua Ocean Blue untuk fill; primary yang lebih terang tetap dipakai untuk aksen pilihan.
+- Trigger `surface` memakai latar dan border input sesuai tema. Ukuran `md` (40px) dipakai untuk pengurutan Artikel, Media, dan Taksonomi serta dropdown Post Settings. Ukuran `toolbar` (32px) sejajar dengan tombol ikon di toolbar Compose.
 - Native multi-select dan kontrol latihan QA tidak ikut dimigrasikan.
 - Multi-select memakai chip, batas ditampilkan (tag maks 10).
 

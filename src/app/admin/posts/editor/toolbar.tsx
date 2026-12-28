@@ -134,10 +134,10 @@ export function Toolbar({ editor, open, paint }: { editor: Editor; open: (panel:
         <ToolbarControl label="Redo" disabled={!editor.can().redo()} onClick={() => editor.chain().focus().redo().run()}><ToolbarIcon name="redo" /></ToolbarControl>
       </ToolGroup>
       <ToolGroup label="Tipografi">
-        <ToolbarPicker label="Blok teks" value={preset} options={documentFormats} text active={preset !== "paragraph"}
+        <ToolbarPicker surface label="Blok teks" value={preset} options={documentFormats} text active={preset !== "paragraph"}
           change={applyFormat}>{preset === "paragraph" ? "Paragraf" : chosenFormat?.label}</ToolbarPicker>
         <EditorFontPicker value={mark.fontFamily ?? ""} change={(value) => changeFontStyle({ fontFamily: value || null })} />
-        <SingleSelect aria-label="Ukuran huruf" title="Ukuran huruf (Ctrl+Alt+Shift+F)" size="sm" className="inline-block min-w-0 max-w-full" value={mark.fontSize ?? ""}
+        <SingleSelect aria-label="Ukuran huruf" title="Ukuran huruf (Ctrl+Alt+Shift+F)" variant="surface" size="toolbar" className="inline-flex min-w-0 max-w-full" value={mark.fontSize ?? ""}
           onValueChange={nextValue => changeFontStyle({ fontSize: nextValue || null })}>
           <option value="">Ukuran</option><option value="small">Kecil</option><option value="normal">Normal</option><option value="large">Besar</option><option value="xlarge">Ekstra besar</option>
         </SingleSelect>
@@ -161,7 +161,7 @@ export function Toolbar({ editor, open, paint }: { editor: Editor; open: (panel:
           if (choice) chain.setMark("highlight", { token: choice.token ?? null, color: choice.color ?? null }).run();
           else chain.unsetMark("highlight", { extendEmptyMarkRange: true }).run();
         }} />
-        <ToolbarPicker label={alignment.label} shortcut={alignments.map(({ label }) => shortcutFor(label)).join(" ")} value={alignment.value} active={editor.isActive("paragraph") || !!heading}
+        <ToolbarPicker surface label={alignment.label} shortcut={alignments.map(({ label }) => shortcutFor(label)).join(" ")} value={alignment.value} active={editor.isActive("paragraph") || !!heading}
           change={(value) => changeTextBlocks(editor, { textAlign: value })}
           options={alignments.map((entry) => ({ ...entry, preview: <ToolbarIcon name={entry.icon} /> }))}>
           <ToolbarIcon name={alignment.icon} />

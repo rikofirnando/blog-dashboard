@@ -82,7 +82,7 @@ Artikel                                                        [+ Tulis artikel]
 - Baris: thumbnail 4:3 (placeholder bila tanpa sampul), judul bertaut ke editor, slug kecil di bawahnya.
 - Filter: kategori (combobox), tag, bahasa, penulis, rentang tanggal; hanya yang didukung data.
 - Aksi: Edit terlihat; `⋯` berisi Lihat, Jadwalkan, Arsipkan (bila ada), Hapus. Untuk draf, "Lihat" berarti pratinjau mengikuti perilaku sekarang.
-- "Hapus Semua" di menu `⋯` toolbar, dengan konfirmasi tingkat massal. Jelaskan apakah masuk Sampah atau permanen sesuai kode.
+- "Hapus semua" di bilah aksi, di samping "Hapus terpilih", dengan konfirmasi tingkat massal. Jelaskan apakah masuk Sampah atau permanen sesuai kode.
 - Grid: sampul, judul, status, kategori, views, tanggal, menu aksi.
 - Keenam tab selalu menampilkan jumlah sesuai cakupan akses, termasuk nol, terlepas dari filter daftar. Semua tidak mencakup Sampah.
 - Sampah: tab status menjadi navigasi kembali. Bilah kiri berisi Pulihkan terpilih, Hapus terpilih, dan Hapus semua; jumlah hasil di kanan. Hapus semua mencakup seluruh Sampah yang dapat diakses, termasuk di luar filter aktif, dan memerlukan konfirmasi.
@@ -247,6 +247,7 @@ Susunan:
 - Drawer: pratinjau besar, metadata, aksi.
 - PDF siap langsung terbuka di penampil browser: dokumen di kiri dan detail yang dapat digulir di kanan pada desktop, bertumpuk pada layar sempit. Jika penampil inline tidak tersedia, gunakan Buka dokumen atau Unduh.
 - Bilah seleksi Pustaka dan Sampah memakai kotak luar yang sama dengan Artikel, termasuk saat belum ada pilihan.
+- Pada Grid dan List, kontrol pilih, Pulihkan (khusus Sampah), Hapus terpilih dan Hapus semua berada dalam grup kiri; jumlah hasil di kanan. Hapus semua tetap terlihat tetapi nonaktif jika kosong atau sedang diproses.
 - Sebelum hapus, peringatkan bahwa file mungkin dipakai artikel.
 - Alt text, "dipakai di", deteksi duplikat **[BACKEND]**.
 
@@ -259,7 +260,7 @@ Susunan:
 - Tambah **cari nama/slug** (103 kategori) dan pagination bernomor. Pencarian harus mencakup semua data, bukan hanya halaman yang tampil **[BACKEND bila API belum mendukung]**.
 - Kolom "No." dibuang. Deskripsi maksimal 2 baris.
 - Jumlah artikel bertaut ke daftar terfilter. Filter "Belum dipakai".
-- Kategori, Tag, dan Seri menampilkan Hapus semua langsung di samping Hapus terpilih, dengan konfirmasi yang sama.
+- Kategori, Tag, dan Seri memakai kotak bilah aksi yang sama dengan Artikel: Hapus terpilih dan Hapus semua di kiri, jumlah hasil di kanan. Pemilihan tetap melalui checkbox tabel.
 - Drawer tambah/edit, slug otomatis. Peringatkan bila mengubah slug yang sudah dipakai.
 - Hapus: sebutkan jumlah artikel terdampak dan akibatnya sesuai kode.
 - Gabungkan kategori **[BACKEND]**.
@@ -335,5 +336,7 @@ Tag editor, menu perintah editor, pilihan radio, menu aksi overflow, dan menu na
 ## Batch 2: Tag editor dan transisi tab
 
 - Editor baru/edit memakai pemilih tag yang sama. Pencarian tetap memakai API taksonomi; Enter/koma membuat tag baru, Backspace pada pencarian kosong melepas tag terakhir. Maksimal 10 tag, tanpa duplikat nama. Pilihan tetap tersimpan di draf/autosave; payload menggunakan ID tag lama atau nama tag baru.
-- Artikel, Media, Taksonomi, Scheduler, dan Iklan memakai indikator tab yang sama. Pindah fokus dengan panah kiri/kanan, Home, atau End; aktifkan dengan Enter/Spasi. Tab berbasis URL tetap mengikuti riwayat browser. Sampah media tetap tombol mode terpisah, dengan transisi panel yang sama.
+- Artikel (termasuk Sampah), Pustaka media, dan Taksonomi memakai segmented control kompak di kiri dengan indikator geser. Pada layar sempit, gulir deretan tab secara horizontal. Scheduler dan Iklan tetap memakai indikator garis bawah.
+- Pindah fokus dengan panah kiri/kanan, Home, atau End; aktifkan dengan Enter/Spasi. Tab berbasis URL tetap mengikuti riwayat browser. Sampah media tetap tombol mode terpisah, dengan transisi panel yang sama.
+- Di tabel Artikel dan Sampah, Tayangan serta Pembaca rata tengah; di ketiga tabel Taksonomi, Jumlah artikel rata tengah dan tetap bertaut ke daftar terfilter. Konfirmasi hapus massal menebalkan kata **HAPUS** tanpa mengubah aturan input.
 - Cek manual: simpan dan buka kembali artikel dengan banyak tag, lalu lepas semuanya; uji keyboard, klik luar, dan kontras di tema terang/gelap. Pada viewport sempit, pindah tab sambil menggulir baris tab, ubah badge, lalu ulangi dengan reduced motion aktif.

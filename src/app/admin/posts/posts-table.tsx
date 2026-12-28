@@ -13,10 +13,9 @@ import { dashboardNumber } from "@/lib/dashboard-format";
 import { CollectionTable } from "../ui/list";
 import { LoadState } from "../ui/feedback";
 import { useDashboardEnglish } from "../language";
-import { DataPopup } from "../data-controls";
-import { Ellipsis } from "lucide-react";
+import { Ellipsis, Trash2 } from "lucide-react";
 import { Table } from "@/components/ui/surface";
-import { coverActionsClass, GridSelectAll, ItemsCount, RowAction, SelectAll, TableHeading, type DataLayout } from "../data-controls";
+import { BulkActionBar, bulkButtonClass, bulkDangerButtonClass, coverActionsClass, DataPopup, GridSelectAll, RowAction, SelectAll, TableHeading, type DataLayout } from "../data-controls";
 import { useUndoDelete } from "../undo-delete";
 import { useConfirmDelete } from "../confirm-delete";
 import { dateLabel, request } from "../client";
@@ -200,7 +199,7 @@ export function PostsTable({ rows, authors = {}, categories = {}, trash = false,
   </StatusBadge>;
   const category = (row: PostListRow) => row.categoryId && categories[row.categoryId]
     ? <span className="rounded-full border border-rule bg-paper px-2 py-1 text-xs text-accent">{categories[row.categoryId]}</span> : "-";
-  const metric = (value: number | undefined, icon: "preview" | "person") => <span className="inline-flex items-center gap-1.5 tabular-nums">
+  const metric = (value: number | undefined, icon: "preview" | "person") => <span className="inline-flex items-center justify-center gap-1.5 tabular-nums">
     <Icon name={icon} small />{dashboardNumber.format(value ?? 0)}
   </span>;
   const select = <SelectAll label={view === "grid" ? "Pilih Semua" : "Select All"} checked={allSelected} partial={!!selected.length}
@@ -209,8 +208,8 @@ export function PostsTable({ rows, authors = {}, categories = {}, trash = false,
     {onOpen && <TableHeading icon="orderedList">No.</TableHeading>}
     <TableHeading icon="articles">{en ? "Article" : "Artikel"}</TableHeading><TableHeading icon="taskList">Status</TableHeading>
     {!onOpen && <><TableHeading icon="folder">{en ? "Category" : "Kategori"}</TableHeading><TableHeading icon="person">{en ? "Author" : "Penulis"}</TableHeading>
-      <TableHeading icon="preview">{en ? "Views" : "Tayangan"}</TableHeading>
-      <TableHeading icon="person">{en ? "Readers" : "Pembaca"}</TableHeading></>}
+      <TableHeading icon="preview" center>{en ? "Views" : "Tayangan"}</TableHeading>
+      <TableHeading icon="person" center>{en ? "Readers" : "Pembaca"}</TableHeading></>}
     <TableHeading icon="calendar">{en ? "Updated" : "Diubah"}</TableHeading><TableHeading icon="options">{en ? "Actions" : "Aksi"}</TableHeading>
   </tr></thead>
     <tbody role="rowgroup">{items.map((row, index) => <tr key={row.id} role="row">
@@ -221,41 +220,39 @@ export function PostsTable({ rows, authors = {}, categories = {}, trash = false,
       </div></td>
       <td role="cell">{status(row)}</td>{!onOpen && <><td role="cell" data-label={en ? "Category" : "Kategori"}>{category(row)}</td>
         <td role="cell" data-label={en ? "Author" : "Penulis"}>{authors[row.authorId ?? ""] ?? "–"}</td>
-        <td role="cell" data-label={en ? "Views" : "Tayangan"} data-numeric>{metric(row.views, "preview")}</td>
-        <td role="cell" data-label={en ? "Readers" : "Pembaca"} data-numeric>{metric(row.readers, "person")}</td></>}
+        <td role="cell" data-label={en ? "Views" : "Tayangan"} className="text-center md:min-w-24">{metric(row.views, "preview")}</td>
+        <td role="cell" data-label={en ? "Readers" : "Pembaca"} className="text-center md:min-w-24">{metric(row.readers, "person")}</td></>}
       <td role="cell" data-label={en ? "Updated" : "Diubah"}>{dateLabel(row.updatedAt)}</td>
       <td role="cell">{actions(row, !onOpen)}</td>
     </tr>)}</tbody>
   </>;
   return <div className="min-w-0 space-y-3">
-    {(canSelect || total !== undefined) && <div data-testid={trash ? "trash-bulk-actions" : undefined}
-      className={(!onOpen ? "ui-bulk " : "") + "flex flex-wrap items-center gap-2" + (trash ? " !justify-start" : "")}>
+    {(canSelect || total !== undefined) && <BulkActionBar testId={trash ? "trash-bulk-actions" : undefined} count={total} plain={!!onOpen}>
       {canSelect && view === "grid" && !onOpen && !trash && <GridSelectAll>{select}</GridSelectAll>}
-      {canSchedule && <Button variant="outline" disabled={!selected.length || busy || waiting} onClick={openSchedule}>
+      {canSchedule && <Button variant="outline" className={bulkButtonClass} disabled={!selected.length || busy || waiting} onClick={openSchedule}>
         <Icon name="calendar" />Jadwalkan Terpilih
       </Button>}
       {canDelete && <>
-      {trash && <Button variant="outline" disabled={!selected.length || busy || waiting}
+      {trash && <Button variant="outline" className={bulkButtonClass} disabled={!selected.length || busy || waiting}
         onClick={() => void batch(selected, "restore")}>
         <Icon name="restore" />{en ? "Restore selected" : "Pulihkan terpilih"}{selected.length > 0 ? ` (${selected.length})` : ""}
       </Button>}
-      <Button variant="destructive" disabled={busy || waiting || !selected.length} onClick={() => {
+      <Button variant="destructive" className={bulkDangerButtonClass} disabled={busy || waiting || !selected.length} onClick={() => {
         const operation = trash ? (en ? "Permanently delete" : "Hapus permanen") : (en ? "Move to Trash" : "Pindahkan ke Sampah");
         confirmDelete({ description: en ? `${operation} ${selected.length} selected item(s)?` : `${operation} ${selected.length} artikel terpilih?`,
           all: trash && selected.length > 1, onConfirm: () => queueTrash(selected, trash, true) });
-      }}><Icon name="trash" />{en ? "Delete selected" : "Hapus terpilih"}{selected.length > 0 ? ` (${selected.length})` : ""}</Button>
-      <Button variant="destructive" disabled={busy || waiting || !(deleteAllTotal ?? items.length)} onClick={() => {
+      }}><Trash2 size={16} strokeWidth={1.8} aria-hidden="true" />{en ? "Delete selected" : "Hapus terpilih"}{selected.length > 0 ? ` (${selected.length})` : ""}</Button>
+      <Button variant="destructive" className={bulkDangerButtonClass} disabled={busy || waiting || !(deleteAllTotal ?? items.length)} onClick={() => {
         const operation = trash ? (en ? "Permanently delete" : "Hapus permanen") : (en ? "Move to Trash" : "Pindahkan ke Sampah");
         const amount = deleteAllTotal === undefined ? (en ? "all items" : "semua item") : dashboardNumber.format(deleteAllTotal) + (en ? " item(s)" : " artikel");
         const scope = trash ? (en ? "in Trash, including items outside the current filter" : "di Sampah, termasuk di luar filter saat ini")
           : (en ? "across all filtered pages" : "pada hasil filter, termasuk di halaman lain");
         confirmDelete({ description: `${operation} ${amount} ${scope}?`,
           all: true, onConfirm: () => void selectAll(true) });
-      }}><Icon name="trash" />{en ? "Delete all" : "Hapus semua"}</Button>
+      }}><Trash2 size={16} strokeWidth={1.8} aria-hidden="true" />{en ? "Delete all" : "Hapus semua"}</Button>
       </>}
       {canSelect && view === "grid" && !onOpen && trash && <GridSelectAll>{select}</GridSelectAll>}
-      {total !== undefined && <ItemsCount count={total} />}
-    </div>}
+    </BulkActionBar>}
     {busy && <p role="status" className="text-muted">{en ? "Processing articles…" : "Memproses artikel…"}</p>}
     {message && <p role="status">{message}</p>}
     {items.length > 0 && (!onOpen && view === "grid" ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">

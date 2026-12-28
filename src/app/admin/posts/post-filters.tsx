@@ -5,10 +5,10 @@ import { useRouter } from "next/navigation";
 import { useRef, useTransition, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { DataPopup, LayoutSwitch, SortMenu, type DataLayout } from "../data-controls";
+import { collectionToolbarButton, collectionToolbarOutline, DataPopup, LayoutSwitch, SortMenu, type DataLayout } from "../data-controls";
 import { FilterChips, SearchBox } from "../ui/list";
 import { useDashboardEnglish } from "../language";
-import { AnimatedTabs } from "../ui/animated-tabs";
+import { SegmentedTabs } from "../ui/animated-tabs";
 
 const sortOptions = [
   ["recent", "Terakhir diubah"], ["oldest", "Terlama diubah"], ["title", "Judul A–Z"], ["title-desc", "Judul Z–A"],
@@ -18,7 +18,7 @@ type StatusTab = { id: string; label: string; englishLabel: string; href: string
 
 export function PostStatusTabs({ items }: { items: StatusTab[] }) {
   const en = useDashboardEnglish();
-  return <AnimatedTabs group="posts-status" label={en ? "Article status" : "Status artikel"}
+  return <SegmentedTabs group="posts-status" label={en ? "Article status" : "Status artikel"}
     value={items.find(tab => tab.active)?.id ?? ""}
     items={items.map(tab => ({
       id: tab.id, href: tab.href, prefetch: false,
@@ -72,7 +72,7 @@ export function PostFilters({ children, filterFormKey, q, sort, view, canCreate,
           const value = search.current?.value ?? "";
           update({ view: layout, q: value });
         }} />
-        <DataPopup label="Filter" icon="filter" sheet>{(close) => <form key={filterFormKey} className="space-y-3" onSubmit={(event) => apply(event, close)}>
+        <DataPopup label="Filter" icon="filter" triggerClass={collectionToolbarOutline} sheet>{(close) => <form key={filterFormKey} className="space-y-3" onSubmit={(event) => apply(event, close)}>
           {children}
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => {
@@ -83,7 +83,7 @@ export function PostFilters({ children, filterFormKey, q, sort, view, canCreate,
           </div>
         </form>}</DataPopup>
         <SortMenu value={sort} options={sortOptions} onChange={(value) => update({ sort: value, q: search.current?.value ?? "" })} />
-        {canCreate && <Button asChild><Link href="/admin/posts/new"><Icon name="plus" />{en ? "Write article" : "Tulis artikel"}</Link></Button>}
+        {canCreate && <Button asChild className={collectionToolbarButton}><Link href="/admin/posts/new"><Icon name="plus" />{en ? "Write article" : "Tulis artikel"}</Link></Button>}
       </div>
     </div>
     {updating && <p role="status" className="text-muted">{en ? "Loading articles…" : "Memuat artikel…"}</p>}

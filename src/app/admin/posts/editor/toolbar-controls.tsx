@@ -81,12 +81,13 @@ export function ToolbarControl({ label, active = false, text = false, shortcut =
 
 export type ToolbarOption = { value: string; label: string; preview?: ReactNode; className?: string; style?: CSSProperties };
 
-export function ToolbarPicker({ label, value, options, change, children, active, shortcut }:
+export function ToolbarPicker({ label, value, options, change, children, active, shortcut, surface }:
   { label: string; value: string; options: ToolbarOption[]; change: (value: string) => void;
-    children: ReactNode; active?: boolean; text?: boolean; shortcut?: string }) {
-  return <SingleSelect value={value} onValueChange={change} aria-label={label} size="sm" data-active={active || undefined} notifyOnReselect
+    children: ReactNode; active?: boolean; text?: boolean; shortcut?: string; surface?: boolean }) {
+  return <SingleSelect value={value} onValueChange={change} aria-label={label} variant={surface ? "surface" : "solid"}
+    size={surface ? "toolbar" : "sm"} data-active={active || undefined} notifyOnReselect
     title={shortcut ? shortcutName(label) + " (" + shortcut + ")" : label}
-    className="inline-block min-w-0 max-w-full" triggerContent={children}
+    className={surface ? "inline-flex min-w-0 max-w-full" : "inline-block min-w-0 max-w-full"} triggerContent={children}
     previews={options.map(option => <span key={option.value} className="flex items-center gap-2">
       {option.preview}<span className={option.className} style={option.style}>{option.label}</span>
     </span>)}>

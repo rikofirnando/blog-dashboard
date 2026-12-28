@@ -2,7 +2,7 @@
 
 import { autoUpdate, computePosition, flip, offset, shift, size } from "@floating-ui/dom";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { Ellipsis } from "lucide-react";
+import { Ellipsis, Trash2 } from "lucide-react";
 import { dashboardNumber } from "@/lib/dashboard-format";
 import { useDashboardEnglish } from "./language";
 import { useConfirmDelete } from "./confirm-delete";
@@ -10,9 +10,9 @@ import { SingleSelect } from "@/components/ui/single-select";
 import { Button } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
 
-export function DataPopup({ label, testId, icon, triggerContent, triggerClass, disabled, tooltip, sheet, children }:
+export function DataPopup({ label, testId, icon, triggerContent, triggerClass, disabled, tooltip, sheet, alignStart, children }:
   { label: string; testId?: string; icon?: IconName; triggerContent?: ReactNode; triggerClass?: string; disabled?: boolean; tooltip?: string; sheet?: boolean;
-    children: (close: () => void) => ReactNode }) {
+    alignStart?: boolean; children: (close: () => void) => ReactNode }) {
   const id = useId();
   const trigger = useRef<HTMLSpanElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -24,7 +24,7 @@ export function DataPopup({ label, testId, icon, triggerContent, triggerClass, d
     const popup = panel.current;
     return autoUpdate(reference, popup, () => {
       void computePosition(reference, popup, {
-        strategy: "fixed", placement: "bottom-end",
+        strategy: "fixed", placement: alignStart ? "bottom-start" : "bottom-end",
         middleware: [offset(6), flip(), shift({ padding: 12 }), size({
           padding: 12, apply({ availableHeight, elements, rects }) {
             elements.floating.style.minWidth = Math.min(rects.reference.width, window.innerWidth - 24) + "px";
@@ -35,7 +35,7 @@ export function DataPopup({ label, testId, icon, triggerContent, triggerClass, d
         Object.assign(popup.style, { left: x + "px", top: y + "px", visibility: "visible" });
       });
     });
-  }, [open]);
+  }, [alignStart, open]);
 
   return <>
     <span ref={trigger} className="inline-flex"><Button type="button" variant={triggerContent ? "ghost" : "outline"}
@@ -76,11 +76,14 @@ export function DataPopup({ label, testId, icon, triggerContent, triggerClass, d
   </>;
 }
 
+export const collectionToolbarButton = "h-10 rounded-lg leading-none";
+export const collectionToolbarOutline = collectionToolbarButton + " border-ui-border-input hover:bg-ui-surface-2";
+
 export function SortMenu({ value, options, onChange, disabled }:
   { value: string; options: readonly (readonly [string, string])[]; onChange: (value: string) => void; disabled?: boolean }) {
   const en = useDashboardEnglish();
-  return <SingleSelect size="sm" aria-label={en ? "Sort" : "Urutkan"} disabled={disabled} value={value} notifyOnReselect
-    onValueChange={onChange} className="inline-block min-w-0 max-w-full">
+  return <SingleSelect variant="surface" aria-label={en ? "Sort" : "Urutkan"} disabled={disabled} value={value} notifyOnReselect
+    onValueChange={onChange} className="inline-flex min-w-0 max-w-full font-semibold">
     {options.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
   </SingleSelect>;
 }
@@ -88,11 +91,11 @@ export function SortMenu({ value, options, onChange, disabled }:
 export type DataLayout = "list" | "grid";
 
 export function LayoutSwitch({ value, onChange }: { value: DataLayout; onChange: (value: DataLayout) => void }) {
-  return <div role="group" aria-label="Tampilan data" className="inline-flex rounded-full border border-rule bg-paper p-0.5">
+  return <div role="group" aria-label="Tampilan data" className="inline-flex h-10 items-stretch rounded-full border border-rule bg-paper p-0.5">
     {(["list", "grid"] as const).map((layout) => {
       const label = layout === "list" ? "List layout" : "Grid layout";
       return <Button key={layout} variant="ghost" aria-label={label} title={label} aria-pressed={value === layout}
-        className={"min-h-8 gap-1 rounded-full px-2 " + (value === layout ? "bg-card text-accent shadow-sm" : "text-muted")}
+        className={"min-h-0 gap-1 rounded-full px-2 py-0 " + (value === layout ? "bg-card text-accent shadow-sm" : "text-muted")}
         onClick={() => onChange(layout)}>
         {value === layout && <Icon name="check" small />}<Icon name={layout} />
       </Button>;
@@ -130,18 +133,29 @@ export function TableHeading({ icon, children, center }: { icon: IconName; child
 
 export const coverActionsClass = "absolute right-2 top-2 z-10 rounded-full border border-rule bg-card p-0.5 shadow-sm transition-opacity motion-reduce:transition-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100";
 
+export const bulkButtonClass = "h-10 rounded-md leading-none [&_svg]:size-4";
+export const bulkDangerButtonClass = bulkButtonClass + " bg-card hover:bg-ui-danger-bg disabled:hover:bg-card disabled:pointer-events-auto disabled:cursor-not-allowed";
+
 export function GridSelectAll({ children }: { children: ReactNode }) {
-  return <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-md border border-rule bg-card px-3 py-2 text-sm font-semibold text-ink hover:bg-[var(--color-hover)] has-[:disabled]:cursor-default has-[:disabled]:opacity-50">
-    {children} Pilih Semua
+  const en = useDashboardEnglish();
+  return <label className={bulkButtonClass + " inline-flex shrink-0 cursor-pointer items-center gap-2 border border-rule bg-card px-3 py-2 text-sm font-semibold text-ink hover:border-accent has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50"}>
+    {children} {en ? "Select All" : "Pilih Semua"}
   </label>;
 }
 
-export function ItemsCount({ count }: { count: number }) {
-  return <span className="ml-auto rounded-full border border-rule bg-card px-3 py-1 text-sm font-medium tabular-nums text-muted">{dashboardNumber.format(count)} item</span>;
+export function BulkActionBar({ children, count, testId, plain = false }:
+  { children: ReactNode; count?: number; testId?: string; plain?: boolean }) {
+  return <div className={(plain ? "" : "ui-bulk ui-collection-bulk ") + "flex flex-wrap items-center justify-between gap-3"} data-testid={testId}>
+    <div className="flex min-w-0 flex-wrap items-center gap-2">{children}</div>
+    {count !== undefined && <span className="ml-auto shrink-0 rounded-full border border-rule bg-card px-3 py-1 text-sm font-medium tabular-nums text-muted">
+      {dashboardNumber.format(count)} item
+    </span>}
+  </div>;
 }
 
-export function DeleteActions({ count, disabled, empty, permanent, total, itemLabel = "item", reserveCount = false, showDeleteAll = false, onSelected, onAll }: {
+export function DeleteActions({ count, disabled, empty, permanent, total, itemLabel = "item", reserveCount = false, showDeleteAll = false, deleteAllTestId, onSelected, onAll }: {
   count: number; disabled: boolean; empty: boolean; permanent?: boolean; total?: number; itemLabel?: string; reserveCount?: boolean; showDeleteAll?: boolean;
+  deleteAllTestId?: string;
   onSelected: () => void; onAll: () => void;
 }) {
   const { confirmDelete, confirmation } = useConfirmDelete();
@@ -155,25 +169,36 @@ export function DeleteActions({ count, disabled, empty, permanent, total, itemLa
       `${operation} ${amount} pada hasil filter, termasuk di halaman lain?`, all: true, onConfirm: onAll });
   }
 
-  return <>
-    {confirmation}
-    <Button variant="destructive" disabled={disabled || !count} onClick={() => {
+  const selectedButton = <Button variant="destructive" className={showDeleteAll ? bulkDangerButtonClass : undefined} disabled={disabled || !count} onClick={() => {
       confirmDelete({ description: en ? `${operation} ${count} selected item(s)?` : `${operation} ${count} ${itemLabel} terpilih?`,
         all: permanent && count > 1, onConfirm: onSelected });
     }}>
-      <Icon name="trash" />
+      {showDeleteAll ? <Trash2 size={16} strokeWidth={1.8} aria-hidden="true" /> : <Icon name="trash" />}
       {reserveCount ? <span className="inline-grid tabular-nums">
         <span className="col-start-1 row-start-1">{selectedLabel}</span>
         <span className="invisible col-start-1 row-start-1" aria-hidden="true">{label} ({Math.max(total ?? 0, count)})</span>
       </span> : selectedLabel}
-    </Button>
-    {showDeleteAll ? <Button variant="destructive" disabled={disabled || empty} onClick={confirmAll}>
-      <Icon name="trash" />{en ? "Delete all" : "Hapus semua"}
-    </Button> : <DataPopup label={en ? "More actions" : "Aksi lainnya"} disabled={disabled || empty} triggerContent={<Ellipsis size={16} />}>
+    </Button>;
+  const allDisabled = disabled || empty;
+  if (showDeleteAll) return <>
+    {confirmation}
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
+      {selectedButton}
+      <Button variant="destructive" className={bulkDangerButtonClass} disabled={allDisabled} aria-disabled={allDisabled}
+        data-testid={deleteAllTestId} onClick={confirmAll}>
+        <Trash2 size={16} strokeWidth={1.8} aria-hidden="true" />{en ? "Delete all" : "Hapus semua"}
+      </Button>
+    </div>
+  </>;
+
+  return <>
+    {confirmation}
+    {selectedButton}
+    <DataPopup label={en ? "More actions" : "Aksi lainnya"} disabled={allDisabled} triggerContent={<Ellipsis size={16} />}>
       {close => <div className="border-t border-rule pt-2"><Button variant="destructive" onClick={() => {
         close();
         confirmAll();
       }}><Icon name="trash" />{en ? "Delete all" : "Hapus semua"}</Button></div>}
-    </DataPopup>}
+    </DataPopup>
   </>;
 }

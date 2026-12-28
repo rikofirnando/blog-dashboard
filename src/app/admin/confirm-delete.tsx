@@ -8,6 +8,7 @@ import { useDashboardEnglish } from "./language";
 import { Icon } from "@/components/ui/icon";
 
 type Confirmation = { description: string; onConfirm: () => void; all?: boolean; title?: string; label?: string };
+const confirmKeyword = "HAPUS";
 
 export function useConfirmDelete() {
   const [action, setAction] = useState<Confirmation>();
@@ -35,12 +36,13 @@ export function useConfirmDelete() {
         </div>
         <Dialog.Title className="text-xl font-bold">{action?.title ?? (en ? "Confirm deletion" : "Konfirmasi penghapusan")}</Dialog.Title>
         <Dialog.Description className="mt-2 text-sm text-muted">{action?.description}</Dialog.Description>
-        {action?.all && <label className="mt-4 grid gap-1">{en ? "Type HAPUS to confirm" : "Ketik HAPUS untuk mengonfirmasi"}
+        {action?.all && <label className="mt-4 grid gap-1">
+          <span>{en ? "Type " : "Ketik "}<strong className="font-bold">{confirmKeyword}</strong>{en ? " to confirm" : " untuk mengonfirmasi"}</span>
           <input className="ui-field" data-testid="admin-delete-confirm-input" autoComplete="off" value={word}
             onChange={event => setWord(event.target.value)} /></label>}
         <div className="mt-6 flex flex-wrap justify-end gap-2">
           <Dialog.Close asChild><Button variant="outline">{en ? "Cancel" : "Batal"}</Button></Dialog.Close>
-          <Action variant="danger" disabled={action?.all && word !== "HAPUS"} onClick={() => {
+          <Action variant="danger" disabled={action?.all && word !== confirmKeyword} onClick={() => {
             setAction(undefined);
             action?.onConfirm();
           }}><Icon name="trash" />{action?.label ?? (en ? "Delete" : "Hapus")}</Action>

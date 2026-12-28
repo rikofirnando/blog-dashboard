@@ -97,6 +97,8 @@ export function mountSingleSelect(source: HTMLSelectElement) {
   function sync() {
     trigger.className = "single-select-trigger " + (source.dataset.selectClass ?? "");
     trigger.dataset.size = source.dataset.selectSize ?? "md";
+    trigger.dataset.variant = source.dataset.selectVariant ?? "solid";
+    trigger.toggleAttribute("data-placeholder", !!source.dataset.placeholder && !source.value);
     trigger.disabled = source.disabled;
     trigger.title = source.title;
     for (const attr of ["aria-labelledby", "aria-busy", "data-active"]) {
@@ -343,7 +345,7 @@ export function mountSingleSelect(source: HTMLSelectElement) {
     sync();
   });
   observer.observe(source, { attributes: true, childList: true, characterData: true, subtree: true,
-    attributeFilter: ["disabled", "required", "selected", "value", "label", "data-select-testid", "aria-label", "aria-labelledby", "aria-describedby", "aria-busy", "title", "data-active", "data-select-size", "data-select-class", "data-placeholder"] });
+    attributeFilter: ["disabled", "required", "selected", "value", "label", "data-select-testid", "aria-label", "aria-labelledby", "aria-describedby", "aria-busy", "title", "data-active", "data-select-size", "data-select-variant", "data-select-class", "data-placeholder"] });
   // Keep native form state, but expose only the interactive trigger to assistive technology.
   if (testId) source.removeAttribute("data-testid");
   sync();

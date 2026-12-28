@@ -17,17 +17,23 @@ type Item = {
 const easing = "cubic-bezier(0.22, 1, 0.36, 1)";
 const tabId = (group: string, value: string) => `${group}-tab-${value || "all"}`;
 
-export function AnimatedTabs({ group, label, items, value, disabled }: {
+type TabsProps = {
   group: string; label: string; items: Item[]; value: string; disabled?: boolean;
-}) {
+};
+
+export function SegmentedTabs(props: TabsProps) {
+  return <AnimatedTabs {...props} segmented />;
+}
+
+export function AnimatedTabs({ group, label, items, value, disabled, segmented = false }: TabsProps & { segmented?: boolean }) {
   const track = useRef<HTMLDivElement>(null);
-  const underline = useRef<HTMLSpanElement>(null);
+  const indicatorRef = useRef<HTMLSpanElement>(null);
   const [focused, setFocused] = useState<string>();
   const ids = JSON.stringify(items.map(item => item.id));
 
   useLayoutEffect(() => {
     const strip = track.current;
-    const indicator = underline.current;
+    const indicator = indicatorRef.current;
     if (!strip || !indicator) return;
     const active = strip.querySelector<HTMLElement>('[aria-selected="true"]');
     if (!active) {
@@ -44,11 +50,16 @@ export function AnimatedTabs({ group, label, items, value, disabled }: {
     }
 
     measure();
+    if (segmented && !indicator.hasAttribute("data-positioned")) {
+      // Commit the first position with transitions off before enabling sliding.
+      indicator.getBoundingClientRect();
+      indicator.setAttribute("data-positioned", "");
+    }
     const observer = new ResizeObserver(measure);
     observer.observe(strip);
     strip.querySelectorAll('[role="tab"]').forEach(node => observer.observe(node));
     return () => observer.disconnect();
-  }, [ids, value]);
+  }, [ids, segmented, value]);
 
   function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
@@ -63,8 +74,13 @@ export function AnimatedTabs({ group, label, items, value, disabled }: {
 
   return <div role="tablist" aria-label={label} onKeyDown={moveFocus}
     onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(undefined); }}
-    className="min-w-0 overflow-x-auto border-b border-rule">
-    <div ref={track} className="relative flex min-w-max gap-2">
+    data-testid={segmented ? `${group}-tablist` : undefined}
+    className={segmented
+      ? "inline-flex w-fit min-w-0 max-w-full align-top overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      : "min-w-0 overflow-x-auto border-b border-rule"}>
+    <div ref={track} className={segmented
+      ? "ui-segmented-track relative isolate inline-flex w-max shrink-0 items-center gap-0.5 rounded-panel p-1"
+      : "relative flex min-w-max gap-2"}>
       {items.map(item => {
         const active = value === item.id;
         const props = {
@@ -75,7 +91,9 @@ export function AnimatedTabs({ group, label, items, value, disabled }: {
           "data-testid": item.testId,
           tabIndex: item.id === (focused ?? value) ? 0 : -1,
           onFocus: () => setFocused(item.id),
-          className: "inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap px-2 font-semibold hover:text-accent focus-visible:outline-offset-[-2px] aria-selected:text-accent disabled:opacity-60 motion-safe:transition-colors motion-safe:duration-200",
+          className: segmented
+            ? "relative z-10 inline-flex min-h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-control px-3 py-1.5 text-sm font-medium text-ui-muted hover:text-ui-text focus-visible:outline-offset-[-2px] aria-selected:font-semibold aria-selected:text-ui-text disabled:opacity-60 max-md:min-h-11 motion-safe:transition-colors motion-safe:duration-200"
+            : "inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap px-2 font-semibold hover:text-accent focus-visible:outline-offset-[-2px] aria-selected:text-accent disabled:opacity-60 motion-safe:transition-colors motion-safe:duration-200",
         };
         const content = <>{item.label}{item.count != null && <span className={`text-xs tabular-nums ${active ? "text-accent" : "text-muted"}`}>
           {dashboardNumber.format(item.count)}
@@ -87,8 +105,10 @@ export function AnimatedTabs({ group, label, items, value, disabled }: {
               }}>{content}</Link>
           : <button key={item.id} {...props} type="button" disabled={disabled} onClick={item.onSelect}>{content}</button>;
       })}
-      <span ref={underline} aria-hidden="true"
-        className="invisible pointer-events-none absolute bottom-0 left-0 h-0.5 bg-accent motion-safe:transition-[transform,width] motion-safe:duration-[220ms]"
+      <span ref={indicatorRef} aria-hidden="true"
+        className={segmented
+          ? "ui-segmented-thumb invisible pointer-events-none absolute inset-y-1 left-0 z-0 rounded-control"
+          : "invisible pointer-events-none absolute bottom-0 left-0 h-0.5 bg-accent motion-safe:transition-[transform,width] motion-safe:duration-[220ms]"}
         style={{ transitionTimingFunction: easing }} />
     </div>
   </div>;

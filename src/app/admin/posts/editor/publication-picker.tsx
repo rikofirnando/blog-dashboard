@@ -74,7 +74,7 @@ export function PublicationPicker({ value, onChange }: { value: string; onChange
   return <div className="space-y-2">
     <p id={id + "-label"} className="font-medium">Waktu terbit (Asia/Jakarta)</p>
     <div aria-labelledby={id + "-label"} role="group" className="flex items-center gap-1">
-      <span className={field + " min-w-0 text-sm"}>{date ? dateLabel(date.toISOString()) : "Belum diatur"}</span>
+      <span className={field + " flex min-h-10 min-w-0 items-center border-ui-border-input text-sm"}>{date ? dateLabel(date.toISOString()) : "Belum diatur"}</span>
       <ToolbarControl label="Pilih tanggal dan waktu terbit" variant="outline" aria-expanded={open} aria-controls={open ? id : undefined} onClick={begin}>
         <ToolbarIcon name="calendar" />
       </ToolbarControl>

@@ -8,15 +8,15 @@ import { audioFileAccept, documentFileAccept, imageFileAccept, videoFileAccept }
 import { Icon } from "@/components/ui/icon";
 import { mediaMarkdown } from "@/lib/media-markdown";
 import { mediaPageLimit, mediaSortOptions } from "@/lib/media-input";
-import { DataPopup, DeleteActions, GridSelectAll, ItemsCount, LayoutSwitch, RowAction, SelectAll, SortMenu, TableHeading } from "../data-controls";
+import { BulkActionBar, bulkButtonClass, collectionToolbarButton, collectionToolbarOutline, DataPopup, DeleteActions, GridSelectAll, LayoutSwitch, RowAction, SelectAll, SortMenu, TableHeading } from "../data-controls";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/dialog";
 import { dashboardNumber } from "@/lib/dashboard-format";
 import { CollectionError, CollectionLoading, LoadState } from "../ui/feedback";
-import { AnimatedTabs, TabPanel } from "../ui/animated-tabs";
+import { SegmentedTabs, TabPanel } from "../ui/animated-tabs";
 import { CollectionTable, FilterChips } from "../ui/list";
 import { useDashboardEnglish } from "../language";
-import { Search } from "lucide-react";
+import { RotateCcw, Search } from "lucide-react";
 import { ApiError, dateLabel, field, request } from "../client";
 import { useUndoDelete } from "../undo-delete";
 import { useConfirmDelete } from "../confirm-delete";
@@ -325,7 +325,7 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
 
   const canEdit = (item: { uploaderId?: string | null }) => !trash && upload && (superAdmin || item.uploaderId === actorId);
   const resetSelection = () => { setSelected([]); setAllSelected(false); };
-  const selectAll = <SelectAll label={view === "grid" ? "Pilih Semua" : "Select All"} checked={allSelected} partial={!!selected.length} disabled={locked || (!items.length && !selected.length)}
+  const selectAll = <SelectAll label={view === "grid" && !en ? "Pilih Semua" : "Select All"} checked={allSelected} partial={!!selected.length} disabled={locked || (!items.length && !selected.length)}
     onChange={() => allSelected ? resetSelection() : void selectMatching()} />;
   const groups = categories.map(([key, label, icon]) => ({
     key, label, icon, rows: items.filter((item) => (item.kind === "image" && item.isCover ? "cover" : item.kind) === key),
@@ -361,7 +361,7 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
   const next = currentIndex >= 0 ? ordered[currentIndex + 1] : undefined;
 
   return <div className="min-w-0 space-y-4">
-    <AnimatedTabs group="media-kind" label={en ? "Media type" : "Jenis media"} value={kind} disabled={locked}
+    <SegmentedTabs group="media-kind" label={en ? "Media type" : "Jenis media"} value={kind} disabled={locked}
       items={tabs.map(([id, label, icon]) => {
         const totals = summary.filter((entry) => !id || entry.kind === id);
         const count = totals.reduce((sum, entry) => sum + entry.count, 0);
@@ -383,10 +383,10 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
       </label>
       <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
         <LayoutSwitch value={view} onChange={setView} />
-        <Button variant="outline" aria-pressed={fit} onClick={() => {
+        <Button variant="outline" className={collectionToolbarOutline} aria-pressed={fit} onClick={() => {
           try { localStorage.setItem(mediaFitKey, fit ? "cover" : "fit"); window.dispatchEvent(new Event(mediaFitKey)); } catch {}
         }}>{fit ? "Fit" : "Cover"}</Button>
-        <DataPopup label="Filter" icon="filter" disabled={locked}>{(close) => {
+        <DataPopup label="Filter" icon="filter" triggerClass={collectionToolbarOutline} disabled={locked}>{(close) => {
           function apply(nextKind: string, nextOrphan: boolean) {
             setKind(nextKind);
             setOrphan(nextOrphan);
@@ -411,10 +411,10 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
         <SortMenu value={sort} options={mediaSortOptions} disabled={locked} onChange={(value) => {
           setSort(value); setPage(1); resetSelection();
         }} />
-        {remove && <Button variant="outline" disabled={locked} onClick={() => {
+        {remove && <Button variant="outline" className={collectionToolbarOutline} disabled={locked} onClick={() => {
           setTrash(!trash); setPage(1); resetSelection();
         }}>{trash ? (en ? "Library" : "Pustaka") : (en ? "Trash" : "Sampah")}</Button>}
-        {upload && !trash && <Button disabled={locked || progress !== undefined} onClick={() => { setError(""); setUploadOpen(true); }}>
+        {upload && !trash && <Button className={collectionToolbarButton} disabled={locked || progress !== undefined} onClick={() => { setError(""); setUploadOpen(true); }}>
           <Icon name="plus" />{en ? "Upload media" : "Unggah media"}
         </Button>}
       </div>
@@ -422,20 +422,24 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
     {!trash && orphan && <FilterChips filters={[{ id: "orphan", label: orphanLabel }]}
       remove={() => { setOrphan(false); setPage(1); resetSelection(); }} reset={clearFilters} />}
     {error && !detail && !uploadOpen && <p role="alert" className="break-words text-[var(--ui-danger)]">{error}</p>}
-    <div className="ui-bulk flex flex-wrap items-center gap-2" data-testid="media-bulk-bar">
+    <BulkActionBar testId="media-bulk-bar" count={Math.max(0, (current?.total ?? 0) - hidden.length)}>
       {remove && <>
         {view === "grid" && <GridSelectAll>{selectAll}</GridSelectAll>}
-        {view === "list" && visibleGroups.length > 0 && <DataPopup label={en ? "Select by type" : "Pilih per jenis"} disabled={locked}>
+        {view === "list" && <DataPopup label={en ? "Select by type" : "Pilih per jenis"} icon="list" alignStart
+          triggerClass={bulkButtonClass} disabled={locked || !visibleGroups.length}>
           {() => <div className="grid gap-2">{visibleGroups.map(({ key, label, rows }) => <label key={key} className="flex min-h-11 items-center gap-2">
             {groupControl(rows.map(({ id }) => id), label)}{en ? englishKinds[key] : label}
           </label>)}</div>}
         </DataPopup>}
-        {trash && <Button variant="outline" disabled={locked || !selected.length} onClick={() => void runBatch(selected, "restore")}>Pulihkan</Button>}
-        <DeleteActions count={selected.length} disabled={locked} empty={!current?.total} permanent={trash} total={current?.total} itemLabel="media" reserveCount
+        {trash && <Button variant="outline" className={bulkButtonClass} data-testid="media-restore-selected-button"
+          disabled={locked || !selected.length} onClick={() => void runBatch(selected, "restore")}>
+          <RotateCcw size={16} strokeWidth={1.8} aria-hidden="true" />{en ? "Restore" : "Pulihkan"}
+        </Button>}
+        <DeleteActions showDeleteAll deleteAllTestId="media-delete-all-button" count={selected.length} disabled={locked}
+          empty={!current?.total} permanent={trash} total={current?.total} itemLabel="media" reserveCount
           onSelected={() => queue(selected, trash, true)} onAll={() => void selectMatching(true)} />
       </>}
-      {current && !current.error && <ItemsCount count={Math.max(0, current.total - hidden.length)} />}
-    </div>
+    </BulkActionBar>
     {busy && <p role="status" className="text-muted">{en ? "Processing media…" : "Memproses media…"}</p>}
     {message && <p role="status">{message}</p>}
     {confirmation}

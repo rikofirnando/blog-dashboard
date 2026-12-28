@@ -4,13 +4,13 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { DataPopup, DeleteActions, ItemsCount, RowAction, SelectAll, SortMenu, TableHeading } from "../data-controls";
+import { BulkActionBar, collectionToolbarButton, collectionToolbarOutline, DataPopup, DeleteActions, RowAction, SelectAll, SortMenu, TableHeading } from "../data-controls";
 import { Modal } from "@/components/ui/dialog";
 import { dashboardNumber } from "@/lib/dashboard-format";
 import { pageWindow } from "@/lib/pagination";
 import { CollectionTable, FilterChips } from "../ui/list";
 import { LoadState } from "../ui/feedback";
-import { AnimatedTabs } from "../ui/animated-tabs";
+import { SegmentedTabs } from "../ui/animated-tabs";
 import { useDashboardEnglish } from "../language";
 import type { TaxonomyKind, TaxonomySort } from "@/lib/article-input";
 import { ApiError, field, formText, request } from "../client";
@@ -27,7 +27,7 @@ const englishLabels = { categories: "Categories", tags: "Tags", series: "Series"
 
 export function TaxonomyTabs({ kind }: { kind: TaxonomyKind }) {
   const en = useDashboardEnglish();
-  return <AnimatedTabs group="taxonomy-kind" label={en ? "Taxonomy type" : "Jenis taksonomi"} value={kind}
+  return <SegmentedTabs group="taxonomy-kind" label={en ? "Taxonomy type" : "Jenis taksonomi"} value={kind}
     items={(Object.keys(labels) as TaxonomyKind[]).map(id => ({
       id, label: en ? englishLabels[id] : labels[id], href: "/admin/taxonomy?tab=" + id,
     }))} />;
@@ -119,9 +119,9 @@ export function TaxonomyPanel({ kind, rows, q, sort, allowed, canRestorePreset }
     setEdit(item);
   }
 
-  return <div className="min-w-0 space-y-4">
-    <div className="flex flex-wrap justify-end gap-2">
-        <DataPopup label="Filter" icon="filter" disabled={locked}>{(close) => <form key={q} className="space-y-3" onSubmit={(event) => {
+  return <div className="min-w-0 space-y-3">
+    <div className="flex flex-wrap items-center justify-end gap-2">
+        <DataPopup label="Filter" icon="filter" triggerClass={collectionToolbarOutline} disabled={locked}>{(close) => <form key={q} className="space-y-3" onSubmit={(event) => {
           event.preventDefault();
           apply(formText(new FormData(event.currentTarget), "q").trim(), sort);
           close();
@@ -135,7 +135,7 @@ export function TaxonomyPanel({ kind, rows, q, sort, allowed, canRestorePreset }
         </form>}</DataPopup>
         <SortMenu value={sort} options={kind === "categories" ? [...sorts, ["position", "Urutan kategori"]] : sorts}
           onChange={(value) => apply(q, value)} disabled={locked} />
-        {canRestorePreset && <Button variant="outline" disabled={locked} onClick={async () => {
+        {canRestorePreset && <Button variant="outline" className={collectionToolbarOutline} disabled={locked} onClick={async () => {
           setBusy(true);
           setError("");
           setMessage("");
@@ -146,25 +146,24 @@ export function TaxonomyPanel({ kind, rows, q, sort, allowed, canRestorePreset }
           } catch (reason) { setError((reason as Error).message); }
           finally { setBusy(false); }
         }}>Muat preset IT</Button>}
-        {allowed && <Button disabled={locked} onClick={() => openEditor(null)}><Icon name="plus" />{en ? "Add" : "Tambah"} {label.toLowerCase()}</Button>}
+        {allowed && <Button className={collectionToolbarButton} disabled={locked} onClick={() => openEditor(null)}><Icon name="plus" />{en ? "Add" : "Tambah"} {label.toLowerCase()}</Button>}
     </div>
     <FilterChips filters={q ? [{ id: "q", label: q }] : []} remove={() => apply("", sort)} reset={() => apply("", "name")} />
     {(busy || pending) && <p role="status" className="text-muted">{en ? "Processing taxonomy…" : "Memproses taksonomi…"}</p>}
     {error && edit === undefined && <p role="alert" className="break-words text-[var(--ui-danger)]">{error}</p>}
     {message && <p role="status">{message}</p>}
-    <div data-testid="taxonomy-bulk-actions" className={(selection.length ? "ui-bulk " : "") + "flex flex-wrap items-center gap-2"}>
-      {allowed && <div className="flex flex-wrap items-center gap-2">
+    <BulkActionBar testId="taxonomy-bulk-actions" count={items.length}>
+      {allowed &&
         <DeleteActions showDeleteAll count={selection.length} disabled={locked} empty={!items.length} permanent total={items.length} itemLabel="item taksonomi"
           onSelected={() => queue(selection)} onAll={() => queue(items.map(({ id }) => id))} />
-      </div>}
-      <ItemsCount count={items.length} />
-    </div>
+      }
+    </BulkActionBar>
     {items.length > 0 && <CollectionTable label={label}><thead role="rowgroup"><tr role="row">
       {allowed && <th scope="col" aria-label="Seleksi"><SelectAll checked={allSelected} partial={!!selection.length}
         disabled={locked || !items.length} onChange={() => setSelection(allSelected ? [] : items.map(({ id }) => id))} /></th>}
       <TableHeading icon="folder">{en ? "Name" : "Nama"}</TableHeading>
       <TableHeading icon="link">Slug</TableHeading><TableHeading icon="articles">{en ? "Description" : "Deskripsi"}</TableHeading>
-      <TableHeading icon="taskList">{en ? "Articles" : "Jumlah artikel"}</TableHeading>
+      <TableHeading icon="taskList" center>{en ? "Articles" : "Jumlah artikel"}</TableHeading>
       <TableHeading icon="options">{en ? "Actions" : "Aksi"}</TableHeading>
     </tr></thead>
       <tbody role="rowgroup">{items.slice(offset, offset + pageSize).map(item => {
@@ -184,7 +183,7 @@ export function TaxonomyPanel({ kind, rows, q, sort, allowed, canRestorePreset }
               <p className="max-w-prose">{item.description}</p>
             </details> : "–"}
           </td>
-          <td role="cell" data-label={en ? "Articles" : "Jumlah artikel"} data-numeric className="tabular-nums">
+          <td role="cell" data-label={en ? "Articles" : "Jumlah artikel"} className="text-center tabular-nums">
             <Link href={href} className="text-accent underline underline-offset-2 focus-visible:outline-focus">{dashboardNumber.format(item.articleCount)}</Link>
           </td>
           <td role="cell"><div className="flex flex-wrap gap-0.5 max-md:[&_a]:min-h-11 max-md:[&_button]:min-h-11">

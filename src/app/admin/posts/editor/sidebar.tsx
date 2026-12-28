@@ -24,10 +24,15 @@ type Props = {
   siteBase: string; onPermalinkClick: (event: MouseEvent<HTMLAnchorElement>) => void;
 };
 
-function SelectOption({ label, value, list, onChange }:
-  { label: string; value?: string | null; list: Option[]; onChange: (value: string | null) => void }) {
-  return <label className="grid min-w-0 gap-2">{label}<SingleSelect aria-label={label} className="mt-1 block min-w-0" value={value ?? ""} onValueChange={nextValue => onChange(nextValue || null)}>
-    <option value="">Pilih {label.toLowerCase()}</option>
+const settingsField = field + " min-h-10";
+
+function SelectOption({ label, value, list, onChange, surface }:
+  { label: string; value?: string | null; list: Option[]; surface?: boolean; onChange: (value: string | null) => void }) {
+  const placeholder = `Pilih ${label.toLowerCase()}`;
+  return <label className="grid min-w-0 gap-2">{label}<SingleSelect aria-label={label}
+    variant={surface ? "surface" : "solid"} placeholder={surface ? placeholder : undefined}
+    className={surface ? "flex min-w-0" : "mt-1 block min-w-0"} value={value ?? ""} onValueChange={nextValue => onChange(nextValue || null)}>
+    <option value="">{placeholder}</option>
     {list.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
   </SingleSelect></label>;
 }
@@ -104,7 +109,7 @@ export function SettingsSidebar({ draft, saved, date, onDate, onChange, editable
             disabled={!editable} checked={!automatic} onChange={() => onChange({ permalinkMode: "custom" })} />
             Custom Permalink
           </label>
-          {!automatic && <label className="grid min-w-0 gap-2 text-sm">Slug kustom<input className={field} maxLength={80}
+          {!automatic && <label className="grid min-w-0 gap-2 text-sm">Slug kustom<input className={settingsField} maxLength={80}
             readOnly={!editable} value={permalink} placeholder="judul-artikel" onChange={(e) => onChange({ permalink: e.target.value })} /></label>}
           {copied && copied === liveUrl && <p role="status" className="sr-only">URL disalin</p>}
           {copyError && <p role="alert" className="text-xs text-[var(--color-danger)]">{copyError}</p>}
@@ -114,12 +119,12 @@ export function SettingsSidebar({ draft, saved, date, onDate, onChange, editable
         <div className="space-y-2"><CategoryCombobox value={draft.categoryId} options={categoryOptions} onChange={(categoryId) => onChange({ categoryId })} />
         <p className="text-xs text-muted">Opsional (otomatis masuk ke Uncategorized jika kosong). {canManage && <Link href="/admin/taxonomy" className="text-accent underline">Kelola kategori</Link>}</p></div>
         <Tags disabled={!editable} values={draft.tags} onChange={(tags) => onChange({ tags })} />
-        <SelectOption label="Seri" value={draft.seriesId} list={series}
+        <SelectOption surface label="Seri" value={draft.seriesId} list={series}
           onChange={(seriesId) => onChange({ seriesId, seriesOrder: seriesId ? draft.seriesOrder : null })} />
-        {draft.seriesId && <label className="grid min-w-0 gap-2">Urutan seri<input className={field} type="number" min={1} max={32767}
+        {draft.seriesId && <label className="grid min-w-0 gap-2">Urutan seri<input className={settingsField} type="number" min={1} max={32767}
           value={draft.seriesOrder ?? ""} onChange={(e) => onChange({ seriesOrder: Number(e.target.value) || null })} /></label>}
         <PublicationPicker value={date} onChange={onDate} />
-        <label className="grid min-w-0 gap-2">Bahasa<SingleSelect className="mt-1 block min-w-0" value={draft.language}
+        <label className="grid min-w-0 gap-2">Bahasa<SingleSelect variant="surface" className="flex min-w-0" value={draft.language}
           onValueChange={nextValue => onChange({ language: nextValue as Draft["language"] })}>
           <option value="id">Indonesia</option><option value="en">English</option>
         </SingleSelect></label>
@@ -127,17 +132,17 @@ export function SettingsSidebar({ draft, saved, date, onDate, onChange, editable
         <CoverManager id={draft.coverMediaId} alt={draft.coverAlt} editable={editable} canUpload={canUpload}
           onChange={onChange} onUploadState={onCoverUpload} />
         <div className="space-y-3 border-t border-rule pt-3">
-          <label className="grid min-w-0 gap-2">Judul SEO<input className={field} maxLength={255} value={draft.seoTitle ?? ""}
+          <label className="grid min-w-0 gap-2">Judul SEO<input className={settingsField} maxLength={255} value={draft.seoTitle ?? ""}
             onChange={(e) => onChange({ seoTitle: e.target.value || null })} /></label>
           <label className="grid min-w-0 gap-2">Deskripsi meta<textarea className={field} maxLength={320} value={draft.metaDescription ?? ""}
             onChange={(e) => onChange({ metaDescription: e.target.value || null })} /></label>
           <p className="text-xs text-muted">{draft.metaDescription?.length ?? 0} karakter · ideal 120–160</p>
-          <label className="grid min-w-0 gap-2">URL kanonis<input className={field} type="url" maxLength={2048} value={draft.canonicalUrl ?? ""}
+          <label className="grid min-w-0 gap-2">URL kanonis<input className={settingsField} type="url" maxLength={2048} value={draft.canonicalUrl ?? ""}
             onChange={(e) => onChange({ canonicalUrl: e.target.value || null })} /></label>
           <label className="flex gap-2"><input type="checkbox" checked={draft.noindex}
             onChange={(e) => onChange({ noindex: e.target.checked })} /> Jangan indeks (noindex)</label>
         </div>
-        <label className="grid min-w-0 gap-2">Komentar<SingleSelect className="mt-1 block min-w-0" value={draft.commentMode}
+        <label className="grid min-w-0 gap-2">Komentar<SingleSelect variant="surface" className="flex min-w-0" value={draft.commentMode}
           onValueChange={nextValue => onChange({ commentMode: nextValue as Draft["commentMode"] })}>
           <option value="allow">Izinkan komentar</option><option value="disallow_show">Tutup dan tampilkan yang ada</option>
           <option value="disallow_hide">Tutup dan sembunyikan yang ada</option>

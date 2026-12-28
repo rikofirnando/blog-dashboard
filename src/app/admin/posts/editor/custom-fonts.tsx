@@ -134,7 +134,7 @@ export function EditorFontPicker({ value, change, disabled }: {
   const name = fonts.find(({ id }) => id === value)?.name ??
     (recommendedFonts.find(([name]) => name === value)?.[0] || (value === "serif" ? "Serif" : value === "mono" ? "Monospace" : "Font"));
   return <>
-    <ToolbarPicker label="Jenis huruf" text active={!!value && value !== "default"} value={value === "default" ? "" : value}
+    <ToolbarPicker label="Jenis huruf" surface text active={!!value && value !== "default"} value={value === "default" ? "" : value}
       change={(next) => { if (next === "manage") setOpen(true); else change(next); }}
       options={[
         { value: "", label: "Font default" },

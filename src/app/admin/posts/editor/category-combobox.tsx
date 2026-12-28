@@ -9,7 +9,7 @@ export function CategoryCombobox({ value, options, onChange }:
   const id = useId();
   return <div className="grid min-w-0 gap-2">
     <label htmlFor={id}>Kategori</label>
-    <SingleSelect id={id} value={value ?? ""} onValueChange={next => onChange(next || null)}
+    <SingleSelect id={id} variant="surface" placeholder="Pilih kategori" className="flex min-w-0" value={value ?? ""} onValueChange={next => onChange(next || null)}
       data-testid="editor-artikel-kategori-combobox"
       searchable>
       <option value="">Pilih kategori</option>
