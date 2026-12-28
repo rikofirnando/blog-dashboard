@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { profilePhotoMaxBytes } from "@/lib/auth-input";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/dialog";
-import { Icon, type IconName } from "@/components/ui/icon";
+import { AtSign, Camera, FileText, Globe, Link2, LoaderCircle, Lock, Phone, Plus, Save, User, X } from "lucide-react";
 import { Avatar } from "../avatar";
 import { ApiError, field, formText, request } from "../client";
 
@@ -20,14 +20,24 @@ const catalog = [
   "Git", "Playwright", "QA Automation", "Linux", "Networking", "CI/CD", "UI/UX",
 ];
 const fields = [
-  ["name", "Nama lengkap", "person", "text", 120],
-  ["phone", "Nomor telepon", "phone", "tel", 30],
-  ["bio", "Bio", "articles", "text", 500],
-  ["linkedin", "LinkedIn", "link", "url", 2048],
-  ["instagram", "Instagram", "image", "url", 2048],
-  ["twitter", "Twitter / X", "link", "url", 2048],
-  ["website", "Website", "globe", "url", 2048],
-] as const satisfies readonly (readonly [keyof EditableProfile, string, IconName, string, number])[];
+  ["name", "Nama lengkap", User, "text", 120],
+  ["phone", "Nomor telepon", Phone, "tel", 30],
+  ["bio", "Bio", FileText, "text", 500],
+  ["linkedin", "LinkedIn", Link2, "url", 2048],
+  ["instagram", "Instagram", Camera, "url", 2048],
+  ["twitter", "Twitter / X", AtSign, "url", 2048],
+  ["website", "Website", Globe, "url", 2048],
+] as const;
+
+const labelClass = "mb-1 block text-[11px] font-semibold uppercase leading-4 tracking-wide text-muted";
+const optionalClass = "ml-1 text-[11px] font-normal normal-case tracking-normal text-muted";
+const controlClass = field + " box-border block border-[var(--ui-border-input)] text-sm";
+const inputClass = controlClass + " h-9 py-0";
+const formClass = "flex min-h-0 flex-1 flex-col";
+const bodyClass = "min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain px-4 py-3.5 sm:px-6";
+const footerClass = "flex shrink-0 flex-wrap items-center gap-2 border-t border-rule px-4 py-3 sm:px-6";
+const footerButton = "h-9 min-h-0 gap-1.5 rounded-lg px-2.5 py-0 sm:px-4";
+const iconClass = "size-4 shrink-0";
 
 function encodePhoto(file: File) {
   return new Promise<string>((resolve, reject) => {
@@ -43,6 +53,7 @@ export function EditProfileModal({ user, close, saved }: {
 }) {
   const router = useRouter();
   const photoId = useId();
+  const skillsId = useId();
   const [photo, setPhoto] = useState<{ file: File; url: string }>();
   const [skills, setSkills] = useState(user.skills);
   const [custom, setCustom] = useState("");
@@ -89,73 +100,113 @@ export function EditProfileModal({ user, close, saved }: {
     } finally { setBusy(false); }
   }
 
-  return <Modal open title={password ? "Ganti Password" : "Edit Profil"}
+  const feedback = error && <p role="alert" className="text-sm text-[var(--color-danger)]">{error}</p>;
+
+  return <Modal open framed title={password ? "Ganti Password" : "Edit Profil"} testId="profil-edit-dialog"
     description={password ? "Perubahan kata sandi akan mengakhiri seluruh sesi aktif." : "Perbarui data kamu, foto profil, dan keahlian."}
     dismissible={!busy} onOpenChange={(open) => { if (!open) close(); }}>
-    {error && <p role="alert" className="mb-3 text-sm text-[var(--color-danger)]">{error}</p>}
-    <div hidden={password}>
-      <form className="space-y-4" onSubmit={submit}>
-        <div className="flex flex-col items-center gap-2">
-          <Avatar name={user.name} url={photo?.url ?? user.avatarUrl} className="size-24 text-2xl" />
-          <input className="peer sr-only" id={photoId} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" disabled={busy}
-            onChange={(event) => {
-              const file = event.currentTarget.files?.[0];
-              if (!file) return;
-              if (file.size > profilePhotoMaxBytes) { setError("Ukuran foto maksimal 2 MB."); return; }
-              setError("");
-              setPhoto({ file, url: URL.createObjectURL(file) });
-            }} />
-          <label htmlFor={photoId} className="cursor-pointer rounded-full px-3 py-2 text-sm font-semibold text-accent hover:bg-paper peer-focus-visible:outline peer-focus-visible:outline-focus">
-            Ganti Foto Profil
-          </label>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {fields.map(([name, label, icon, type, maxLength]) => <label key={name} className={name === "bio" ? "sm:col-span-2" : ""}>
-            <span className="text-xs font-bold uppercase">{label}</span>
-            {name !== "name" && <span className="ml-2 text-xs text-muted"> Opsional</span>}
-            <span className="relative block">
-              <span className="pointer-events-none absolute left-3 top-3 text-muted"><Icon name={icon} /></span>
-              {name === "bio" ? <textarea name={name} className={field + " rounded-xl pl-10"} defaultValue={user[name] ?? ""} rows={2} maxLength={maxLength} /> :
-                <input name={name} type={type} className={field + " rounded-full pl-10"} defaultValue={user[name] ?? ""} maxLength={maxLength} required={name === "name"} />}
-            </span>
-          </label>)}
-        </div>
-        <label className="block text-xs font-bold">SKILLS
-          <SingleSelect className="mt-1 block min-w-0" value="" disabled={skills.length >= 20} onValueChange={addSkill} searchable>
-            <option value="">Pilih skill dari katalog...</option>
-            {catalog.filter((skill) => !skills.some((value) => value.toLowerCase() === skill.toLowerCase())).map((skill) => <option key={skill} value={skill}>{skill}</option>)}
-          </SingleSelect>
-        </label>
-        {skills.length > 0 && <ul className="flex flex-wrap gap-2">
-          {skills.map((skill) => <li key={skill}><button type="button" className="rounded-full border border-rule bg-paper px-3 py-1.5 text-sm text-accent"
-            aria-label={`Hapus skill ${skill}`} onClick={() => setSkills(skills.filter((value) => value !== skill))}>{skill} ×</button></li>)}
-        </ul>}
-        <div className="flex items-end gap-2">
-          <label className="flex-1 text-xs font-bold">SKILL LAINNYA <span className="font-normal text-muted">Opsional</span>
-            <input className={field + " rounded-full text-sm font-normal"} value={custom} maxLength={40} placeholder="Tambah skill custom..."
-              onChange={(event) => setCustom(event.target.value)} onKeyDown={(event) => {
-                if (event.key === "Enter") { event.preventDefault(); addSkill(custom); }
-              }} />
-          </label>
-          <Button type="button" variant="outline" className="rounded-full" aria-label="Tambah skill" disabled={!custom.trim() || skills.length >= 20}
-            onClick={() => addSkill(custom)}><Icon name="plus" /></Button>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-rule pt-4">
-          <Button type="button" variant="ghost" className="text-accent" disabled={busy}
-            onClick={() => { setPassword(true); setError(""); }}><Icon name="lock" />Ganti Password</Button>
-          <div className="ml-auto flex gap-2">
-            <Button type="button" variant="outline" className="rounded-full" onClick={close} disabled={busy}>Batal</Button>
-            <Button type="submit" className="rounded-full" disabled={busy}>Simpan</Button>
+    <form className={password ? "hidden" : formClass} onSubmit={submit} aria-busy={busy}>
+      <div className={bodyClass} data-testid="profil-edit-body">
+        {!password && feedback}
+        <div className="flex items-center gap-4 border-b border-rule pb-3">
+          <Avatar name={user.name} url={photo?.url ?? user.avatarUrl} className="size-14 text-lg" />
+          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+            <div>
+              <p className="text-sm font-semibold">Foto Profil</p>
+              <p className="text-xs text-muted">Maksimal 2 MB</p>
+            </div>
+            <div>
+              <input className="peer sr-only" id={photoId} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" disabled={busy}
+                onChange={(event) => {
+                  const file = event.currentTarget.files?.[0];
+                  if (!file) return;
+                  if (file.size > profilePhotoMaxBytes) { setError("Ukuran foto maksimal 2 MB."); return; }
+                  setError("");
+                  setPhoto({ file, url: URL.createObjectURL(file) });
+                }} />
+              <label htmlFor={photoId} className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-rule bg-card px-3 text-sm font-semibold text-ink hover:border-accent peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-focus peer-disabled:cursor-not-allowed peer-disabled:opacity-50">
+                <Camera className="size-3.5 shrink-0" aria-hidden="true" />Ganti Foto Profil
+              </label>
+            </div>
           </div>
         </div>
-      </form>
-    </div>
-    {password && <form className="space-y-3" onSubmit={submit}>
-      <label className="block">Kata sandi saat ini<input className={field + " rounded-full"} type="password" name="currentPassword" autoComplete="current-password" required autoFocus /></label>
-      <label className="block">Kata sandi baru<input className={field + " rounded-full"} type="password" name="password" autoComplete="new-password" minLength={12} maxLength={128} required /></label>
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button type="button" variant="outline" className="rounded-full" disabled={busy} onClick={() => { setPassword(false); setError(""); }}>Kembali ke profil</Button>
-        <Button type="submit" className="rounded-full" disabled={busy}>Ganti dan keluarkan semua sesi</Button>
+
+        <div className="grid min-w-0 gap-x-4 gap-y-2.5 sm:grid-cols-2">
+          {fields.map(([name, label, FieldIcon, type, maxLength]) => <label key={name} className={name === "bio" ? "col-span-full min-w-0" : "min-w-0"}>
+            <span className={labelClass}>{label}{name !== "name" && <span className={optionalClass}> Opsional</span>}</span>
+            <span className="relative block">
+              <FieldIcon aria-hidden="true" className="pointer-events-none absolute left-3 top-2.5 size-4 text-muted" />
+              {name === "bio" ? <textarea name={name} className={controlClass + " min-h-[60px] max-h-[160px] resize-y py-2 pl-9"}
+                defaultValue={user[name] ?? ""} rows={2} maxLength={maxLength} /> :
+                <input name={name} type={type} className={inputClass + " pl-9"} defaultValue={user[name] ?? ""}
+                  maxLength={maxLength} required={name === "name"} />}
+            </span>
+          </label>)}
+
+          <div className="min-w-0 self-end">
+            <label htmlFor={skillsId} className={labelClass}>SKILLS</label>
+            <SingleSelect id={skillsId} variant="surface" size="sm" className="grid min-w-0"
+              triggerClassName="!min-h-0" data-testid="profil-skills-select" value="" disabled={skills.length >= 20}
+              placeholder="Pilih skill dari katalog..." onValueChange={addSkill} searchable>
+              <option value="" disabled>Pilih skill dari katalog...</option>
+              {catalog.filter((skill) => !skills.some((value) => value.toLowerCase() === skill.toLowerCase())).map((skill) => <option key={skill} value={skill}>{skill}</option>)}
+            </SingleSelect>
+          </div>
+          <div className="flex min-w-0 items-end gap-2">
+            <label className="min-w-0 flex-1">
+              <span className={labelClass}>Skill Lainnya<span className={optionalClass}> Opsional</span></span>
+              <input className={inputClass} value={custom} maxLength={40} placeholder="Tambah skill custom..."
+                onChange={(event) => setCustom(event.target.value)} onKeyDown={(event) => {
+                  if (event.key === "Enter") { event.preventDefault(); addSkill(custom); }
+                }} />
+            </label>
+            <Button type="button" variant="outline" className="size-9 min-h-0 rounded-lg border-[var(--ui-border-input)] p-0"
+              data-testid="profil-skill-custom-button" aria-label="Tambah skill custom" title="Tambah skill custom"
+              disabled={!custom.trim() || skills.length >= 20} onClick={() => addSkill(custom)}>
+              <Plus className={iconClass} aria-hidden="true" />
+            </Button>
+          </div>
+          {skills.length > 0 && <ul className="col-span-full flex min-w-0 flex-wrap gap-1.5 pt-1" data-testid="profil-skills-list">
+            {skills.map((skill) => <li key={skill} className="min-w-0 max-w-full">
+              <Button type="button" variant="outline" className="min-h-7 max-w-full gap-1 rounded-full bg-paper px-2.5 py-0.5 text-xs text-accent"
+                aria-label={`Hapus skill ${skill}`} onClick={() => setSkills(skills.filter((value) => value !== skill))}>
+                <span className="min-w-0 [overflow-wrap:anywhere]">{skill}</span>
+                <X className="size-3 shrink-0" aria-hidden="true" />
+              </Button>
+            </li>)}
+          </ul>}
+        </div>
+      </div>
+
+      <div className={footerClass + " justify-between"}>
+        <Button type="button" variant="ghost" className={footerButton + " text-accent"} disabled={busy}
+          onClick={() => { setPassword(true); setError(""); }}>
+          <Lock className={iconClass} aria-hidden="true" />Ganti Password
+        </Button>
+        <div className="ml-auto flex items-center gap-2.5">
+          <Button type="button" variant="outline" className={footerButton} onClick={close} disabled={busy}>
+            <X className={iconClass} aria-hidden="true" />Batal
+          </Button>
+          <Button type="submit" className={footerButton} disabled={busy}>
+            {busy ? <LoaderCircle className={iconClass + " motion-safe:animate-spin"} aria-hidden="true" /> :
+              <Save className={iconClass} aria-hidden="true" />}Simpan
+          </Button>
+        </div>
+      </div>
+    </form>
+    {password && <form className={formClass} onSubmit={submit} aria-busy={busy}>
+      <div className={bodyClass}>
+        {feedback}
+        <label className="block"><span className={labelClass}>Kata sandi saat ini</span>
+          <input className={inputClass} type="password" name="currentPassword" autoComplete="current-password" required autoFocus />
+        </label>
+        <label className="block"><span className={labelClass}>Kata sandi baru</span>
+          <input className={inputClass} type="password" name="password" autoComplete="new-password" minLength={12} maxLength={128} required />
+        </label>
+      </div>
+      <div className={footerClass + " justify-end"}>
+        <Button type="button" variant="outline" className={footerButton} disabled={busy} onClick={() => { setPassword(false); setError(""); }}>Kembali ke profil</Button>
+        <Button type="submit" className={footerButton} disabled={busy}>Ganti dan keluarkan semua sesi</Button>
       </div>
     </form>}
   </Modal>;

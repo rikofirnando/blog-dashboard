@@ -73,7 +73,7 @@ test("Super Admin menerima undangan, menyiapkan TOTP, dan membuka manajemen peng
     await editor.getByLabel("Website").fill("https://blog.learnwithriko.my.id");
     await chooseSingleSelect(editor.getByRole("combobox", { name: "SKILLS", exact: true }), { label: "Playwright" });
     await editor.getByPlaceholder("Tambah skill custom...").fill("SQL");
-    await editor.getByRole("button", { name: "Tambah skill", exact: true }).click();
+    await editor.getByRole("button", { name: "Tambah skill custom", exact: true }).click();
     await editor.getByLabel("Ganti Foto Profil").setInputFiles({
       name: "avatar.png", mimeType: "image/png",
       buffer: await sharp({ create: { width: 20, height: 20, channels: 3, background: "#0284c7" } }).png().toBuffer(),

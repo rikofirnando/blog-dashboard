@@ -223,8 +223,8 @@ export function mountSingleSelect(source: HTMLSelectElement) {
         placement: "bottom-start",
         strategy: "fixed",
         middleware: [
-          offset(7), flip({ padding: 8 }), shift({ padding: 8 }),
-          size({ padding: 8, apply({ availableHeight, availableWidth, rects }) {
+          offset(7), flip({ padding: 12 }), shift({ padding: 12 }),
+          size({ padding: 12, apply({ availableHeight, availableWidth, rects }) {
             panel.style.minWidth = Math.min(rects.reference.width, Math.max(0, availableWidth)) + "px";
             panel.style.maxWidth = Math.max(0, availableWidth) + "px";
             panel.style.maxHeight = Math.min(320, Math.max(0, availableHeight)) + "px";

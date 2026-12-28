@@ -3,7 +3,7 @@
 import { autoUpdate, computePosition, flip, offset, shift, size } from "@floating-ui/dom";
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Ellipsis, Trash2 } from "lucide-react";
+import { Ellipsis, Trash2, type LucideIcon } from "lucide-react";
 import { dashboardNumber } from "@/lib/dashboard-format";
 import { useDashboardEnglish } from "./language";
 import { useConfirmDelete } from "./confirm-delete";
@@ -120,20 +120,25 @@ export function SelectAll({ checked, partial, disabled, onChange, label = "Selec
     className="size-4 accent-accent" checked={checked} disabled={disabled} onChange={onChange} />;
 }
 
-export function RowAction({ icon, label, href, onClick, disabled, newTab }:
-  { icon: IconName; label: string; href?: string; onClick?: () => void; disabled?: boolean; newTab?: boolean }) {
-  const className = "min-h-8 min-w-8 px-1";
-  if (href && !disabled) return <Button asChild variant="ghost" className={className}>
+export const compactRowActionClass = "h-8 w-8 rounded-lg p-0 disabled:pointer-events-auto disabled:cursor-not-allowed disabled:opacity-40";
+export const dangerRowActionClass = "enabled:hover:bg-red-50 enabled:hover:text-red-600 dark:enabled:hover:bg-red-950/40 dark:enabled:hover:text-red-400";
+
+export function RowAction({ icon, label, href, onClick, disabled, newTab, className = "" }:
+  { icon: IconName | LucideIcon; label: string; href?: string; onClick?: () => void; disabled?: boolean; newTab?: boolean; className?: string }) {
+  const classes = "min-h-8 min-w-8 px-1 " + className;
+  const Glyph = icon;
+  const glyph = typeof Glyph === "string" ? <Icon name={Glyph} /> : <Glyph size={16} aria-hidden="true" />;
+  if (href && !disabled) return <Button asChild variant="ghost" className={classes}>
     <a href={href} target={newTab ? "_blank" : undefined} rel={newTab ? "noopener noreferrer" : undefined}
-      aria-label={label} title={label}><Icon name={icon} /></a>
+      aria-label={label} title={label}>{glyph}</a>
   </Button>;
-  return <Button variant="ghost" className={className} aria-label={label} title={label} disabled={disabled} onClick={onClick}>
-    <Icon name={icon} />
+  return <Button variant="ghost" className={classes} aria-label={label} title={label} disabled={disabled} aria-disabled={disabled || undefined} onClick={onClick}>
+    {glyph}
   </Button>;
 }
 
-export function TableHeading({ icon, children, center }: { icon: IconName; children: ReactNode; center?: boolean }) {
-  return <th scope="col" className={center ? "text-center" : "text-left"}>
+export function TableHeading({ icon, children, center, className }: { icon: IconName; children: ReactNode; center?: boolean; className?: string }) {
+  return <th scope="col" className={className ?? (center ? "text-center" : "text-left")}>
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
       <span className="text-muted"><Icon name={icon} small /></span>{children}
     </span>
@@ -152,12 +157,13 @@ export function GridSelectAll({ children }: { children: ReactNode }) {
   </label>;
 }
 
-export function BulkActionBar({ children, count, testId, plain = false }:
-  { children: ReactNode; count?: number; testId?: string; plain?: boolean }) {
-  return <div className={(plain ? "" : "ui-bulk ui-collection-bulk ") + "flex flex-wrap items-center justify-between gap-3"} data-testid={testId}>
+export function BulkActionBar({ children, count, countLabel = "item", countTestId, testId, busy, plain = false }:
+  { children: ReactNode; count?: number; countLabel?: string; countTestId?: string; testId?: string; busy?: boolean; plain?: boolean }) {
+  return <div className={(plain ? "" : "ui-bulk ui-collection-bulk ") + "flex flex-wrap items-center justify-between gap-3"} data-testid={testId} aria-busy={busy}>
     <div className="flex min-w-0 flex-wrap items-center gap-2">{children}</div>
-    {count !== undefined && <span className="ml-auto shrink-0 rounded-full border border-rule bg-card px-3 py-1 text-sm font-medium tabular-nums text-muted">
-      {dashboardNumber.format(count)} item
+    {count !== undefined && <span className="ml-auto shrink-0 rounded-full border border-rule bg-card px-3 py-1 text-sm font-medium tabular-nums text-muted"
+      data-testid={countTestId}>
+      {dashboardNumber.format(count)} {countLabel}
     </span>}
   </div>;
 }

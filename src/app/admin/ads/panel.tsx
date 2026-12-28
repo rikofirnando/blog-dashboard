@@ -1,6 +1,6 @@
 "use client";
 
-import { Inbox, LayoutGrid, Megaphone } from "lucide-react";
+import { ArchiveRestore, Inbox, LayoutGrid, Megaphone, Pencil, Power, PowerOff, RotateCw, Trash2 } from "lucide-react";
 
 import { SingleSelect } from "@/components/ui/single-select";
 import { useDashboardEnglish } from "../language";
@@ -16,7 +16,7 @@ import Image from "next/image";
 
 import { SubmissionInbox, type InboxRow } from "../submission-inbox";
 import { bannerSlots, readAdPositions } from "@/lib/public-submissions";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useOptimistic, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { creativeSize, adImage, defaultSize, placements, sizes, adDevices, adSlots, adStatus, adTargets, type AdBanner, type AdSettings, type AdStats } from "@/lib/ads-input";
 import { Button } from "@/components/ui/button";
@@ -25,12 +25,14 @@ import { Icon } from "@/components/ui/icon";
 import { Card } from "@/components/ui/surface";
 import { ApiError, dateLabel, field, request } from "../client";
 import { useConfirmDelete } from "../confirm-delete";
-import { RowAction, SelectAll, TableHeading } from "../data-controls";
+import { BulkActionBar, bulkButtonClass, bulkDangerButtonClass, compactRowActionClass, dangerRowActionClass, RowAction, SelectAll, TableHeading } from "../data-controls";
 import { StatusBadge } from "../status-badge";
 import { uploadAsset, type MediaAsset } from "../media/upload";
 
 type Banner = AdBanner;
 type Category = { id: string; name: string };
+const bannerToolbarButton = bulkButtonClass + " rounded-lg";
+const bannerDangerButton = bulkDangerButtonClass + " rounded-lg";
 const statusLabels = { draft: "Draft", active: "Aktif", scheduled: "Terjadwal", expired: "Kedaluwarsa", disabled: "Nonaktif" } as const;
 const statusTones = { draft: "gray", active: "green", scheduled: "amber", expired: "red", disabled: "gray" } as const;
 
@@ -259,8 +261,9 @@ export function AdsPanel({ initial: ads, trash, revision, canUpload, serverNow, 
   const [now, setNow] = useState(serverNow);
   const [editing, setEditing] = useState<Partial<Banner>>();
   const [saving, setBusy] = useState(false);
-  const [changingStatus, setChangingStatus] = useState<string>();
-  const busy = refreshing || saving;
+  const [changingStatus, setChangingStatus] = useOptimistic<{ id: string; enabled: boolean } | null>(null);
+  const [statusPending, startStatusChange] = useTransition();
+  const busy = refreshing || saving || statusPending;
   const [feedback, setFeedback] = useState("");
 
   useEffect(() => {
@@ -297,6 +300,17 @@ export function AdsPanel({ initial: ads, trash, revision, canUpload, serverNow, 
       setFeedback(message);
       toast({ message, error: true });
     } finally { setBusy(false); }
+  }
+
+  function toggleBanner(banner: Banner) {
+    const enabled = banner.draft || !banner.enabled;
+    const status = enabled ? "active" : "disabled";
+    const label = en ? (enabled ? "Active" : "Disabled") : statusLabels[status];
+    startStatusChange(async () => {
+      setChangingStatus({ id: banner.id, enabled });
+      await save({ action: "status", id: banner.id, status }, false,
+        en ? `Banner status saved: ${label}.` : `Status banner disimpan: ${label}.`);
+    });
   }
 
   function purge(ids: string[]) {
@@ -401,17 +415,19 @@ export function AdsPanel({ initial: ads, trash, revision, canUpload, serverNow, 
         </div>
         <BannerPerformance rows={performanceRows} />
       </>}
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-display text-xl font-semibold">{showTrash ? (en ? "Trash" : "Tong Sampah") : "Banner"}</h2>
-        <Button variant="outline" data-testid="ads-trash-toggle" aria-pressed={showTrash} disabled={busy} onClick={() => { setShowTrash(!showTrash); setTrashPage(1); select([]); setFeedback(""); }}>
-          {showTrash ? (en ? "Back to banners" : "Kembali ke Banner") : `${en ? "Trash" : "Tong Sampah"} (${trash.length})`}</Button>
-        <div className="flex flex-wrap justify-end gap-2">
-          <Action variant="secondary" loading={refreshing} disabled={saving} onClick={refresh}><Icon name="refresh" />Segarkan statistik</Action>
-          <Button disabled={busy} onClick={() => { setFeedback(""); setEditing({}); }}><Icon name="plus" />Tambah banner</Button>
+        <div className="ml-auto flex flex-wrap justify-end gap-2">
+          <Action className="h-10 rounded-lg" variant="secondary" loading={refreshing} disabled={busy} onClick={refresh}>
+            <Icon name="refresh" />{en ? "Refresh statistics" : "Segarkan statistik"}
+          </Action>
+          <Action className="h-10 rounded-lg" disabled={busy} onClick={() => { setFeedback(""); setEditing({}); }}>
+            <Icon name="plus" />{en ? "Add banner" : "Tambah banner"}
+          </Action>
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-2" data-testid="ads-banner-toolbar" aria-busy={busy}>
-        <span role="status" data-testid="ads-selection-status">{busy ? (en ? "Saving…" : "Menyimpan…") : chosen.length + (en ? " selected" : " banner dipilih")}</span>
+      <BulkActionBar testId="ads-banner-toolbar" busy={busy} count={chosen.length}
+        countLabel={en ? (chosen.length === 1 ? "banner selected" : "banners selected") : "banner dipilih"} countTestId="ads-selection-status">
         {showTrash ? <>
           <Button data-testid="ads-restore-selected-button" disabled={busy || !chosen.length} onClick={() => void save({ action: "restore", ids: chosen })}>{en ? "Restore selected" : "Pulihkan terpilih"}</Button>
           <Button data-testid="ads-purge-selected-button" variant="destructive" disabled={busy || !chosen.length} onClick={() => purge(chosen)}>{en ? "Delete selected permanently" : "Hapus terpilih permanen"}</Button>
@@ -419,23 +435,38 @@ export function AdsPanel({ initial: ads, trash, revision, canUpload, serverNow, 
             description: en ? `Permanently delete all ${trash.length} archived banners? This cannot be undone.` : `Hapus permanen seluruh ${trash.length} banner di Tong Sampah? Tindakan ini tidak dapat dibatalkan.`,
             onConfirm: () => void save({ action: "empty_trash", revision, confirmation: "HAPUS" }) })}>{en ? "Empty trash" : "Kosongkan tong sampah"}</Button>
         </> : <>
-          <Button data-testid="ads-disable-all-button" variant="outline" disabled={busy || !active} onClick={() => confirmDelete({ title: en ? "Disable all banners?" : "Matikan semua banner?", label: en ? "Disable" : "Matikan",
-            description: en ? "All currently active banners will stop serving." : "Semua banner yang sedang aktif akan dinonaktifkan.", onConfirm: () => void save({ action: "disable_all" }) })}>{en ? "Disable all" : "Matikan semua"}</Button>
-          <Button data-testid="ads-disable-selected-button" variant="outline" disabled={busy || !chosen.length} onClick={() => void save({ action: "disable", ids: chosen })}>{en ? "Disable selected" : "Matikan terpilih"}</Button>
-          <Button data-testid="ads-trash-selected-button" variant="destructive" disabled={busy || !chosen.length} onClick={() => confirmDelete({
-            description: en ? `Move ${chosen.length} selected banners to trash?` : `Pindahkan ${chosen.length} banner terpilih ke Tong Sampah?`, onConfirm: () => void save({ action: "trash", ids: chosen }) })}>{en ? "Delete selected" : "Hapus terpilih"}</Button>
-          <Button data-testid="ads-trash-all-button" variant="destructive" disabled={busy || !rows.length} onClick={() => confirmDelete({ all: true,
-            description: en ? `Move all ${rows.length} banners to trash?` : `Pindahkan semua ${rows.length} banner ke Tong Sampah?`, onConfirm: () => void save({ action: "trash_all", confirmation: "HAPUS" }) })}>{en ? "Delete all" : "Hapus semua"}</Button>
+          <Button className={bannerToolbarButton} data-testid="ads-disable-selected-button" variant="outline" disabled={busy || !chosen.length}
+            onClick={() => void save({ action: "disable", ids: chosen })}><PowerOff size={16} aria-hidden="true" />{en ? "Disable selected" : "Matikan terpilih"}</Button>
+          <Button className={bannerToolbarButton} data-testid="ads-disable-all-button" variant="outline" disabled={busy || !active} onClick={() => confirmDelete({ title: en ? "Disable all banners?" : "Matikan semua banner?", label: en ? "Disable" : "Matikan",
+            description: en ? "All currently active banners will stop serving." : "Semua banner yang sedang aktif akan dinonaktifkan.", onConfirm: () => void save({ action: "disable_all" }) })}>
+            <Power size={16} aria-hidden="true" />{en ? "Disable all" : "Matikan semua"}</Button>
+          <Button className={bannerDangerButton} data-testid="ads-trash-selected-button" variant="destructive" disabled={busy || !chosen.length} onClick={() => confirmDelete({
+            description: en ? `Move ${chosen.length} selected banners to trash?` : `Pindahkan ${chosen.length} banner terpilih ke Tong Sampah?`, onConfirm: () => void save({ action: "trash", ids: chosen }) })}>
+            <Trash2 size={16} aria-hidden="true" />{en ? "Delete selected" : "Hapus terpilih"}</Button>
+          <Button className={bannerDangerButton} data-testid="ads-trash-all-button" variant="destructive" disabled={busy || !rows.length} onClick={() => confirmDelete({ all: true,
+            description: en ? `Move all ${rows.length} banners to trash?` : `Pindahkan semua ${rows.length} banner ke Tong Sampah?`, onConfirm: () => void save({ action: "trash_all", confirmation: "HAPUS" }) })}>
+            <Trash2 size={16} aria-hidden="true" />{en ? "Delete all" : "Hapus semua"}</Button>
+          <span aria-hidden="true" className="mx-0.5 hidden h-5 w-px bg-rule sm:block" />
         </>}
-      </div>
+        <Button className={bannerToolbarButton} variant="outline" data-testid="ads-trash-toggle" aria-pressed={showTrash} disabled={busy}
+          onClick={() => { setShowTrash(!showTrash); setTrashPage(1); select([]); setFeedback(""); }}>
+          <ArchiveRestore size={16} aria-hidden="true" />
+          {showTrash ? (en ? "Back to banners" : "Kembali ke Banner") : `${en ? "Trash" : "Tong Sampah"} (${trash.length})`}
+        </Button>
+      </BulkActionBar>
       {showTrash && <p>{en ? "Restored banners return as disabled." : "Banner yang dipulihkan kembali dengan status Nonaktif."}</p>}
       <LoadState refreshing={refreshing}><CollectionTable label={showTrash ? "Tong Sampah" : "Banner iklan"}><thead><tr><th><SelectAll label={en ? "Select all banners on this page" : "Pilih semua banner di halaman ini"} checked={!!rows.length && chosen.length === rows.length} partial={!!chosen.length} disabled={busy || !rows.length}
         onChange={() => select(chosen.length === rows.length ? [] : rows.map(row => row.id))} /></th><TableHeading icon="person">Pengiklan</TableHeading><TableHeading icon="grid">Posisi</TableHeading>
         <TableHeading icon="calendar">{showTrash ? (en ? "Deleted (WIB)" : "Dihapus (WIB)") : "Mulai (WIB)"}</TableHeading><TableHeading icon="calendar">Berakhir (WIB)</TableHeading>
         <TableHeading icon="filter">Status</TableHeading><TableHeading icon="preview">Views</TableHeading>
-        <TableHeading icon="link">Clicks</TableHeading><TableHeading icon="list">CTR %</TableHeading><TableHeading icon="options">Actions</TableHeading></tr></thead>
+        <TableHeading icon="link">Clicks</TableHeading><TableHeading icon="list">CTR %</TableHeading><TableHeading icon="options" className="min-w-[180px] text-right">{en ? "Actions" : "Aksi"}</TableHeading></tr></thead>
         <tbody>{tableRows.map(({ banner, views, clicks, ctr }) => {
-          const status = showTrash ? "disabled" : adStatus(ads, banner, now, stats[banner.id]);
+          const isChanging = changingStatus?.id === banner.id;
+          const current = isChanging ? { ...banner, enabled: changingStatus.enabled, draft: false } : banner;
+          const enabled = current.enabled && !current.draft;
+          const status = showTrash ? "disabled" : adStatus(ads, current, now, stats[banner.id]);
+          const switchLabel = en ? `${enabled ? "Disable" : "Enable"} banner ${banner.name}`
+            : `${enabled ? "Nonaktifkan" : "Aktifkan"} banner ${banner.name}`;
           const image = adImage.safeParse((banner.mediaId && previews[banner.mediaId]) || banner.imageUrl).data;
           const size = creativeSize(banner.position, false, banner);
           const daysLeft = Math.max(0, Math.ceil((Date.parse(banner.expiresAt) - now) / 86_400_000));
@@ -457,29 +488,31 @@ export function AdsPanel({ initial: ads, trash, revision, canUpload, serverNow, 
             <td data-label="Status"><StatusBadge tone={statusTones[status]}>{statusLabels[status]}</StatusBadge></td>
             <td data-label="Views" className="tabular-nums">{views.toLocaleString("id-ID")}</td><td data-label="Clicks" className="tabular-nums">{clicks.toLocaleString("id-ID")}</td>
             <td data-label="CTR" className="tabular-nums">{percentage(ctr)}{views < 100 && <span className="block text-xs text-muted">{en ? "Limited data" : "Data masih sedikit"}</span>}</td>
-            <td data-label="Aksi"><div className="flex flex-wrap items-center gap-1">{showTrash ? <>
-              <Button disabled={busy} onClick={() => void save({ action: "restore", ids: [banner.id] })}>{en ? "Restore" : "Pulihkan"}</Button>
-              <Button disabled={busy} variant="destructive" onClick={() => purge([banner.id])}>{en ? "Delete permanently" : "Hapus permanen"}</Button>
-            </> : <><SingleSelect size="sm" className="inline-block min-w-28 max-w-full" aria-label={"Status " + banner.name} aria-busy={changingStatus === banner.id} disabled={busy} data-testid={`ads-status-${banner.id}`} value={banner.draft ? "draft" : banner.enabled ? "active" : "disabled"}
-              onValueChange={async (nextValue, selectedLabel) => {
-                const status = nextValue;
-                const label = selectedLabel;
-                setChangingStatus(banner.id);
-                await save({ action: "status", id: banner.id, status }, false,
-                  en ? `Banner status saved: ${label}.` : `Status banner disimpan: ${label}.`);
-                setChangingStatus(undefined);
-              }}>
-              <option value="active">{en ? "Active" : "Aktif"}</option><option value="disabled">{en ? "Disabled" : "Nonaktif"}</option><option value="draft">Draft</option></SingleSelect>
-              {changingStatus === banner.id && <span role="status" className="whitespace-nowrap text-sm text-muted">{en ? "Saving…" : "Menyimpan…"}</span>}
-            <RowAction icon="edit" label={"Edit " + banner.name} disabled={busy} onClick={() => { setFeedback(""); setEditing(banner); }} />
-            <RowAction icon="refresh" label={"Reset statistik " + banner.name} disabled={busy || !(views || clicks)}
-              onClick={() => confirmDelete({
-                description: `Reset tayangan dan klik banner “${banner.name}”? Statistik lama tidak dapat dipulihkan.`,
-                onConfirm: () => void save({ action: "reset_stats", id: banner.id }),
-              })} />
-            <RowAction icon="trash" label={"Hapus " + banner.name} disabled={busy} onClick={() => confirmDelete({
-              description: en ? `Move banner “${banner.name}” to trash?` : `Pindahkan banner “${banner.name}” ke Tong Sampah?`, onConfirm: () => void save({ action: "delete", id: banner.id }),
-            })} /></>}</div></td></tr>;
+            <td data-label={en ? "Actions" : "Aksi"} className="min-w-[180px] align-middle text-right">
+              {showTrash ? <div className="flex flex-wrap items-center justify-end gap-1">
+                <Button disabled={busy} onClick={() => void save({ action: "restore", ids: [banner.id] })}>{en ? "Restore" : "Pulihkan"}</Button>
+                <Button disabled={busy} variant="destructive" onClick={() => purge([banner.id])}>{en ? "Delete permanently" : "Hapus permanen"}</Button>
+              </div> : <div role="group" aria-label={en ? "Banner actions" : "Aksi banner"} className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
+                <button type="button" role="switch" aria-checked={enabled} aria-busy={isChanging}
+                  aria-label={switchLabel} title={switchLabel} disabled={busy} data-testid={`ads-status-${banner.id}`}
+                  onClick={() => toggleBanner(banner)}
+                  className="inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-ui-border-input bg-slate-200 p-0.5 transition-colors aria-checked:border-transparent aria-checked:bg-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none dark:bg-slate-700">
+                  <span aria-hidden="true" className={`size-3.5 rounded-full bg-white shadow-sm transition-transform duration-150 motion-reduce:transition-none ${enabled ? "translate-x-4" : "translate-x-0"}`} />
+                </button>
+                <RowAction icon={Pencil} label="Edit banner" className={compactRowActionClass} disabled={busy} onClick={() => { setFeedback(""); setEditing(banner); }} />
+                <RowAction icon={RotateCw} label={(en ? "Reset statistics for " : "Reset statistik ") + banner.name} className={compactRowActionClass}
+                  disabled={busy || !(views || clicks)}
+                  onClick={() => confirmDelete({
+                    description: `Reset tayangan dan klik banner “${banner.name}”? Statistik lama tidak dapat dipulihkan.`,
+                    onConfirm: () => void save({ action: "reset_stats", id: banner.id }),
+                  })} />
+                <RowAction icon={Trash2} label={en ? "Delete banner" : "Hapus banner"} className={compactRowActionClass + " " + dangerRowActionClass} disabled={busy}
+                  onClick={() => confirmDelete({
+                    description: en ? `Move banner “${banner.name}” to trash?` : `Pindahkan banner “${banner.name}” ke Tong Sampah?`, onConfirm: () => void save({ action: "delete", id: banner.id }),
+                  })} />
+              </div>}
+            </td>
+          </tr>;
         })}{!rows.length && <tr><td colSpan={10} className="text-muted">{showTrash ? (en ? "Trash is empty." : "Tong Sampah kosong.") : (en ? "No banners yet." : "Belum ada banner.")}</td></tr>}</tbody>
       </CollectionTable></LoadState>
       {showTrash && pages > 1 && <nav className="flex items-center gap-2" aria-label="Halaman Tong Sampah">

@@ -486,10 +486,20 @@ test("iklan dari Pustaka Media tampil per posisi dan menghitung penutupan per ha
   try {
     await page.goto("/admin/ads");
     await expect(page.getByRole("link", { name: "Iklan", exact: true })).toHaveAttribute("aria-current", "page");
+    await page.getByRole("tab", { name: "Pengaturan slot" }).click();
     await page.getByLabel("Tampilkan semua iklan").check();
     await page.getByLabel("Jumlah klik × untuk menutup iklan").fill("2");
     await page.getByRole("button", { name: "Simpan pengaturan" }).click();
-    await expect(page.getByRole("status")).toHaveText("Perubahan disimpan.");
+    await expect(page.getByText("Perubahan disimpan.", { exact: true })).toBeVisible();
+    await page.getByRole("tab", { name: "Banner", exact: true }).click();
+    const toolbar = page.getByTestId("ads-banner-toolbar");
+    await expect(toolbar.getByRole("button")).toHaveText([
+      "Matikan terpilih", "Matikan semua", "Hapus terpilih", "Hapus semua", "Tong Sampah (0)",
+    ]);
+    await expect(toolbar.getByTestId("ads-selection-status")).toHaveText("0 banner dipilih");
+    await toolbar.getByRole("button", { name: "Tong Sampah (0)" }).click();
+    await expect(page.getByText("Tong Sampah kosong.", { exact: true })).toBeVisible();
+    await toolbar.getByRole("button", { name: "Kembali ke Banner" }).click();
     for (const [name, position] of [["Pengiklan tengah", "middle"], ["Pengiklan A", "right"], ["Pengiklan B", "right"]]) {
       await page.getByRole("button", { name: "Tambah banner" }).click();
       const form = page.getByRole("dialog", { name: "Tambah banner" });
@@ -588,7 +598,22 @@ test("iklan dari Pustaka Media tampil per posisi dan menghitung penutupan per ha
     await page.goto("/admin/ads");
     await expect(sponsorRow.getByRole("cell", { name: "100%", exact: true })).toBeVisible();
     await sponsorRow.getByRole("button", { name: "Reset statistik " + sponsor.name }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Hapus", exact: true }).click();
     await expect(sponsorRow.getByRole("cell", { name: "0%", exact: true })).toBeVisible();
+    const actions = sponsorRow.getByRole("group", { name: "Aksi banner" });
+    await expect(actions.getByRole("button")).toHaveCount(3);
+    const statusSwitch = actions.getByRole("switch");
+    await expect(statusSwitch).toBeChecked();
+    await statusSwitch.click();
+    await expect(statusSwitch).not.toBeChecked();
+    await expect(sponsorRow.getByRole("cell", { name: "Nonaktif", exact: true })).toBeVisible();
+    await expect(statusSwitch).toBeEnabled();
+    await page.reload();
+    await expect(statusSwitch).not.toBeChecked();
+    await statusSwitch.click();
+    await expect(statusSwitch).toBeChecked();
+    await expect(sponsorRow.getByText("Aktif", { exact: true })).toBeVisible();
+    await expect(statusSwitch).toBeEnabled();
   } finally {
     if (sponsorId) await db.delete(adBannerStats).where(eq(adBannerStats.bannerId, sponsorId));
     await db.delete(siteSettings).where(eq(siteSettings.key, "article.ads"));

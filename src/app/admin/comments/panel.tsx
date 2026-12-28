@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, CircleCheck, Clock, EyeOff, MessageSquare, MessageSquareCheck, Settings, ShieldAlert, type LucideIcon } from "lucide-react";
+import { Ban, Check, CircleCheck, Clock, Eye, EyeOff, MessageSquare, MessageSquareCheck, Settings, ShieldAlert, Trash2, X, type LucideIcon } from "lucide-react";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -11,7 +11,7 @@ import { ApiError, dateLabel, field, request } from "../client";
 import { useDashboardEnglish } from "../language";
 import { Modal } from "@/components/ui/dialog";
 import { StatusBadge } from "../status-badge";
-import { RowAction, SelectAll, TableHeading } from "../data-controls";
+import { compactRowActionClass, dangerRowActionClass, RowAction, SelectAll, TableHeading } from "../data-controls";
 
 
 const states: Record<string, string> = {
@@ -172,8 +172,9 @@ function ModerationContent({ rows, settings, status, page, offset, hasNext, focu
           onChange={() => select(chosen.length === items.length ? [] : items.map((row) => row.id))} /></th>
         {([
           ["No.", "list"], ["Nama", "person"], ["Email", "mail"], ["Komentar", "comment"], ["Postingan", "articles"],
-          ["Waktu Posting", "calendar"], ["Status", "filter"], ["Actions", "options"],
+          ["Waktu Posting", "calendar"], ["Status", "filter"],
         ] as const satisfies readonly (readonly [string, IconName])[]).map(([label, icon]) => <TableHeading key={label} icon={icon}>{label}</TableHeading>)}
+        <TableHeading icon="options" className="min-w-[204px] w-[204px] text-right">{en ? "Actions" : "Aksi"}</TableHeading>
       </tr></thead>
       <tbody>
         {items.map((row) => <tr key={row.id} id={"comment-" + row.id} tabIndex={focus === row.id ? -1 : undefined}
@@ -194,19 +195,21 @@ function ModerationContent({ rows, settings, status, page, offset, hasNext, focu
           <td data-label="Waktu" className="whitespace-nowrap text-muted"><time dateTime={row.createdAt}>{dateLabel(row.createdAt)}</time></td>
           <td data-label="Status"><StatusBadge tone={row.status === "approved" ? "green" : row.status === "pending" ? "amber" :
             row.status === "hidden" ? "gray" : "red"}>{states[row.status]}</StatusBadge></td>
-          <td><div className="flex items-center gap-1">
-            <RowAction icon="check" label="Setujui" disabled={locked || row.status === "approved" || row.status === "spam"}
+          <td className="min-w-[204px] w-[204px] align-middle text-right"><div role="group" aria-label={en ? "Comment actions" : "Aksi komentar"} className="inline-flex items-center justify-end gap-1 whitespace-nowrap">
+            <RowAction icon={Check} label={en ? "Approve comment" : "Setujui komentar"} disabled={locked || row.status === "approved" || row.status === "spam"}
+              className={compactRowActionClass + " enabled:hover:bg-emerald-50 enabled:hover:text-emerald-700 dark:enabled:hover:bg-emerald-950/40 dark:enabled:hover:text-emerald-400"}
               onClick={() => void save({ action: "status", status: "approved", ids: [row.id] })} />
-            <RowAction icon="close" label="Tolak" disabled={locked || row.status === "rejected"}
+            <RowAction icon={X} label={en ? "Reject comment" : "Tolak komentar"} disabled={locked || row.status === "rejected"} className={compactRowActionClass}
               onClick={() => void save({ action: "status", status: "rejected", ids: [row.id] })} />
-            <details><summary className="cursor-pointer rounded-control px-2 py-2 text-sm focus-visible:outline-focus">{en ? "More" : "Lainnya"}</summary>
-            <div className="flex gap-1">
-            <RowAction icon={row.status === "approved" ? "eyeOff" : "preview"} label={row.status === "approved" ? "Sembunyikan" : "Tampilkan"}
+            <RowAction icon={row.status === "approved" ? EyeOff : Eye}
+              label={row.status === "approved" ? (en ? "Hide comment" : "Sembunyikan komentar") : (en ? "Show comment" : "Tampilkan komentar")}
+              className={compactRowActionClass + " enabled:hover:bg-amber-50 enabled:hover:text-amber-800 dark:enabled:hover:bg-amber-950/40 dark:enabled:hover:text-amber-300"}
               disabled={locked || !["approved", "hidden"].includes(row.status)}
               onClick={() => void save({ action: "status", status: row.status === "approved" ? "hidden" : "approved", ids: [row.id] })} />
-            <RowAction icon="reply" label="Balas Komentar" disabled={locked || row.status !== "approved"} onClick={() => setReply(row)} />
-            <RowAction icon="trash" label="Hapus" disabled={locked} onClick={() => remove([row.id])} />
-            </div></details>
+            <RowAction icon="reply" label={en ? "Reply to comment" : "Balas Komentar"} disabled={locked || row.status !== "approved"}
+              className={compactRowActionClass} onClick={() => setReply(row)} />
+            <RowAction icon={Trash2} label={en ? "Delete comment" : "Hapus komentar"} disabled={locked}
+              className={compactRowActionClass + " " + dangerRowActionClass} onClick={() => remove([row.id])} />
           </div></td>
         </tr>)}
       </tbody>

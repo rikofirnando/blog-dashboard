@@ -156,19 +156,23 @@ test("publikasi, pencarian, SEO, aksesibilitas, komentar, dan invalidasi", async
     await moderation.goto(origin + "/admin/comments");
     const commentsTable = moderation.getByRole("table");
     await expect(commentsTable.getByText("Anonim", { exact: true })).toBeVisible();
+    const commentActions = commentsTable.getByRole("row").filter({ hasText: "Komentar anonim dari browser." })
+      .getByRole("group", { name: "Aksi komentar" });
+    await expect(commentActions.getByRole("button")).toHaveCount(5);
+    await expect(commentActions.getByRole("button", { name: "Setujui komentar" })).toBeEnabled();
+    await expect(commentActions.getByRole("button", { name: "Balas Komentar" })).toBeDisabled();
     await moderation.getByRole("checkbox", { name: "Select All" }).check();
     const bulk = moderation.getByRole("group", { name: "Aksi massal" });
     await bulk.getByRole("button", { name: "Setujui", exact: true }).click();
     await expect(commentsTable.getByText("Komentar anonim dari browser.")).toHaveCount(0);
     await moderation.getByRole("tab", { name: "Disetujui", exact: true }).click();
     await moderation.getByRole("checkbox", { name: "Select All" }).check();
-    await bulk.getByRole("button", { name: "Hapus", exact: true }).click();
-    await moderation.getByRole("button", { name: "Ya, Hapus", exact: true }).click();
-    await moderation.getByRole("button", { name: "Undo", exact: true }).click();
-    await expect(commentsTable.getByText("Komentar anonim dari browser.")).toBeVisible();
+    await bulk.getByRole("button", { name: "Hapus terpilih", exact: true }).click();
+    await moderation.getByRole("dialog").getByRole("button", { name: "Batal", exact: true }).click();
 
-    await commentsTable.getByRole("row").filter({ hasText: "Komentar anonim dari browser." })
-      .getByRole("button", { name: "Balas Komentar", exact: true }).click();
+    await expect(commentActions.getByRole("button", { name: "Setujui komentar" })).toBeDisabled();
+    await expect(commentActions.getByRole("button", { name: "Sembunyikan komentar" })).toBeEnabled();
+    await commentActions.getByRole("button", { name: "Balas Komentar", exact: true }).click();
     await moderation.getByLabel("Balasan penulis").fill("Terima kasih dari redaksi.");
     await moderation.getByRole("button", { name: "Balas", exact: true }).click();
     await expect(commentsTable.getByText("Terima kasih dari redaksi.")).toBeVisible();

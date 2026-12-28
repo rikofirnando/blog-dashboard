@@ -150,7 +150,7 @@ Susunan:
 - Tab halaman **Moderasi** (default) dan **Pengaturan**.
 - Moderasi: KPI ringkas yang berfungsi sebagai filter, tab status, cari, tabel. Menunggu muncul paling atas.
 - Drawer: utas lengkap, info penulis, tautan artikel, form balas.
-- Baris: Setujui dan Tolak terlihat; Sembunyikan, Balas, Hapus di `⋯`. Aksi yang tidak berlaku disembunyikan.
+- Baris: Setujui, Tolak, Sembunyikan/Tampilkan, Balas, dan Hapus sebaris. Aksi yang tidak berlaku tetap di slotnya sebagai tombol nonaktif.
 - Pengaturan: tiga kelompok sebagai panel; daftar kata dan domain terlipat, bisa dicari, menampilkan jumlah. Tambah dengan Enter, hapus lewat chip. Sticky save bar; Reset dengan konfirmasi.
 
 **Cek manual:** ubah status, balas, simpan pengaturan, muat ulang.
@@ -210,6 +210,8 @@ Susunan:
 
 - Tab: **Banner** (default), **Pengajuan**, **Pengaturan slot**.
 - Banner: KPI, lalu daftar dengan pratinjau sesuai rasio asli, posisi, periode, sisa hari, performa. CTR dengan tayangan < 100 diberi catatan "data masih sedikit".
+- Header Banner menempatkan Segarkan statistik dan Tambah banner di kanan. Bilah aksi memakai kotak yang sama dengan Artikel: Matikan terpilih, Matikan semua, Hapus terpilih, Hapus semua, dan Tong Sampah di kiri; jumlah pilihan di kanan.
+- Aksi per baris: switch pengaturan tayang, Edit, Reset statistik, dan Hapus. Badge tetap menunjukkan status efektif (termasuk Terjadwal dan Kedaluwarsa). Draf dapat diatur lewat Edit. Jika perubahan switch gagal, posisi switch dan badge dikembalikan.
 - Form: dropzone, rasio per posisi (ambil dari kode), date time picker, pratinjau pada posisi.
 - Pengaturan slot: diagram kerangka artikel dengan empat posisi yang bisa diklik, di samping field.
 - Di bawah field jumlah klik beri saran bahwa 1 klik lebih nyaman; nilai tidak diubah.
@@ -356,3 +358,8 @@ Tag editor, menu perintah editor, pilihan radio, menu aksi overflow, dan menu na
 - Statistik memakai trigger `surface` untuk Tahun, Bulan, Status Artikel, Metrik, dan Urutkan. Pencarian detail dan pengurutan sama-sama 40 px. Paginasi tetap memakai tautan; Export CSV tetap aksi utama.
 - Feedback menyatukan Cari, Kategori, dan Status dalam satu kartu filter. Jumlah hasil dan filter hanya berlaku untuk halaman yang sedang dibuka. Detail menempel di desktop dan tetap dibuka lewat drawer di layar sempit.
 - Scheduler memakai trigger `surface` juga untuk hari slot mingguan, format sosial, dan pemilihan artikel. Di form rule, input dan select berukuran 40 px dengan pasangan kolom seimbang; popup tetap berada di top layer dengan DOM di dalam dialog.
+
+### Batch 3: Edit Profil
+
+- Avatar dan unggahan berada dalam satu baris; formulir memakai dua kolom di desktop dan satu kolom di ponsel. Hanya badan dialog yang dapat bergulir, sehingga judul dan tombol aksi tetap terlihat.
+- Katalog skill memakai trigger `surface` setinggi 36 px. Menu berada di top layer dengan DOM di dalam dialog, dan membuka ke atas jika tidak cukup ruang di bawah.
