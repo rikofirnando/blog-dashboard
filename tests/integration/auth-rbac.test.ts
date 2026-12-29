@@ -11,7 +11,7 @@ import { POST as reviewRegistration } from "../../src/app/api/admin/users/regist
 import { GET as otpStatus, POST as otp } from "../../src/app/api/auth/otp/route";
 import { POST as directFactor } from "../../src/app/api/auth/authenticator/route";
 import { GET as listUsers, POST as inviteUser } from "../../src/app/api/admin/users/route";
-import { PATCH as patchUser } from "../../src/app/api/admin/users/[id]/route";
+import { GET as getUser, PATCH as patchUser } from "../../src/app/api/admin/users/[id]/route";
 import { PATCH as patchPost, DELETE as deletePost } from "../../src/app/api/admin/posts/[id]/route";
 import { POST as verifyTotp } from "../../src/app/api/auth/2fa/verify/route";
 import { POST as acceptInvite } from "../../src/app/api/auth/invite/route";
@@ -22,7 +22,7 @@ import { GET as getProfile, PATCH as patchProfile } from "../../src/app/api/auth
 import { getDb, getPool } from "../../src/db/client";
 import { GET as publishedDownloads } from "../../src/app/api/downloads/route";
 import { GET as publishedInterviews } from "../../src/app/api/interviews/route";
-import { downloadItems, interviewQuestions, auditLogs, authRateLimits, authTokens, categories, importJobs, media, otpChallenges, postRevisions, posts, publicSubmissions, registrationRequests, series, sessions, siteSettings, tags, userPermissions, users } from "../../src/db/schema";
+import { downloadItems, interviewQuestions, auditLogs, authRateLimits, authTokens, categories, importJobs, media, otpChallenges, postRevisions, posts, publicSubmissions, registrationInvites, registrationRequests, series, sessions, siteSettings, tags, userPermissions, users } from "../../src/db/schema";
 import type { Permission } from "../../src/lib/permissions";
 import { digest, hashPassword, newToken, openTotp, sealTotp } from "../../src/server/auth/crypto";
 import { details } from "../../src/server/auth/http";
@@ -179,13 +179,75 @@ describe("RBAC", () => {
     expect(await getDb().select().from(sessions).where(eq(sessions.userId, target.id))).toHaveLength(0);
   });
 
-  it("AC-R4 tidak mengizinkan penonaktifan atau penurunan Super Admin aktif terakhir", async () => {
+  it("AC-R4 tidak menghitung Super Admin yang masih menunggu aktivasi", async () => {
+    const email = "pending-super@example.com";
+    const invited = await inviteUser(req("/users", "POST", superCookie, {
+      name: "Pending Super Admin", email, permissions: [], superAdmin: true,
+    }), undefined);
+    expect(invited.status).toBe(201);
     for (const update of [{ active: false }, { superAdmin: false }]) {
       const result = await patchUser(req("/users/" + superId, "PATCH", superCookie, { action: "update", ...update }), context(superId));
       expect(result.status).toBe(409);
+      expect(await result.json()).toMatchObject({ error: "LAST_SUPER_ADMIN" });
     }
     const [admin] = await getDb().select().from(users).where(eq(users.id, superId));
     expect(admin).toMatchObject({ isActive: true, isSuperAdmin: true, totpEnabled: true });
+    const [pending] = await getDb().select({ id: users.id }).from(users).where(eq(users.email, email));
+    expect((await patchUser(req("/users/" + pending.id, "PATCH", superCookie, {
+      action: "update", superAdmin: false,
+    }), context(pending.id))).status).toBe(200);
+  });
+
+  it("menolak mutasi akun sendiri dan perubahan Super Admin oleh pengelola delegasi", async () => {
+    const manager = await fixture(["user:manage", "post:read"]);
+    const target = await fixture();
+    const patch = (id: string, cookie: string, body: object) =>
+      patchUser(req("/users/" + id, "PATCH", cookie, body), context(id));
+    expect((await patch(superId, superCookie, { action: "delete-account" })).status).toBe(409);
+    expect((await patch(manager.id, manager.cookie, { action: "update", active: false })).status).toBe(409);
+    expect((await patch(manager.id, manager.cookie, { action: "update", permissions: ["user:manage"] })).status).toBe(409);
+    expect((await patch(target.id, manager.cookie, { action: "update", superAdmin: true })).status).toBe(403);
+    expect((await patch(superId, manager.cookie, { action: "update", superAdmin: false })).status).toBe(403);
+    expect((await patch(superId, manager.cookie, { action: "delete-account" })).status).toBe(403);
+    for (const fields of [{ superAdmin: true }, { permissions: ["post:delete"] }]) {
+      const result = await inviteUser(req("/users", "POST", manager.cookie, {
+        name: "Delegated invitation", email: "delegated-forbidden@example.com", permissions: [], ...fields,
+      }), undefined);
+      expect(result.status).toBe(403);
+    }
+    expect(await getDb().$count(users, eq(users.email, "delegated-forbidden@example.com"))).toBe(0);
+  });
+
+  it("menerapkan izin terbaru pada cookie yang sama setelah mutasi lewat API", async () => {
+    const target = await fixture(["user:manage"]);
+    expect((await listUsers(req("/users", "GET", target.cookie), undefined)).status).toBe(200);
+    const path = "/users/" + target.id;
+    expect((await patchUser(req(path, "PATCH", superCookie, {
+      action: "update", permissions: ["post:read"],
+    }), context(target.id))).status).toBe(200);
+    expect((await listUsers(req("/users", "GET", target.cookie), undefined)).status).toBe(403);
+    expect((await getProfile(req("/profile", "GET", target.cookie), undefined)).status).toBe(200);
+  });
+
+  it("mencatat perubahan peran, status, 2FA dan sesi tanpa kredensial", async () => {
+    const target = await fixture();
+    const path = "/users/" + target.id;
+    for (const body of [
+      { action: "update", permissions: ["post:read"], superAdmin: true },
+      { action: "update", superAdmin: false, active: false },
+      { action: "update", active: true },
+      { action: "reset-2fa" },
+      { action: "reset-sessions" },
+    ]) {
+      expect((await patchUser(req(path, "PATCH", superCookie, body), context(target.id))).status).toBe(200);
+    }
+    const response = await getUser(req(path, "GET", superCookie), context(target.id));
+    const { activity } = await response.json();
+    expect(activity.map(({ action }: { action: string }) => action)).toEqual(expect.arrayContaining([
+      "user.permissions_changed", "user.role_changed", "user.suspended", "user.activated", "user.totp_reset", "user.reset-sessions",
+    ]));
+    expect(JSON.stringify(activity)).not.toContain(fixturePassword);
+    expect(JSON.stringify(activity)).not.toContain(target.cookie.slice(cookiePrefix.length));
   });
 
   it("membaca izin terbaru dan mencegah eskalasi manajer delegasi", async () => {
@@ -467,6 +529,57 @@ describe("Sesi, undangan, dan kata sandi", () => {
       .from(auditLogs).where(eq(auditLogs.targetId, user.id));
     expect(audit.map(({ action }) => action)).toEqual(expect.arrayContaining(["user.invited", "auth.invite_accepted", "auth.password_reset"]));
     expect(JSON.stringify(audit)).not.toContain(resetToken);
+    expect(JSON.stringify(audit)).not.toContain(token);
+    expect(JSON.stringify(audit)).not.toContain(fixturePassword);
+  });
+
+  it("mengganti dan membatalkan tautan aktivasi tanpa menghapus akun", async () => {
+    const email = "cancel-activation@example.com";
+    const initial = await inviteUser(req("/users", "POST", superCookie, {
+      name: "Cancelled activation", email, permissions: [],
+    }), undefined);
+    const first = new URL((await initial.json()).link).searchParams.get("token")!;
+    const [target] = await getDb().select({ id: users.id }).from(users).where(eq(users.email, email));
+    const path = "/users/" + target.id;
+    const patch = (action: string) => patchUser(req(path, "PATCH", superCookie, { action }), context(target.id));
+    const resent = await patch("resend-invite");
+    expect(resent.status).toBe(200);
+    const second = new URL((await resent.json()).link).searchParams.get("token")!;
+    expect(second).not.toBe(first);
+    expect((await setPassword(acceptInvite, first)).status).toBe(400);
+    expect((await patch("cancel-invite")).status).toBe(200);
+    expect((await setPassword(acceptInvite, second)).status).toBe(400);
+    expect(await getDb().$count(users, eq(users.id, target.id))).toBe(1);
+    const events = await getDb().select({ action: auditLogs.action, metadata: auditLogs.metadata })
+      .from(auditLogs).where(eq(auditLogs.targetId, target.id));
+    expect(events.map(({ action }) => action)).toEqual(expect.arrayContaining(["user.invite_resent", "user.invite_cancelled"]));
+    expect(JSON.stringify(events)).not.toContain(second);
+  });
+
+  it("kirim ulang dan pembatalan undangan pendaftaran membatalkan token sebelumnya", async () => {
+    const email = "cancel-registration@example.com";
+    const change = (action: string) => reviewRegistration(req("/users/registration", "POST", superCookie, {
+      action, email,
+    }), undefined);
+    const initial = await change("invite");
+    expect(initial.status).toBe(200);
+    const first = new URL((await initial.json()).link).searchParams.get("invite")!;
+    const resent = await change("resend-invite");
+    expect(resent.status).toBe(200);
+    const second = new URL((await resent.json()).link).searchParams.get("invite")!;
+    const rows = await getDb().select().from(registrationInvites).where(eq(registrationInvites.email, email));
+    expect(rows.find((row) => row.tokenHash === digest(first))?.usedAt).toBeTruthy();
+    const pending = rows.find((row) => row.tokenHash === digest(second));
+    expect(pending?.usedAt).toBeNull();
+    expect(+pending!.expiresAt - Date.now()).toBeGreaterThan(6 * 24 * 60 * 60_000);
+    expect(JSON.stringify(rows)).not.toContain(second);
+    expect((await change("cancel-invite")).status).toBe(200);
+    const [cancelled] = await getDb().select().from(registrationInvites).where(eq(registrationInvites.tokenHash, digest(second)));
+    expect(cancelled.usedAt).toBeTruthy();
+    const events = await getDb().select({ action: auditLogs.action, metadata: auditLogs.metadata })
+      .from(auditLogs).where(eq(auditLogs.targetId, email));
+    expect(events.map(({ action }) => action)).toEqual(expect.arrayContaining(["registration.invite_resent", "registration.invite_cancelled"]));
+    expect(JSON.stringify(events)).not.toContain(second);
   });
 
   it("membatasi lima percobaan per pasangan IP dan email", async () => {

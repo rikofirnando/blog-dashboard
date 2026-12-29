@@ -89,20 +89,47 @@ test("Super Admin menerima undangan, menyiapkan TOTP, dan membuka manajemen peng
 
     await page.getByRole("link", { name: "Pengguna" }).click();
     await expect(page.getByRole("heading", { name: "Pengguna", exact: true })).toBeVisible();
-    const form = page.locator("form").filter({ has: page.getByRole("button", { name: "Buat undangan" }) });
+    const originalViewport = page.viewportSize();
+    const inviteButton = page.getByRole("button", { name: "Undang pengguna", exact: true });
+    const usersTable = page.getByRole("region", { name: "Daftar pengguna" }).getByRole("table");
+    const inviteDrawer = page.getByRole("dialog", { name: "Undang pengguna", exact: true });
+    for (const mode of ["light", "dark"]) {
+      await page.setViewportSize({ width: 1280, height: 720 });
+      if (await page.locator("html").getAttribute("data-theme") !== mode) await theme.click();
+      await expect(page.locator("html")).toHaveAttribute("data-theme", mode);
+      for (const viewport of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) {
+        await page.setViewportSize(viewport);
+        await expect(usersTable).toBeVisible();
+        if (viewport.width === 1280) await expect(usersTable.getByRole("row").nth(1)).toBeInViewport();
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        await inviteButton.focus();
+        await page.keyboard.press("Enter");
+        await expect(inviteDrawer).toBeVisible();
+        await inviteDrawer.getByRole("button", { name: "Buat undangan" }).focus();
+        await page.keyboard.press("Tab");
+        await expect(inviteDrawer.getByLabel("Nama")).toBeFocused();
+        await page.keyboard.press("Escape");
+        await expect(inviteDrawer).toBeHidden();
+        await expect(inviteButton).toBeFocused();
+      }
+    }
+    if (originalViewport) await page.setViewportSize(originalViewport);
+    await inviteButton.click();
+    const form = inviteDrawer.locator("form");
     await form.getByLabel("Nama").fill("Reviewer E2E");
     await form.getByLabel("Email").fill(reviewer);
     await chooseSingleSelect(form.getByRole("combobox", { name: "Preset peran", exact: true }), "Reviewer");
     await expect(form.getByRole("checkbox", { name: /post:read/ })).toBeChecked();
     await form.getByRole("button", { name: "Buat undangan" }).click();
     await expect(page.getByLabel("Tautan sekali pakai")).toHaveValue(/\/admin\/invite\?token=/);
-    await page.getByRole("button", { name: "User Dummy (Testing)", exact: true }).click();
-    await page.locator("summary").getByText("Buat user dummy", { exact: true }).click();
-    const dummy = page.locator("form").filter({ has: page.getByRole("button", { name: "Buat user dummy" }) });
+    await page.getByRole("tab", { name: "Akun uji", exact: true }).click();
+    await page.locator("summary").getByText("Buat akun uji", { exact: true }).click();
+    const dummy = page.locator("form").filter({ has: page.getByRole("button", { name: "Buat akun uji" }) });
     await dummy.getByLabel("Nama", { exact: true }).fill(tester);
     await chooseSingleSelect(dummy.getByRole("combobox", { name: "Preset peran", exact: true }), "Reviewer");
-    await dummy.getByRole("button", { name: "Buat user dummy" }).click();
+    await dummy.getByRole("button", { name: "Buat akun uji" }).click();
     await expect(page.getByText(tester, { exact: true })).toBeVisible();
+    await page.getByLabel("Aksi " + tester, { exact: true }).click();
     const toggle = page.getByRole("switch", { name: "Status aktif " + tester });
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-checked", "false");

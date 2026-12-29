@@ -77,7 +77,9 @@ export async function requireManagementPermission(code: "scheduler:manage" | "ad
 }
 
 export async function issueSession(tx: Transaction, userId: string, previous: string | undefined, details: RequestDetails) {
-  if (previous) await tx.delete(sessions).where(eq(sessions.id, digest(previous)));
+  const replaced = previous ? await tx.delete(sessions).where(eq(sessions.id, digest(previous)))
+    .returning({ userId: sessions.userId }) : [];
+  if (replaced[0]) await audit(tx, "auth.sessions_replaced", details, userId, replaced[0].userId, { count: 1 });
   const token = newToken();
   await tx.insert(sessions).values({
     id: digest(token), userId, ...details, expiresAt: sql`now() + interval '7 days'`,
@@ -86,7 +88,8 @@ export async function issueSession(tx: Transaction, userId: string, previous: st
   if (policy?.limit) {
     const excess = tx.select({ id: sessions.id }).from(sessions).where(eq(sessions.userId, userId))
       .orderBy(desc(sql`${sessions.id} = ${digest(token)}`), desc(sessions.createdAt), desc(sessions.id)).offset(policy.limit);
-    await tx.delete(sessions).where(inArray(sessions.id, excess));
+    const closed = await tx.delete(sessions).where(inArray(sessions.id, excess)).returning({ userId: sessions.userId });
+    if (closed.length) await audit(tx, "auth.sessions_replaced", details, userId, userId, { count: closed.length });
   }
   await tx.update(users).set({ lastLoginAt: sql`now()` }).where(eq(users.id, userId));
   await audit(tx, "auth.login", details, userId);

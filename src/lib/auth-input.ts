@@ -29,7 +29,7 @@ export const mutateUserInput = z.discriminatedUnion("action", [
     action: z.literal("update"), name: name.optional(), active: z.boolean().optional(),
     superAdmin: z.boolean().optional(), permissions: grants.optional(), authPhone: authPhone.nullable().optional(), telegramChatId: telegramChatId.nullable().optional(), ...userPolicy,
   }),
-  z.object({ action: z.enum(["reset-password", "reset-2fa", "delete-dummy", "simulate-dummy", "reset-sessions", "delete-account"]) }),
+  z.object({ action: z.enum(["reset-password", "resend-invite", "cancel-invite", "reset-2fa", "delete-dummy", "simulate-dummy", "reset-sessions", "delete-account"]) }),
 ]);
 const linkedin = z.string().trim().max(2048).refine((value) => {
   if (!value) return true;

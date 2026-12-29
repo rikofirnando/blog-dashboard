@@ -35,7 +35,7 @@ export type AuthPolicy = z.output<typeof authPolicy>;
 export const adminRegistrationInput = z.discriminatedUnion("action", [
   z.object({ action: z.literal("approve"), id: z.uuid(), role: preset, permissions: z.array(z.enum(permissionCodes)).max(permissionCodes.length) }),
   z.object({ action: z.literal("reject"), id: z.uuid(), reason: z.string().trim().max(500).default("") }),
-  z.object({ action: z.literal("invite"), email }),
+  z.object({ action: z.enum(["invite", "resend-invite", "cancel-invite"]), email }),
   z.object({ action: z.literal("policy"), policy: authPolicyInput }),
 ]);
 export const otpInput = z.discriminatedUnion("method", [

@@ -1,7 +1,7 @@
 "use client";
 
 import { Eye, EyeOff, LoaderCircle } from "lucide-react";
-import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode, type Ref } from "react";
 import { Button } from "@/components/ui/button";
 import { useDashboardEnglish } from "../language";
 
@@ -57,7 +57,9 @@ export function Check({ label, immediate, ...input }: ComponentProps<"input"> & 
   </label>;
 }
 
-export function SaveBar({ dirty, saving, children }: { dirty: boolean; saving?: boolean; children?: ReactNode }) {
+export function SaveBar({ dirty, saving, children, saveContent, saveButtonRef }: {
+  dirty: boolean; saving?: boolean; children?: ReactNode; saveContent?: ReactNode; saveButtonRef?: Ref<HTMLButtonElement>;
+}) {
   const en = useDashboardEnglish();
   const warning = en ? "Unsaved changes" : "Ada perubahan belum disimpan";
   useEffect(() => {
@@ -74,5 +76,5 @@ export function SaveBar({ dirty, saving, children }: { dirty: boolean; saving?: 
     return () => { window.removeEventListener("beforeunload", warn); document.removeEventListener("click", leave, true); };
   }, [dirty, warning, en]);
   return dirty && <div className="ui-bulk"><span role="status">{warning}</span>{children}
-    <Action type="submit" loading={saving}>{en ? "Save changes" : "Simpan perubahan"}</Action></div>;
+    <Action type="submit" loading={saving} ref={saveButtonRef} className={saveContent ? "h-10" : undefined}>{saveContent ?? (en ? "Save changes" : "Simpan perubahan")}</Action></div>;
 }

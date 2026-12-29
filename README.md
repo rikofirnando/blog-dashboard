@@ -75,6 +75,8 @@ Di belakang Cloudflare, aktifkan `AUTH_TRUST_CLOUDFLARE=true` hanya jika akses l
 
 Akun bootstrap Fase 1 tetap dapat memakai tautan undangan yang belum kedaluwarsa. Jika tautan sudah kedaluwarsa dan kata sandi belum dibuat, jalankan ulang `npm run seed:admin` dengan email bootstrap yang sama untuk menerbitkan tautan baru. Modul autentikasi menggunakan tabel PostgreSQL yang sudah ada dan migrasi `0001_auth_rbac.sql`, dengan token dan ID sesi yang disimpan sebagai hash. Semua izin dibaca dari DB setiap request. Manajer delegasi hanya dapat memberikan izin yang dimilikinya dan hanya dapat mengubah akun tanpa hak yang lebih tinggi. Super Admin tidak dapat menurunkan atau menonaktifkan akunnya sendiri.
 
+Di **Pengguna**, undangan aktivasi tertunda menampilkan waktu kedaluwarsa. Di **Keamanan & registrasi**, undangan pendaftaran privat berlaku tujuh hari dan tetap membutuhkan persetujuan. Kirim ulang mengganti tautan lama; pembatalan menonaktifkan tautan tanpa menghapus atau menangguhkan akun. Tautan manual hanya tersedia dari hasil pembuatan atau kirim ulang. Detail akun menampilkan riwayat login, sesi aktif, dan aktivitas keamanan terakhir.
+
 ### Verifikasi manual Fase 2
 
 1. Jalankan `npm run db:migrate` dan `npm run seed:admin` pada database development baru, lalu `npm run dev`. Buka undangan Super Admin, tetapkan kata sandi, dan masuk di `/admin/login`. Tambahkan kunci ke autentikator, lalu masukkan kode. Pastikan profil baru terbuka setelah verifikasi.

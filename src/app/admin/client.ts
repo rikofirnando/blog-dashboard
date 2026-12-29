@@ -21,6 +21,7 @@ const messages: Record<string, string> = {
   TURNSTILE_CONFIG: "Masukkan site key dan secret key Cloudflare Turnstile.",
   INVALID_CREDENTIALS: "Kredensial masuk tidak valid.",
   INVALID_TOTP: "Kode salah, sudah dipakai, atau tantangan telah kedaluwarsa.",
+  INVITE_NOT_PENDING: "Undangan tidak tersedia atau sudah dipakai.",
   INVALID_TOKEN: "Tautan tidak valid, sudah digunakan, atau telah kedaluwarsa.",
   TAXONOMY_DUPLICATE: "Nama atau slug sudah digunakan. Duplikat tidak diperbolehkan. Gunakan nama dan slug yang berbeda.",
   INVALID_INPUT: "Periksa kembali data yang diisi.",

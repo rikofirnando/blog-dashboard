@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, max, or, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { getDb } from "@/db/client";
 import { dashboardNotifications, registrationInvites, registrationRequests, siteSettings, userPermissions, users } from "@/db/schema";
@@ -11,6 +11,7 @@ import { policyKey, readAuthPolicy, verifyAuthChallenge } from "./auth-policy";
 import { reserveAttempt } from "./rate-limit";
 import { audit, securityTransaction, type RequestDetails } from "./security";
 import { deliveryChannels } from "./submission-delivery";
+import { deliverAccountLink } from "./user-admin";
 
 const disposable = ["10minutemail.com", "dispostable.com", "getnada.com", "guerrillamail.com", "guerrillamail.net",
   "maildrop.cc", "mailinator.com", "moakt.com", "sharklasers.com", "tempmail.com", "tempmailo.com", "temp-mail.org",
@@ -65,7 +66,10 @@ export async function register(data: z.output<typeof registrationInput>, details
     const [row] = await tx.insert(registrationRequests).values({
       firstName, lastName, email, phone, contribution, reason, validation, deviceHash, ipHash: details.ipHash, passwordHash, telegramChatId,
     }).returning({ id: registrationRequests.id });
-    if (claim) await tx.update(registrationInvites).set({ usedAt: new Date() }).where(claim);
+    if (claim) {
+      await tx.update(registrationInvites).set({ usedAt: sql`now()` }).where(claim);
+      await audit(tx, "registration.invite_used", details, null, row.id, {}, "registration");
+    }
     await tx.insert(dashboardNotifications).values({
       kind: "registration", targetRef: row.id, title: "Permintaan pendaftaran blog", actorName: firstName + " " + lastName,
     });
@@ -86,7 +90,7 @@ export async function recordRegistrationBlock(error: unknown, details: RequestDe
 export async function registrationAdminData(token: string | undefined) {
   const actor = await requireSession(token);
   if (!actor.isSuperAdmin) throw forbidden("user:manage");
-  const [requests, config] = await Promise.all([
+  const [requests, config, invitations] = await Promise.all([
     getDb().select({
       id: registrationRequests.id, userId: registrationRequests.userId, firstName: registrationRequests.firstName,
       lastName: registrationRequests.lastName, email: registrationRequests.email, phone: registrationRequests.phone,
@@ -96,12 +100,15 @@ export async function registrationAdminData(token: string | undefined) {
       createdAt: registrationRequests.createdAt, telegramChatId: registrationRequests.telegramChatId,
     }).from(registrationRequests).orderBy(desc(registrationRequests.createdAt)),
     readAuthPolicy(),
+    getDb().select({ email: registrationInvites.email, expiresAt: max(registrationInvites.expiresAt) })
+      .from(registrationInvites).where(and(isNull(registrationInvites.usedAt), gt(registrationInvites.expiresAt, sql`now()`)))
+      .groupBy(registrationInvites.email).orderBy(desc(max(registrationInvites.expiresAt))),
   ]);
-  return { requests, policy: config.policy, secretConfigured: !!config.secret };
+  return { requests, invitations, policy: config.policy, secretConfigured: !!config.secret };
 }
 
 export async function mutateRegistration(token: string | undefined, data: z.output<typeof adminRegistrationInput>, details: RequestDetails) {
-  return securityTransaction(async (tx) => {
+  const result = await securityTransaction(async (tx) => {
     const actor = await requireSession(token, tx);
     if (!actor.isSuperAdmin) throw forbidden("user:manage");
     if (data.action === "policy") {
@@ -115,13 +122,24 @@ export async function mutateRegistration(token: string | undefined, data: z.outp
       await audit(tx, "registration.policy", details, actor.id, null);
       return { ok: true };
     }
-    if (data.action === "invite") {
-      const invite = newToken();
+    if ("email" in data) {
+      const unused = and(eq(registrationInvites.email, data.email), isNull(registrationInvites.usedAt));
+      if (data.action !== "invite") {
+        const pending = await tx.$count(registrationInvites, and(unused, gt(registrationInvites.expiresAt, sql`now()`)));
+        if (!pending) throw conflict("INVITE_NOT_PENDING");
+      }
+      await tx.update(registrationInvites).set({ usedAt: sql`now()` }).where(unused);
+      if (data.action === "cancel-invite") {
+        await audit(tx, "registration.invite_cancelled", details, actor.id, data.email, {}, "registration_invite");
+        return { ok: true };
+      }
+      const token = newToken();
       await tx.insert(registrationInvites).values({
-        tokenHash: digest(invite), email: data.email, expiresAt: sql`now() + interval '7 days'`,
+        tokenHash: digest(token), email: data.email, expiresAt: sql`now() + interval '7 days'`,
       });
-      await audit(tx, "registration.invited", details, actor.id, null);
-      return { link: new URL("/register?invite=" + invite, process.env.APP_URL).href };
+      await audit(tx, data.action === "invite" ? "registration.invited" : "registration.invite_resent",
+        details, actor.id, data.email, {}, "registration_invite");
+      return { invitation: { token, email: data.email, purpose: "registration" as const }, manual: data.action === "invite" };
     }
     const [row] = await tx.select().from(registrationRequests).where(eq(registrationRequests.id, data.id));
     if (!row || row.status !== "pending") throw conflict("REGISTRATION_REVIEWED");
@@ -148,4 +166,5 @@ export async function mutateRegistration(token: string | undefined, data: z.outp
     await audit(tx, "registration.approved", details, actor.id, row.id, { grants, role: data.role }, "registration");
     return { ok: true };
   });
+  return result.invitation ? deliverAccountLink(result.invitation, result.manual) : { ok: true };
 }

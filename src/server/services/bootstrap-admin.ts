@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import type { getDb } from "../../db/client";
-import { authTokens, permissions, users } from "../../db/schema";
+import { auditLogs, authTokens, permissions, users } from "../../db/schema";
 
 import { permissionCatalog } from "../../lib/permissions";
 
@@ -39,6 +39,7 @@ export async function bootstrapAdmin(db: ReturnType<typeof getDb>, email: string
       purpose: "invite",
       expiresAt: sql`now() + interval '72 hours'`,
     });
+    await tx.insert(auditLogs).values({ action: "user.bootstrap_invited", targetType: "user", targetId: adminId });
     return token;
   });
 }
