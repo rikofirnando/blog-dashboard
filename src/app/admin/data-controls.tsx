@@ -13,8 +13,8 @@ import { Icon, type IconName } from "@/components/ui/icon";
 
 const subscribeToPortal = () => () => {};
 
-export function DataPopup({ label, testId, icon, triggerContent, triggerClass, disabled, tooltip, sheet, alignStart, fitContent, notificationPanel, portal, children }:
-  { label: string; testId?: string; icon?: IconName; triggerContent?: ReactNode; triggerClass?: string; disabled?: boolean; tooltip?: string; sheet?: boolean;
+export function DataPopup({ label, testId, icon, indicator, triggerContent, triggerClass, disabled, tooltip, sheet, alignStart, fitContent, notificationPanel, portal, children }:
+  { label: string; testId?: string; icon?: IconName | LucideIcon; indicator?: string; triggerContent?: ReactNode; triggerClass?: string; disabled?: boolean; tooltip?: string; sheet?: boolean;
     alignStart?: boolean; fitContent?: boolean; notificationPanel?: boolean; portal?: boolean; children: (close: () => void) => ReactNode }) {
   const id = useId();
   const trigger = useRef<HTMLSpanElement>(null);
@@ -33,7 +33,8 @@ export function DataPopup({ label, testId, icon, triggerContent, triggerClass, d
         middleware: [offset(notificationPanel ? 8 : 6), flip({ padding }), shift({ padding, crossAxis: fitContent || notificationPanel }), size({
           padding, apply({ availableHeight, elements, rects }) {
             elements.floating.style.minWidth = Math.min(rects.reference.width, window.innerWidth - 2 * padding) + "px";
-            if (!fitContent && !notificationPanel) elements.floating.style.maxHeight = Math.min(320, Math.max(0, availableHeight)) + "px";
+            if (notificationPanel) elements.floating.style.maxHeight = Math.max(0, availableHeight) + "px";
+            else if (!fitContent) elements.floating.style.maxHeight = Math.min(320, Math.max(0, availableHeight)) + "px";
           },
         })],
       }).then(({ x, y }) => {
@@ -68,18 +69,23 @@ export function DataPopup({ label, testId, icon, triggerContent, triggerClass, d
         setOpen(active);
       }}
       className={"ui-popup fixed inset-auto left-0 top-0 m-0 rounded-lg border border-rule bg-card text-sm text-ink shadow-xl " +
-        (portal ? "w-52 max-w-[calc(100vw-1.5rem)] overflow-auto p-1.5" : notificationPanel ? "w-[360px] max-w-[calc(100vw-24px)] overflow-visible p-0 sm:w-[392px]" : fitContent ? "w-72 max-w-[calc(100vw-2rem)] p-4" : "w-72 max-w-[calc(100vw-1.5rem)] overflow-auto p-3")}
+        (portal ? "w-52 max-w-[calc(100vw-1.5rem)] overflow-auto p-1.5" : notificationPanel ? "w-[360px] max-w-[calc(100vw-24px)] overflow-y-auto overscroll-contain p-0 sm:w-[392px]" : fitContent ? "w-72 max-w-[calc(100vw-2rem)] p-4" : "w-72 max-w-[calc(100vw-1.5rem)] overflow-auto p-3")}
       style={{ visibility: "hidden" }}>
       {children(() => {
         document.getElementById(id)?.hidePopover();
         document.getElementById(id + "-trigger")?.focus({ preventScroll: true });
       })}
     </div>;
+  const Glyph = icon;
   return <>
     <span ref={trigger} className="inline-flex"><Button type="button" variant={triggerContent ? "ghost" : "outline"}
-      data-testid={testId} id={id + "-trigger"} popoverTarget={id} aria-label={triggerContent ? label : undefined} title={tooltip ?? (triggerContent ? label : undefined)}
+      data-testid={testId} id={id + "-trigger"} popoverTarget={id} aria-label={triggerContent ? label : undefined} aria-description={indicator} title={tooltip ?? (triggerContent ? label : undefined)}
       className={triggerClass} disabled={disabled}>
-      {triggerContent ?? <>{icon && <Icon name={icon} />}{label}</>}
+      {triggerContent ?? <>
+        {typeof Glyph === "string" ? <Icon name={Glyph} /> : Glyph && <Glyph size={16} aria-hidden="true" />}
+        {label}
+        {indicator && <span aria-hidden="true" className="size-1.5 rounded-full bg-accent" />}
+      </>}
     </Button></span>
     {portal ? portalTarget && createPortal(content, portalTarget) : content}
   </>;

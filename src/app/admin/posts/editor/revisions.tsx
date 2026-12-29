@@ -1,4 +1,7 @@
 "use client";
+import { LoaderCircle, RotateCcw } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useDashboardEnglish } from "../../language";
 import { SingleSelect } from "@/components/ui/single-select";
 import type { JSONContent } from "@tiptap/core";
 import { useEffect, useMemo, useState } from "react";
@@ -45,8 +48,10 @@ function DiffCell({ side, row, text }: { side: "before" | "after"; row: DiffRow;
 }
 
 export function Revisions({ id, draft, busy, close, restore }: {
-  id: string; draft: Draft; busy: boolean; close: () => void; restore: (revision: string) => void;
+  id: string; draft: Draft; busy: boolean; close: () => void; restore: (revision: string) => Promise<void>;
 }) {
+  const en = useDashboardEnglish();
+  const [restoring, setRestoring] = useState(false);
   const [items, setItems] = useState<Revision[]>([]);
   const [choice, setChoice] = useState<string>();
   const [error, setError] = useState("");
@@ -86,35 +91,49 @@ export function Revisions({ id, draft, busy, close, restore }: {
     finally { setLoadingOlder(false); }
   }
 
-  return <Modal title="Riwayat revisi" description="Bandingkan revisi dengan versi sebelumnya atau draf yang sedang terbuka."
+  async function restoreSelected() {
+    if (!selected || busy || restoring || !window.confirm("Pulihkan judul dan isi dari revisi ini?")) return;
+    setRestoring(true);
+    try { await restore(selected.id); }
+    finally { setRestoring(false); }
+  }
+
+  return <Modal framed title="Riwayat revisi" description="Bandingkan revisi dengan versi sebelumnya atau draf yang sedang terbuka."
     open onOpenChange={(open) => { if (!open) close(); }}>
-    {error && <p role="alert">{error}</p>}
-    {items.length ? <div className="space-y-4">
-      <label className="grid gap-2">Pilih revisi<SingleSelect value={selectedChoice} className="mt-1 block min-w-0"
-        onValueChange={nextValue => setChoice(nextValue)}>
-        <option value="current">Draf saat ini</option>
-        {items.map((item) => <option key={item.id} value={item.id}>{label(item)}</option>)}
-      </SingleSelect></label>
-      {more && <ToolbarControl label="Muat revisi sebelumnya" variant="outline" disabled={loadingOlder}
-        onClick={() => void loadOlder()}><ToolbarIcon name="history" /></ToolbarControl>}
-      <p className="text-sm text-muted">{diff.added} baris ditambahkan · {diff.removed} baris dihapus</p>
-      <div className="max-h-80 overflow-auto rounded-lg border border-rule">
-        <table className="w-full table-fixed border-collapse font-mono text-sm">
-          <thead className="sticky top-0 bg-card text-left font-sans">
-            <tr><th className="border-b border-r border-rule p-2">Original text{previous && <small className="ml-2 text-muted">v{previous.version}</small>}</th>
-              <th className="border-b border-rule p-2">Changed text{selected && <small className="ml-2 text-muted">v{selected.version}</small>}</th></tr>
-          </thead>
-          <tbody className="[&_td:first-child]:border-r [&_td]:border-b [&_td]:border-rule">
-            {diff.rows.map((row, index) => <tr key={index}>
-              <DiffCell side="before" row={row} text={original} /><DiffCell side="after" row={row} text={updated} />
-            </tr>)}
-          </tbody>
-        </table>
-      </div>
-      {selected && <ToolbarControl label="Pulihkan revisi" variant="outline" disabled={busy}
-        onClick={() => { if (window.confirm("Pulihkan judul dan isi dari revisi ini?")) restore(selected.id); }}>
-        <ToolbarIcon name="restore" />
-      </ToolbarControl>}
-    </div> : !error && <p className="text-muted">Belum ada revisi yang ditampilkan.</p>}
+    <div className="min-h-0 overflow-y-auto px-4 py-4 sm:px-6">
+      {error && <p role="alert">{error}</p>}
+      {items.length ? <div className="space-y-4">
+        <label className="grid gap-2">Pilih revisi<SingleSelect value={selectedChoice} className="mt-1 block min-w-0"
+          onValueChange={nextValue => setChoice(nextValue)}>
+          <option value="current">Draf saat ini</option>
+          {items.map((item) => <option key={item.id} value={item.id}>{label(item)}</option>)}
+        </SingleSelect></label>
+        {more && <ToolbarControl label="Muat revisi sebelumnya" variant="outline" disabled={loadingOlder}
+          onClick={() => void loadOlder()}><ToolbarIcon name="history" /></ToolbarControl>}
+        <p className="text-sm text-muted">{diff.added} baris ditambahkan · {diff.removed} baris dihapus</p>
+        <div className="max-h-80 overflow-auto rounded-lg border border-rule">
+          <table className="w-full table-fixed border-collapse font-mono text-sm">
+            <thead className="sticky top-0 bg-card text-left font-sans">
+              <tr><th className="border-b border-r border-rule p-2">Original text{previous && <small className="ml-2 text-muted">v{previous.version}</small>}</th>
+                <th className="border-b border-rule p-2">Changed text{selected && <small className="ml-2 text-muted">v{selected.version}</small>}</th></tr>
+            </thead>
+            <tbody className="[&_td:first-child]:border-r [&_td]:border-b [&_td]:border-rule">
+              {diff.rows.map((row, index) => <tr key={index}>
+                <DiffCell side="before" row={row} text={original} /><DiffCell side="after" row={row} text={updated} />
+              </tr>)}
+            </tbody>
+          </table>
+        </div>
+      </div> : !error && <p className="text-muted">Belum ada revisi yang ditampilkan.</p>}
+    </div>
+    {selected && <div className="flex shrink-0 items-center justify-end gap-3 border-t border-rule px-4 py-3 sm:px-6">
+      <Button variant="outline" data-testid="revisions-restore-button" disabled={busy || restoring} aria-busy={restoring}
+        className="h-9 min-h-0 whitespace-nowrap rounded-lg border-accent px-4 font-medium text-accent hover:bg-paper"
+        onClick={() => void restoreSelected()}>
+        {restoring ? <LoaderCircle size={16} aria-hidden="true" className="motion-safe:animate-spin" />
+          : <RotateCcw size={16} aria-hidden="true" />}
+        {en ? "Restore Revision" : "Pulihkan Revisi"}
+      </Button>
+    </div>}
   </Modal>;
 }

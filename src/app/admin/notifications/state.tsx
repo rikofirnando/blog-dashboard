@@ -8,10 +8,10 @@ import { useDashboardEnglish } from "../language";
 import { toast } from "../ui/feedback";
 
 const endpoint = "/api/admin/notifications";
-type ReadChange = { id?: string; decrement: number };
+type ReadChange = { ids?: ReadonlySet<string>; decrement: number };
 
 function isUnread(item: DashboardNotification, change?: ReadChange) {
-  return item.unread && (!change || (change.id !== undefined && change.id !== item.id));
+  return item.unread && (!change || change.ids?.has(item.id) === false);
 }
 
 type State = {
@@ -21,14 +21,18 @@ type State = {
   error: string;
   isUnread: (item: DashboardNotification) => boolean;
   refresh: () => Promise<void>;
-  mark: (id?: string) => Promise<boolean>;
+  mark: (items?: DashboardNotification[]) => Promise<boolean>;
+  unreadOnly: boolean;
+  setUnreadOnly: (value: boolean) => void;
+  referenceTime: number;
 };
 const Notifications = createContext<State | null>(null);
 
 export function NotificationProvider({ children, initialUnread }: { children: ReactNode; initialUnread: number }) {
   const router = useRouter();
   const en = useDashboardEnglish();
-  const [feed, setFeed] = useState<NotificationFeed>();
+  const [snapshot, setSnapshot] = useState<{ feed: NotificationFeed; unreadOnly: boolean; time: number }>();
+  const [unreadOnly, setUnreadOnly] = useState(false);
   const [error, setError] = useState("");
   const [change, setChange] = useState<ReadChange>();
   const [, startTransition] = useTransition();
@@ -42,17 +46,17 @@ export function NotificationProvider({ children, initialUnread }: { children: Re
     const { signal } = controller;
     refreshRequest.current = controller;
     try {
-      const response = await fetch(endpoint + "?limit=5", { signal });
+      const response = await fetch(endpoint + (unreadOnly ? "?limit=5&unread=true" : "?limit=5"), { signal });
       if (!response.ok) throw new Error();
       const result: NotificationFeed = await response.json();
       if (!signal.aborted) {
-        setFeed(result);
+        setSnapshot({ feed: result, unreadOnly, time: Date.now() });
         setError("");
       }
     } catch {
       if (!signal.aborted) setError(en ? "Unable to load notifications." : "Notifikasi gagal dimuat.");
     }
-  }, [en]);
+  }, [en, unreadOnly]);
 
   useEffect(() => {
     function update() {
@@ -75,15 +79,17 @@ export function NotificationProvider({ children, initialUnread }: { children: Re
     }
   }, [change, refresh]);
 
-  async function mark(id?: string) {
+  async function mark(items?: DashboardNotification[]) {
     if (writing.current || change) return false;
+    const ids = items && new Set(items.filter(item => item.unread).map(item => item.id));
+    if (ids?.size === 0) return true;
     writing.current = true;
     refreshRequest.current?.abort();
-    const next = { id, decrement: Number(feed?.items.find(item => item.id === id)?.unread ?? true) };
+    const next = { ids, decrement: ids?.size ?? 0 };
     setChange(next);
 
     try {
-      await request(endpoint, "PATCH", id ? { id } : { all: true });
+      await request(endpoint, "PATCH", !ids ? { all: true } : ids.size === 1 ? { id: [...ids][0] } : { ids: [...ids] });
     } catch {
       setChange(undefined);
       toast({ error: true, message: en ? "Could not update notifications. Try again."
@@ -93,10 +99,13 @@ export function NotificationProvider({ children, initialUnread }: { children: Re
 
     // Reconcile the server-rendered list and pagination before dropping its optimistic overlay.
     startTransition(() => {
-      setFeed(previous => previous && {
+      setSnapshot(previous => previous && {
         ...previous,
-        unread: id ? Math.max(0, previous.unread - next.decrement) : 0,
-        items: previous.items.map(item => ({ ...item, unread: isUnread(item, next) })),
+        feed: {
+          ...previous.feed,
+          unread: ids ? Math.max(0, previous.feed.unread - next.decrement) : 0,
+          items: previous.feed.items.map(item => ({ ...item, unread: isUnread(item, next) })),
+        },
       });
       router.refresh();
       setChange(undefined);
@@ -104,13 +113,18 @@ export function NotificationProvider({ children, initialUnread }: { children: Re
     return true;
   }
 
-  const count = feed?.unread ?? initialUnread;
+  const feed = snapshot?.unreadOnly === unreadOnly ? snapshot.feed : undefined;
+  const count = snapshot?.feed.unread ?? initialUnread;
   return <Notifications.Provider value={{
-    feed: feed && change ? { ...feed, items: feed.items.map(item => ({ ...item, unread: isUnread(item, change) })) } : feed,
-    unreadCount: !change ? count : change.id ? Math.max(0, count - change.decrement) : 0,
+    feed: feed ? {
+      ...feed,
+      items: feed.items.map(item => ({ ...item, unread: isUnread(item, change) }))
+        .filter(item => !unreadOnly || item.unread),
+    } : undefined,
+    unreadCount: !change ? count : change.ids ? Math.max(0, count - change.decrement) : 0,
     isUnread: item => isUnread(item, change),
     marking: Boolean(change),
-    error, refresh, mark,
+    error, refresh, mark, unreadOnly, setUnreadOnly, referenceTime: snapshot?.time ?? 0,
   }}>{children}</Notifications.Provider>;
 }
 

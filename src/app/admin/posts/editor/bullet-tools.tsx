@@ -8,6 +8,7 @@ import { bulletLibrary, bulletSymbol } from "@/editor/appearance";
 import { setBullet, setListStyle } from "@/editor/format-commands";
 import { listPresets } from "@/editor/list-presets";
 import { field } from "../../client";
+import { shortcutFor } from "./shortcuts";
 import { ToolbarControl, ToolbarPopup } from "./toolbar-controls";
 import { ToolbarIcon } from "./toolbar-icons";
 
@@ -63,7 +64,7 @@ function BulletMenu({ editor, close, define }: { editor: Editor; close: () => vo
       </div>
       <Button variant="ghost" className="w-full justify-start px-2 py-1 text-xs"
         onClick={() => { close(); if (active) editor.chain().focus().toggleBulletList().run(); else editor.commands.focus(); }}>
-        None (Ctrl+Shift+L)
+        None ({shortcutFor("Bullet list", true).split(" / ")[0]})
       </Button>
       <Button variant="ghost" className="w-full justify-start px-2 py-1 text-xs"
         onClick={() => { close(); define(); }}>Define New Bullet...</Button>

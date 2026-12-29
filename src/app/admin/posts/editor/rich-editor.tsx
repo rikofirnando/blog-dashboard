@@ -23,7 +23,7 @@ import { ToolbarIcon } from "./toolbar-icons";
 import { SourceActions, type SourceSnapshot } from "./source-actions";
 import type { SourceMode } from "./source-format";
 import { TableHandles } from "./table-handles";
-import { editorShortcut, shortcutAlignment } from "./shortcuts";
+import { editorShortcut, shortcutAlignment, shortcutBlocked, shortcutButton } from "./shortcuts";
 import type { CommentAuthor } from "@/lib/editor-comments";
 import { InlineDetails } from "./inline-details";
 import { PreferencesDialog } from "./preferences-dialog";
@@ -127,20 +127,28 @@ export function RichEditor({ value, fileName, editable, canUpload, onChange, onU
         },
       },
       handleKeyDown(view, event) {
-        const shortcut = view.editable && editorShortcut(event);
-        if (shortcut) {
+        const target = event.target;
+        if (event.isComposing || view.composing) return false;
+        const shortcut = view.editable && target === view.dom && editorShortcut(event, "editor");
+        if (shortcut && !shortcutBlocked(view.dom)) {
           const align = shortcutAlignment[shortcut];
-          if (align) {
+          if (align && editor) {
             event.preventDefault();
-            if (editor) changeTextBlocks(editor, { textAlign: align }, false);
+            changeTextBlocks(editor, { textAlign: align }, false);
             return true;
           }
           const toolbar = view.dom.closest("[data-rich-editor]")?.querySelector('[aria-label="Toolbar editor"]');
-          const tool = toolbar?.querySelector<HTMLElement>(`button[aria-label="${shortcut}"]`);
-          if (tool) {
+          const tool = toolbar && shortcutButton(toolbar, shortcut);
+          const input = shortcut === "Emoji callout" && toolbar?.querySelector<HTMLInputElement>('input[aria-label="Emoji callout"]');
+          if (tool || input) {
             event.preventDefault();
-            if (tool.getAttribute("aria-haspopup")) { tool.focus(); tool.click(); }
-            else tool.click();
+            if (!event.repeat) {
+              if (input) input.focus();
+              else if (tool?.getAttribute("role") === "combobox") {
+                tool.focus();
+                tool.dispatchEvent(new globalThis.KeyboardEvent("keydown", { key: "Home", bubbles: true, cancelable: true }));
+              } else tool?.click();
+            }
             return true;
           }
         }
@@ -336,18 +344,17 @@ export function RichEditor({ value, fileName, editable, canUpload, onChange, onU
 
   function handleFindKey(event: KeyboardEvent) {
     if (!editable || panel || painting || preferencesOpen || event.nativeEvent.isComposing ||
-      !(event.target instanceof HTMLElement) || !event.currentTarget.contains(event.target)) return;
+      !(event.target instanceof HTMLElement) || !event.currentTarget.contains(event.target) || shortcutBlocked(event.target)) return;
     const inFindPanel = document.getElementById(findId)?.contains(event.target);
     const inDocument = event.target === sourceInput.current || event.target === editor?.view.dom;
     if (findOpen && event.key === "Escape" && (inFindPanel || inDocument)) {
       event.preventDefault();
       event.stopPropagation();
       closeFind();
-    } else if ((inFindPanel || inDocument) && (event.ctrlKey || event.metaKey) &&
-      !event.altKey && !event.shiftKey && event.key.toLowerCase() === "h") {
+    } else if ((inFindPanel || inDocument) && editorShortcut(event.nativeEvent, "find")) {
       event.preventDefault();
       event.stopPropagation();
-      openFind(event.target);
+      if (!event.repeat) openFind(event.target);
     }
   }
 
@@ -452,7 +459,8 @@ export function RichEditor({ value, fileName, editable, canUpload, onChange, onU
           const { value, selectionStart, selectionEnd } = event.currentTarget;
           recordSource({ text: value, from: selectionStart, to: selectionEnd });
         }} onKeyDown={(event) => {
-          if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+          if (event.nativeEvent.isComposing || !editable || shortcutBlocked(event.currentTarget) ||
+            !(event.ctrlKey || event.metaKey) || event.altKey) return;
           const key = event.key.toLowerCase();
           if (key === "z" || key === "y") {
             event.preventDefault();

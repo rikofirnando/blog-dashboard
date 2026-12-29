@@ -15,7 +15,7 @@ import { ToolbarIcon, type ToolbarIconName } from "./toolbar-icons";
 import { EditorFontPicker } from "./custom-fonts";
 import { ColorPicker } from "./color-picker";
 import { BulletTools, NumberedListTools } from "./bullet-tools";
-import { shortcutFor } from "./shortcuts";
+import { ariaShortcuts, shortcutFor, shortcutTitle } from "./shortcuts";
 
 const inlineOptions = [
   ["Tebal", "B", "bold"], ["Miring", "I", "italic"], ["Garis bawah", "U", "underline"],
@@ -58,10 +58,10 @@ export function InlineTools({ editor, compact = false, open }: { editor: Editor;
   return <div className="flex flex-wrap gap-1">
     {(compact ? inlineOptions.slice(0, 3) : inlineOptions).map(([title, label, name]) =>
       <Button key={name} variant={editor.isActive(name) ? "default" : "ghost"} className="min-h-9 min-w-9 px-2"
-        aria-label={title} aria-pressed={editor.isActive(name)} title={shortcutFor(title) ? title + " (" + shortcutFor(title) + ")" : title} onMouseDown={(e) => e.preventDefault()}
+        aria-label={title} aria-pressed={editor.isActive(name)} title={shortcutTitle(title)} onMouseDown={(e) => e.preventDefault()}
         onClick={() => editor.chain().focus().toggleMark(name).run()}>{label}</Button>)}
-    <Button variant="ghost" className="min-h-9 px-2" title="Tautan (Ctrl+Alt+K)" onMouseDown={(e) => e.preventDefault()} onClick={() => open("link")}>Tautan</Button>
-    {!compact && <Button variant="ghost" className="min-h-9 px-2" onClick={() => editor.chain().focus().unsetAllMarks().clearNodes().run()}>Hapus format</Button>}
+    <Button variant="ghost" className="min-h-9 px-2" title={shortcutTitle("Tautan")} onMouseDown={(e) => e.preventDefault()} onClick={() => open("link")}>Tautan</Button>
+    {!compact && <Button variant="ghost" className="min-h-9 px-2" title={shortcutTitle("Hapus format")} onClick={() => editor.chain().focus().unsetAllMarks().clearNodes().run()}>Hapus format</Button>}
   </div>;
 }
 
@@ -137,7 +137,7 @@ export function Toolbar({ editor, open, paint }: { editor: Editor; open: (panel:
         <ToolbarPicker surface label="Blok teks" value={preset} options={documentFormats} text active={preset !== "paragraph"}
           change={applyFormat}>{preset === "paragraph" ? "Paragraf" : chosenFormat?.label}</ToolbarPicker>
         <EditorFontPicker value={mark.fontFamily ?? ""} change={(value) => changeFontStyle({ fontFamily: value || null })} />
-        <SingleSelect aria-label="Ukuran huruf" title="Ukuran huruf (Ctrl+Alt+Shift+F)" variant="surface" size="toolbar" className="inline-flex min-w-0 max-w-full" value={mark.fontSize ?? ""}
+        <SingleSelect aria-label="Ukuran huruf" title={shortcutTitle("Ukuran huruf")} aria-keyshortcuts={ariaShortcuts(shortcutFor("Ukuran huruf"))} variant="surface" size="toolbar" className="inline-flex min-w-0 max-w-full" value={mark.fontSize ?? ""}
           onValueChange={nextValue => changeFontStyle({ fontSize: nextValue || null })}>
           <option value="">Ukuran</option><option value="small">Kecil</option><option value="normal">Normal</option><option value="large">Besar</option><option value="xlarge">Ekstra besar</option>
         </SingleSelect>
@@ -161,7 +161,7 @@ export function Toolbar({ editor, open, paint }: { editor: Editor; open: (panel:
           if (choice) chain.setMark("highlight", { token: choice.token ?? null, color: choice.color ?? null }).run();
           else chain.unsetMark("highlight", { extendEmptyMarkRange: true }).run();
         }} />
-        <ToolbarPicker surface label={alignment.label} shortcut={alignments.map(({ label }) => shortcutFor(label)).join(" ")} value={alignment.value} active={editor.isActive("paragraph") || !!heading}
+        <ToolbarPicker surface label={alignment.label} shortcut={alignments.map(({ label }) => shortcutFor(label)).join(" / ")} value={alignment.value} active={editor.isActive("paragraph") || !!heading}
           change={(value) => changeTextBlocks(editor, { textAlign: value })}
           options={alignments.map((entry) => ({ ...entry, preview: <ToolbarIcon name={entry.icon} /> }))}>
           <ToolbarIcon name={alignment.icon} />
@@ -175,7 +175,7 @@ export function Toolbar({ editor, open, paint }: { editor: Editor; open: (panel:
           onClick={() => changeTextBlocks(editor, { direction: "ltr" })}><ToolbarIcon name="directionRight" /></ToolbarControl>
         <ToolbarControl label="Right-to-Left Text Direction" active={direction === "rtl"} aria-pressed={direction === "rtl"}
           onClick={() => changeTextBlocks(editor, { direction: "rtl" })}><ToolbarIcon name="directionLeft" /></ToolbarControl>
-        <ToolbarControl label="Decrease Indent (Ctrl+Shift+M)" onClick={() => indentArticle(editor, -1)}>
+        <ToolbarControl label="Decrease Indent" onClick={() => indentArticle(editor, -1)}>
           <ToolbarIcon name="indentLess" />
         </ToolbarControl>
         <ToolbarControl label="Increase Indent" active={indent > 0} onClick={() => indentArticle(editor, 1)}>
@@ -199,11 +199,11 @@ export function Toolbar({ editor, open, paint }: { editor: Editor; open: (panel:
     </div>
     {editor.isActive("table") && <TableTools editor={editor} />}
     {editor.isActive("callout") && <div className="flex gap-2">
-      <SingleSelect aria-label="Jenis callout" size="sm" className="inline-block min-w-0 max-w-full" value={editor.getAttributes("callout").tone ?? "info"} onValueChange={nextValue => {
+      <SingleSelect aria-label="Jenis callout" title={shortcutTitle("Jenis callout")} aria-keyshortcuts={ariaShortcuts(shortcutFor("Jenis callout"))} size="sm" className="inline-block min-w-0 max-w-full" value={editor.getAttributes("callout").tone ?? "info"} onValueChange={nextValue => {
         const tone = nextValue as keyof typeof callouts;
         editor.chain().focus().updateAttributes("callout", { tone, emoji: callouts[tone] }).run();
       }}>{Object.keys(callouts).map((value) => <option key={value}>{value}</option>)}</SingleSelect>
-      <input className={twMerge(field, "w-24 text-sm")} aria-label="Emoji callout" maxLength={16} value={editor.getAttributes("callout").emoji ?? ""}
+      <input className={twMerge(field, "w-24 text-sm")} aria-label="Emoji callout" title={shortcutTitle("Emoji callout")} aria-keyshortcuts={ariaShortcuts(shortcutFor("Emoji callout"))} maxLength={16} value={editor.getAttributes("callout").emoji ?? ""}
         onChange={(e) => editor.commands.updateAttributes("callout", { emoji: e.target.value })} />
     </div>}
   </div>;

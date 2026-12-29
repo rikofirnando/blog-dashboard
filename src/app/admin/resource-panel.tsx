@@ -1,13 +1,13 @@
 "use client";
 
 import { SingleSelect } from "@/components/ui/single-select";
-import { useRef, useState } from "react";
-import { ArrowUpDown, Copy, Ellipsis, Eye, EyeOff, Pencil, Send, Star, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowUpDown, Copy, Ellipsis, Eye, EyeOff, LoaderCircle, Pencil, Save, Send, Star, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Modal } from "@/components/ui/dialog";
 import { resourceInputs, titleOf, type Kind, type Resource } from "@/lib/resources";
-import { field, card, request, ApiError, dateLabel } from "./client";
+import { field, selectAlignedField, card, request, ApiError, dateLabel } from "./client";
 import { useDashboardEnglish } from "./language";
 import { Icon } from "@/components/ui/icon";
 import { Card } from "@/components/ui/surface";
@@ -18,6 +18,9 @@ import { DataPopup } from "./data-controls";
 import { useConfirmDelete } from "./confirm-delete";
 
 const interviewAction = "h-8 min-h-8 w-8 rounded-lg p-0 text-slate-600 hover:bg-slate-100 hover:text-slate-900 [[data-theme=dark]_&]:text-slate-400 [[data-theme=dark]_&]:hover:bg-slate-800 [[data-theme=dark]_&]:hover:text-slate-100 focus-visible:outline-offset-2 disabled:pointer-events-auto disabled:cursor-not-allowed";
+
+const downloadFieldLabel = "mb-1.5 block text-xs font-medium text-slate-700 [[data-theme=dark]_&]:text-slate-300";
+const downloadFormAction = "h-10 gap-1.5 rounded-lg px-4 py-0";
 
 const levels = ["junior", "mid", "senior"];
 const statuses = ["draft", "published"];
@@ -109,12 +112,20 @@ export function ResourcePanel({ kind, initial }: { kind: Kind; initial: Resource
   const base = "/api/admin/" + kind;
   const page = downloads ? "/unduh" : "/interview";
   const [rows, setRows] = useState(initial);
-  const [busy, pending] = useState(false);
+  const [pendingAction, setPendingAction] = useState<"save" | "preview">();
+  const busy = pendingAction !== undefined;
+  const isSaving = pendingAction === "save";
   const [error, fail] = useState("");
   const [q, search] = useState("");
   const [filters, filter] = useState<Record<string, string>>({});
   const [edit, setEdit] = useState<{ id?: string; values: Record<string, string>; featured: boolean; refs: Reference[] }>();
   const [preview, show] = useState<string>();
+  const formFeedback = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (downloads && (preview !== undefined || error)) {
+      formFeedback.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [downloads, error, preview]);
   const trigger = useRef<HTMLElement | null>(null);
   const saving = useRef(false);
   const [ordering, setOrdering] = useState<Resource>();
@@ -144,7 +155,7 @@ export function ResourcePanel({ kind, initial }: { kind: Kind; initial: Resource
   async function save(id?: string, body?: unknown) {
     if (saving.current || busy) return false;
     saving.current = true;
-    pending(true);
+    setPendingAction("save");
     fail("");
     try {
       const result = await request<Resource>(base + (id ? "/" + id : ""), !id ? "POST" : body ? "PATCH" : "DELETE", body);
@@ -171,7 +182,7 @@ export function ResourcePanel({ kind, initial }: { kind: Kind; initial: Resource
       return false;
     } finally {
       saving.current = false;
-      pending(false);
+      setPendingAction(undefined);
     }
   }
   function submit() {
@@ -203,14 +214,14 @@ export function ResourcePanel({ kind, initial }: { kind: Kind; initial: Resource
       return;
     }
     const source = edit?.values[downloads ? "description" : "fullAnswer"] ?? "";
-    pending(true);
+    setPendingAction("preview");
     fail("");
     try {
       show((await request<{ html: string }>("/api/admin/resource-preview", "POST", { source })).html);
     } catch {
       fail(t("Markdown tidak dapat ditampilkan.|Cannot preview Markdown."));
     } finally {
-      pending(false);
+      setPendingAction(undefined);
     }
   }
   const visible = rows.filter(
@@ -244,7 +255,7 @@ export function ResourcePanel({ kind, initial }: { kind: Kind; initial: Resource
       </div>
       <div className={"grid items-start gap-3 md:grid-cols-2 " + (downloads ? "xl:grid-cols-3" : "xl:grid-cols-4")}>
         <input
-          className="ui-field h-10 !py-0 text-sm max-md:h-11"
+          className="ui-field h-10 !py-0 text-sm leading-normal max-md:h-11"
           type="search"
           data-testid={kind + "-search-input"}
           value={q}
@@ -495,7 +506,8 @@ export function ResourcePanel({ kind, initial }: { kind: Kind; initial: Resource
               setEdit(undefined);
             }
           }}
-          title={edit.id ? "Edit" : newLabel}
+          framed={downloads}
+          title={edit.id ? downloads ? t("Edit item|Edit item") : "Edit" : newLabel}
           returnFocus={() => trigger.current?.focus()}
           closeLabel={t("Tutup|Close")}
           dismissible={!busy}
@@ -509,111 +521,134 @@ export function ResourcePanel({ kind, initial }: { kind: Kind; initial: Resource
               e.preventDefault();
               submit();
             }}
-            className="space-y-4"
+            className={downloads ? "flex min-h-0 flex-1 flex-col" : "space-y-4"}
+            aria-busy={busy}
           >
-            <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">
-              {fields[kind].map((key) => {
-                const long = ["question", "summary", "shortAnswer", "fullAnswer", "tips", "aiNotes", "description"].includes(key);
-                const props = {
-                  value: edit.values[key] ?? "",
-                  className: field,
-                  required: required.includes(key),
-                  "data-testid": kind + "-" + keyOf(key) + "-input",
-                };
-                const changeValue = (value: string) => {
-                  show(undefined);
-                  setEdit({ ...edit, values: { ...edit.values, [key]: value } });
-                };
-                return (
-                  <label key={key} className={long ? "sm:col-span-2" : ""}>
-                    {t(labels[key])}
-                    {props.required ? " *" : arrays.includes(key) ? " (a, b)" : ""}
-                    {options[key] ? (
-                      <SingleSelect {...props} className="mt-1 block min-w-0" onValueChange={changeValue}>
-                        {options[key].map((v) => (
-                          <option key={v} value={v}>
-                            {v || "Auto"}
-                          </option>
-                        ))}
-                      </SingleSelect>
-                    ) : long ? (
-                      <textarea rows={["fullAnswer", "description"].includes(key) ? 9 : 3} {...props} onChange={event => changeValue(event.currentTarget.value)} />
-                    ) : (
-                      <input type={key.endsWith("Url") ? "url" : key === "sortOrder" ? "number" : "text"} {...props} onChange={event => changeValue(event.currentTarget.value)} />
-                    )}
+            <div className={downloads ? "min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6" : "space-y-4"}>
+              <fieldset disabled={busy} className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+                {fields[kind].map((key) => {
+                  const long = ["question", "summary", "shortAnswer", "fullAnswer", "tips", "aiNotes", "description"].includes(key);
+                  const props = {
+                    value: edit.values[key] ?? "",
+                    required: required.includes(key),
+                    "data-testid": kind + "-" + keyOf(key) + "-input",
+                  };
+                  const changeValue = (value: string) => {
+                    show(undefined);
+                    setEdit({ ...edit, values: { ...edit.values, [key]: value } });
+                  };
+                  return (
+                    <label key={key} className={long ? "min-w-0 sm:col-span-2" : "min-w-0"}>
+                      <span className={downloads ? downloadFieldLabel : undefined}>
+                        {t(labels[key])}
+                        {props.required ? " *" : arrays.includes(key) ? " (a, b)" : ""}
+                      </span>
+                      {options[key] ? (
+                        <SingleSelect {...props} variant={downloads ? "surface" : "solid"}
+                          className={downloads ? "block min-w-0 font-normal" : "mt-1 block min-w-0"}
+                          onValueChange={changeValue}>
+                          {options[key].map((v) => (
+                            <option key={v} value={v}>
+                              {v || "Auto"}
+                            </option>
+                          ))}
+                        </SingleSelect>
+                      ) : long ? (
+                        <textarea {...props} rows={downloads ? key === "description" ? 5 : 3 : key === "fullAnswer" ? 9 : 3}
+                          className={downloads ? `ui-field block resize-y text-sm leading-normal ${key === "description" ? "!min-h-[128px]" : "!min-h-[76px]"}` : field}
+                          onChange={event => changeValue(event.currentTarget.value)} />
+                      ) : (
+                        <input {...props} type={key.endsWith("Url") ? "url" : key === "sortOrder" ? "number" : "text"}
+                          className={downloads ? selectAlignedField : field} onChange={event => changeValue(event.currentTarget.value)} />
+                      )}
+                    </label>
+                  );
+                })}
+                <div className={downloads ? "flex h-10 items-center sm:self-end" : undefined}>
+                  <label className={downloads ? "inline-flex cursor-pointer items-center gap-2.5 text-sm font-medium" : undefined}>
+                    <input
+                      type="checkbox"
+                      className={downloads ? "size-4 accent-accent focus-visible:outline-focus" : undefined}
+                      data-testid={kind + "-featured-checkbox"}
+                      checked={edit.featured}
+                      onChange={(e) => setEdit({ ...edit, featured: e.target.checked })}
+                    />{downloads ? null : " "}
+                    {featured}
                   </label>
-                );
-              })}
-              <label>
-                <input
-                  type="checkbox"
-                  data-testid={kind + "-featured-checkbox"}
-                  checked={edit.featured}
-                  onChange={(e) => setEdit({ ...edit, featured: e.target.checked })}
-                />{" "}
-                {featured}
-              </label>
-              {downloads ? (
-                <p className="sm:col-span-2">
-                  {t("Isi GitHub atau URL unduhan untuk terbit.|Publishing requires a GitHub or download URL.")}
-                </p>
-              ) : (
-                <div className="space-y-3 sm:col-span-2">
-                  <h3>{t("Referensi|References")}</h3>
-                  {edit.refs.map((ref, i) => (
-                    <div key={i} className="flex flex-wrap items-end gap-2">
-                      {(["label", "url"] as const).map((k) => (
-                        <label className="min-w-0 flex-1" key={k}>
-                          {k === "url" ? "URL" : "Label"}
-                          <input
-                            required
-                            type={k === "url" ? "url" : "text"}
-                            className={field}
-                            data-testid={"interviews-reference-" + i + "-" + k}
-                            value={ref[k]}
-                            onChange={(e) =>
-                              setEdit({ ...edit, refs: edit.refs.map((r, j) => (j === i ? { ...r, [k]: e.target.value } : r)) })
-                            }
-                          />
-                        </label>
-                      ))}
-                      <Button
-                        variant="outline"
-                        data-testid={"interviews-reference-remove-" + i}
-                        onClick={() => setEdit({ ...edit, refs: edit.refs.filter((_, j) => i !== j) })}
-                      >
-                        {t("Hapus|Remove")}
-                      </Button>
-                    </div>
-                  ))}
-                  <Button
-                    variant="outline"
-                    data-testid="interviews-reference-add"
-                    onClick={() => setEdit({ ...edit, refs: [...edit.refs, { label: "", url: "" }] })}
-                  >
-                    + {t("Referensi|Reference")}
-                  </Button>
+                </div>
+                {!downloads && (
+                  <div className="space-y-3 sm:col-span-2">
+                    <h3>{t("Referensi|References")}</h3>
+                    {edit.refs.map((ref, i) => (
+                      <div key={i} className="flex flex-wrap items-end gap-2">
+                        {(["label", "url"] as const).map((k) => (
+                          <label className="min-w-0 flex-1" key={k}>
+                            {k === "url" ? "URL" : "Label"}
+                            <input
+                              required
+                              type={k === "url" ? "url" : "text"}
+                              className={field}
+                              data-testid={"interviews-reference-" + i + "-" + k}
+                              value={ref[k]}
+                              onChange={(e) =>
+                                setEdit({ ...edit, refs: edit.refs.map((r, j) => (j === i ? { ...r, [k]: e.target.value } : r)) })
+                              }
+                            />
+                          </label>
+                        ))}
+                        <Button
+                          variant="outline"
+                          data-testid={"interviews-reference-remove-" + i}
+                          onClick={() => setEdit({ ...edit, refs: edit.refs.filter((_, j) => i !== j) })}
+                        >
+                          {t("Hapus|Remove")}
+                        </Button>
+                      </div>
+                    ))}
+                    <Button
+                      variant="outline"
+                      data-testid="interviews-reference-add"
+                      onClick={() => setEdit({ ...edit, refs: [...edit.refs, { label: "", url: "" }] })}
+                    >
+                      + {t("Referensi|Reference")}
+                    </Button>
+                  </div>
+                )}
+              </fieldset>
+              {(preview !== undefined || error) && (
+                <div ref={formFeedback} className="space-y-4">
+                  {preview !== undefined && (
+                    <article className={card} data-testid={kind + "-preview-card"}>
+                      <span className="text-sm text-accent">
+                        {edit.values.category} {downloads ? edit.values.version : edit.values.level}
+                      </span>
+                      <h3 className="text-xl font-bold">{edit.values.title ?? edit.values.question}</h3>
+                      <p>{edit.values.summary ?? edit.values.shortAnswer}</p>
+                      <div className="resource-prose" dangerouslySetInnerHTML={{ __html: preview }} />
+                    </article>
+                  )}
+                  {message}
                 </div>
               )}
-            </fieldset>
-            {preview !== undefined && (
-              <article className={card} data-testid={kind + "-preview-card"}>
-                <span className="text-sm text-accent">
-                  {edit.values.category} {downloads ? edit.values.version : edit.values.level}
-                </span>
-                <h3 className="text-xl font-bold">{edit.values.title ?? edit.values.question}</h3>
-                <p>{edit.values.summary ?? edit.values.shortAnswer}</p>
-                <div className="resource-prose" dangerouslySetInnerHTML={{ __html: preview }} />
-              </article>
-            )}
-            {message}
-            <div className="flex gap-2">
-              <Button variant="outline" disabled={busy} data-testid={kind + "-preview-button"} onClick={togglePreview}>
-                {preview === undefined ? t("Pratinjau|Preview") : t("Tutup pratinjau|Close preview")}
-              </Button>
-              <Button type="submit" disabled={busy} data-testid={kind + "-save-button"}>
-                {t("Simpan|Save")}
-              </Button>
+            </div>
+            <div className={downloads ? "flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-rule bg-card px-4 py-3.5 sm:px-6" : undefined}>
+              {downloads && (
+                <p className="text-xs text-muted">
+                  {t("Isi GitHub atau URL unduhan untuk terbit.|Publishing requires a GitHub or download URL.")}
+                </p>
+              )}
+              <div className={downloads ? "ml-auto flex items-center gap-2.5" : "flex gap-2"}>
+                <Button variant="outline" className={downloads ? downloadFormAction : undefined}
+                  disabled={busy} data-testid={kind + "-preview-button"} onClick={togglePreview}>
+                  {downloads && <Eye size={16} aria-hidden />}
+                  {preview === undefined ? t("Pratinjau|Preview") : t("Tutup pratinjau|Close preview")}
+                </Button>
+                <Button type="submit" className={downloads ? downloadFormAction : undefined}
+                  disabled={busy} aria-busy={downloads && isSaving ? true : undefined} data-testid={kind + "-save-button"}>
+                  {downloads && (isSaving ? <LoaderCircle size={16} aria-hidden className="motion-safe:animate-spin" /> : <Save size={16} aria-hidden />)}
+                  {t("Simpan|Save")}
+                </Button>
+              </div>
             </div>
           </form>
         </Modal>

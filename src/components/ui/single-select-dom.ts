@@ -101,7 +101,7 @@ export function mountSingleSelect(source: HTMLSelectElement) {
     trigger.toggleAttribute("data-placeholder", !!source.dataset.placeholder && !source.value);
     trigger.disabled = source.disabled;
     trigger.title = source.title;
-    for (const attr of ["aria-labelledby", "aria-busy", "data-active"]) {
+    for (const attr of ["aria-labelledby", "aria-busy", "aria-keyshortcuts", "data-active"]) {
       setAttribute(attr, source.getAttribute(attr));
     }
     const label = source.getAttribute("aria-label") ?? (labels.map((element) => {
@@ -196,6 +196,7 @@ export function mountSingleSelect(source: HTMLSelectElement) {
 
   function show(fromEnd = false) {
     if (openListeners || trigger.matches(":disabled")) return;
+    // Keep dialog popovers inside the focus and outside-click boundary.
     const layer = trigger.closest('dialog, [role="dialog"], [popover]:popover-open') ?? document.fullscreenElement ?? document.body;
     clearTimeout(removePanel);
     const session = new AbortController();
@@ -345,7 +346,7 @@ export function mountSingleSelect(source: HTMLSelectElement) {
     sync();
   });
   observer.observe(source, { attributes: true, childList: true, characterData: true, subtree: true,
-    attributeFilter: ["disabled", "required", "selected", "value", "label", "data-select-testid", "aria-label", "aria-labelledby", "aria-describedby", "aria-busy", "title", "data-active", "data-select-size", "data-select-variant", "data-select-class", "data-placeholder"] });
+    attributeFilter: ["disabled", "required", "selected", "value", "label", "data-select-testid", "aria-label", "aria-labelledby", "aria-describedby", "aria-busy", "aria-keyshortcuts", "title", "data-active", "data-select-size", "data-select-variant", "data-select-class", "data-placeholder"] });
   // Keep native form state, but expose only the interactive trigger to assistive technology.
   if (testId) source.removeAttribute("data-testid");
   sync();

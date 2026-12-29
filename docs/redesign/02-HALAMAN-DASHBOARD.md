@@ -62,7 +62,7 @@ Semua judul halaman yang sekarang punya ikon info (i) tetap mempertahankannya.
 - Hari paling produktif ditulis "11 Des 2026" + "7 artikel".
 - Granularitas tren mengikuti §5 di file 01.
 - Kalau data hanya satu periode, tampilkan angka dan penjelasan, bukan satu batang raksasa.
-- Tabel: pagination, sort lewat header, bar kecil views dipertahankan.
+- Tabel: pagination dan sort; semua header rata tengah, isi Judul/Kategori rata kiri, isi lain termasuk angka dan bar Views rata tengah. Aksi memakai ikon berlabel Buka artikel atau Buka editor.
 - Perbandingan periode sebelumnya hanya kalau datanya ada.
 
 **Cek manual:** ganti filter, cocokkan KPI, chart, tabel, dan isi CSV.
@@ -114,6 +114,7 @@ Artikel                                                        [+ Tulis artikel]
 - **Organisasi:** kategori combobox (kosong = Uncategorized, seperti sekarang), tag chip, seri.
 - **Sampul:** dropzone, pratinjau, ganti, hapus.
 - **SEO:** penghitung deskripsi 120–160 (peringatan, bukan blokir), pratinjau hasil pencarian.
+- **Riwayat revisi:** tombol berikon Pulihkan Revisi berada di footer dan tetap meminta konfirmasi.
 - **Daftar periksa sebelum terbit:** dibangun dari syarat publikasi yang sudah ada di kode, dengan tautan ke field yang kurang. Jangan menambah syarat baru.
 - Panel bisa disembunyikan, ada mode fokus. Mobile: pengaturan jadi sheet, bar aksi tetap terlihat.
 - Peringatan saat keluar dengan perubahan belum tersimpan. Autosave hanya bila sudah ada **[BACKEND]**.
@@ -124,9 +125,9 @@ Artikel                                                        [+ Tulis artikel]
 
 **Wajib ada:** cari, filter, Tandai Semua Dibaca, Hapus yang Sudah Dibaca, Tandai dibaca per item; jenis artikel terbit otomatis, pendaftaran, feedback, komentar baru, komentar menunggu moderasi.
 
-- Tab geser: Semua, Belum dibaca (dengan hitungan), Komentar, Feedback, Keamanan dan audit. Filter lama yang tidak tercakup tetap ada.
+- Tab geser berikon: Semua, Belum dibaca (dengan hitungan), Komentar, Feedback, Keamanan & Audit, Publikasi, Pendaftaran, Pengajuan iklan. Tombol info di judul menjelaskan fungsi halaman.
 - Toolbar: pencarian berikon dan tiga kontrol surface setinggi 40 px. Halaman juga bisa dibuka dari `/dashboard/notifikasi`.
-- Grup: Hari ini, Kemarin, 7 hari terakhir, Lebih lama.
+- Filter menggabungkan urutan Terbaru/Terlama dan rentang Semua waktu/7/14/30 hari, diterapkan sebelum pagination. Grup Hari ini, Kemarin, 7 hari terakhir, dan Lebih lama mengikuti urutan pilihan.
 - Baris ringkas: ikon jenis, judul, pelaku dan cuplikan, waktu relatif, titik belum dibaca.
 - Klik membuka sumber dan menandai dibaca. Sumber yang sudah dihapus menampilkan pesan, bukan halaman error.
 - Teks status mengikuti kondisi terkini bila datanya tersedia: komentar yang sudah disetujui tidak tampil "menunggu moderasi" **[BACKEND bila perlu]**.
@@ -183,11 +184,11 @@ Susunan:
 **Wajib ada:** Tambah item, Lihat halaman, cari judul/slug, filter Status dan Kategori, semua field dan aksi item di kode.
 
 - Tabel: judul + slug, kategori, status, diubah, aksi. Kolom lain (versi, ukuran, jumlah unduhan) hanya kalau datanya ada.
-- Tambah/edit mengikuti alur yang ada, dengan komponen form baru.
+- Tambah/edit memakai header dan footer tetap, dengan area field yang bisa digulir. Ikon dan Status memakai `SingleSelect` surface; preview dan simpan tetap memakai alur yang ada.
 - Screenshot kosong, jadi baca kode untuk bentuk item.
 - Kosong: jelaskan gunanya halaman ini + Tambah item.
 
-**Cek manual:** buat, terbitkan, cek halaman publik.
+**Cek manual:** di tema terang dan gelap, buka modal pada desktop dan ponsel. Pilih Ikon dan Status tanpa menutup dialog, gulir field sambil memastikan footer tetap terlihat, lalu uji pratinjau, simpan, terbitkan, dan cek halaman publik.
 
 ## Scheduler
 
@@ -248,7 +249,7 @@ Susunan:
 - Satu koleksi dengan tab: Semua, Gambar, Sampul, Video, Dokumen, Audio, Sampah. Tidak ada tabel berulang atau section kosong.
 - Grid default: rasio 4:3, `object-fit: contain` berlatar netral supaya banner lebar utuh. Aksi muncul saat hover atau fokus, selalu terlihat di perangkat sentuh.
 - Tabel: kolom detail menyesuaikan tab (dimensi, halaman, durasi). Format ukuran konsisten.
-- Unggah: seret ke mana saja di halaman, progres per file, coba lagi per file.
+- Unggah: seret ke mana saja di halaman, progres per file, coba lagi per file. Info format file tertutup saat dialog dibuka; tampil saat ikon disorot atau diaktifkan.
 - Drawer: pratinjau besar, metadata, aksi.
 - PDF siap langsung terbuka di penampil browser: dokumen di kiri dan detail yang dapat digulir di kanan pada desktop, bertumpuk pada layar sempit. Jika penampil inline tidak tersedia, gunakan Buka dokumen atau Unduh.
 - Bilah seleksi Pustaka dan Sampah memakai kotak luar yang sama dengan Artikel, termasuk saat belum ada pilihan.
@@ -363,3 +364,10 @@ Tag editor, menu perintah editor, pilihan radio, menu aksi overflow, dan menu na
 
 - Avatar dan unggahan berada dalam satu baris; formulir memakai dua kolom di desktop dan satu kolom di ponsel. Hanya badan dialog yang dapat bergulir, sehingga judul dan tombol aksi tetap terlihat.
 - Katalog skill memakai trigger `surface` setinggi 36 px. Menu berada di top layer dengan DOM di dalam dialog, dan membuka ke atas jika tidak cukup ruang di bawah.
+
+### Batch 3: Pintasan editor artikel
+
+- [Registry pintasan](../../src/app/admin/posts/editor/shortcuts.ts) dipakai oleh listener, tooltip, dan panduan `?` (`Ctrl+/`). Simpan tetap menerima `Ctrl+Alt+S`, dengan `Ctrl+S` sebagai alias; publikasi tetap terpisah di `Ctrl+Alt+Enter`.
+- Ikon dokumen membuka Daftar artikel. Ikon kanan mengembalikan artikel ke draf. Pintasan aksi mengikuti status tombol dan izin yang sama; pindah ke Trash tetap meminta konfirmasi.
+- Preferences memakai `Ctrl+Alt+,`; Compose, Markdown, dan HTML memakai `Ctrl+Alt+7/8/9`. `Ctrl+H` / `⌘H` tetap khusus Cari & Ganti di isi editor atau panel cari. Pintasan pencarian global `Ctrl+K` / `⌘K` tidak diubah.
+- Format dan sisipan hanya aktif di Compose. Picker dapat dibuka dari isi artikel; PDF, Paint, preset numbered list, serta jenis dan emoji callout kini tercatat di panduan. Opsi individual tetap dinavigasi dengan keyboard melalui kontrol induknya.

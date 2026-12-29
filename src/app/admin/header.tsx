@@ -34,6 +34,10 @@ const descriptions: Record<string, readonly [string, string]> = {
   "Moderasi komentar": ["Tinjau komentar pembaca, balas, dan atur penyaringan spam.", "Review reader comments, reply, and manage spam filtering."],
   Import: ["Buat draf dari Notion atau Markdown dan tinjau riwayat impor.", "Create drafts from Notion or Markdown and review import history."],
   Export: ["Unduh artikel dalam format Markdown, HTML, atau PDF.", "Download articles as Markdown, HTML, or PDF."],
+  Notifikasi: [
+    "Pantau komentar, feedback pembaca, keamanan dan audit akun, publikasi terjadwal, pendaftaran, serta pengajuan iklan. Saring berdasarkan kategori, rentang waktu, dan urutan. Tandai satu atau semua notifikasi sebagai dibaca, atau buka halaman terkait dari tiap item.",
+    "Track comments, reader feedback, account security and audit events, scheduled publications, registrations, and ad requests. Filter by category, date range, and order. Mark one or all notifications as read, or open the related page from an item.",
+  ],
   Scheduler: ["Atur jadwal publikasi dan posting sosial, lalu pantau antrean.", "Schedule articles and social posts, then track the queue."],
 };
 
@@ -98,7 +102,7 @@ export function DashboardHeader({ user, access, title, actions, children }: {
   const english = useDashboardEnglish();
   const [logoutError, setLogoutError] = useState("");
   const [loggingOut, setLoggingOut] = useState(false);
-  const { feed, unreadCount: unread, marking, error, mark, refresh } = useNotifications();
+  const { feed, unreadCount: unread, marking, error, mark, refresh, unreadOnly, setUnreadOnly, referenceTime } = useNotifications();
   const notifications = english ? "Notifications" : "Notifikasi";
   const markAll = english ? "Mark all as read" : "Tandai semua dibaca";
   const profile = english ? "Profile" : "Profil";
@@ -213,29 +217,42 @@ export function DashboardHeader({ user, access, title, actions, children }: {
         <ThemeToggle testId="admin-theme-button" locale={english ? "en" : "id"} className={`inline-flex shrink-0 items-center focus-visible:outline-focus ${control}`} />
         <DataPopup notificationPanel testId="admin-notifications-button" label={unread ? `${notifications} (${unread})` : notifications} triggerClass={control} triggerContent={<>
           <Icon name="bell" />
-          {unread > 0 && <span className="absolute right-0.5 top-0.5 min-w-4 rounded-full bg-accent px-1 text-[10px] font-bold leading-4 text-[var(--color-on-accent)]">
-            {unread > 99 ? "99+" : unread}
-          </span>}
+          <span aria-hidden data-empty={unread === 0}
+            className="notification-count absolute right-0.5 top-0.5 min-w-4 rounded-full bg-accent px-1 text-[10px] font-bold leading-4 tabular-nums text-[var(--color-on-accent)]">
+            <span key={unread}>{unread > 99 ? "99+" : unread}</span>
+          </span>
         </>}>{(close) => <>
           <div className="flex items-center justify-between border-b border-rule px-4 py-3">
             <h2 className="text-base font-bold">{notifications}</h2>
             <button type="button" className={notificationIconButton} aria-label={markAll} title={markAll}
               disabled={!unread || marking} onClick={() => void mark()}><CheckCheck size={18} aria-hidden="true" /></button>
           </div>
+          <div role="group" aria-label={english ? "Show notifications" : "Tampilkan notifikasi"}
+            className="flex gap-1 border-b border-rule px-3 py-1.5">
+            {[false, true].map(value => <Button key={String(value)} variant="ghost" aria-pressed={value === unreadOnly}
+              disabled={marking} data-testid={value ? "notification-popover-unread-toggle" : "notification-popover-all-toggle"}
+              className="min-h-8 px-2 py-1 text-xs text-muted aria-pressed:bg-ui-surface-2 aria-pressed:text-ink"
+              onClick={() => setUnreadOnly(value)}>
+              {value ? (english ? "Unread" : "Belum dibaca") : (english ? "All" : "Semua")}
+            </Button>)}
+          </div>
           {(!feed || !feed.items.length) && <div className="px-4 py-2">
             <LoadState loading={!error && !feed} error={error || undefined} retry={refresh}
-              empty={feed?.items.length === 0 ? (english ? "No notifications." : "Tidak ada notifikasi") : undefined} />
+              empty={feed?.items.length === 0 ? (unreadOnly ? (english ? "No unread notifications." : "Tidak ada notifikasi belum dibaca.") : (english ? "No notifications." : "Tidak ada notifikasi.")) : undefined} />
           </div>}
-          {!!feed?.items.length && <ul className="divide-y divide-rule [@media(max-height:540px)]:[&>li:nth-child(5)]:hidden [@media(max-height:460px)]:[&>li:nth-child(4)]:hidden [@media(max-height:385px)]:[&>li:nth-child(3)]:hidden">
-            {feed.items.slice(0, 5).map(item => <NotificationItem key={item.id} item={item} english={english} compact marking={marking}
-              onMark={item => void mark(item.id)} onOpen={async item => {
-                if (item.unread && !await mark(item.id)) return;
+          {!!feed?.items.length && <ul className="max-h-[min(18rem,45dvh)] overflow-y-auto overscroll-contain divide-y divide-rule">
+            {feed.items.slice(0, 5).map(item => <NotificationItem key={item.id} item={item} english={english} referenceTime={referenceTime} compact marking={marking}
+              onMark={item => {
+                if (unreadOnly) document.querySelector<HTMLElement>('[data-testid="notification-popover-unread-toggle"]')?.focus();
+                void mark([item]);
+              }} onOpen={async item => {
+                if (item.unread && !await mark([item])) return;
                 close();
                 router.push(item.href);
               }} />)}
           </ul>}
           <div className="border-t border-rule px-3 py-2.5">
-            <Link href="/dashboard/notifikasi" prefetch={false} onClick={close}
+            <Link href={unreadOnly ? "/admin/notifications?unread=true" : "/dashboard/notifikasi"} prefetch={false} onClick={close}
               className="block rounded-lg px-3 py-2 text-center font-semibold text-accent hover:bg-ui-surface-2 focus-visible:outline-focus">
               {english ? "View all" : "Lihat semua"}
             </Link>
@@ -264,7 +281,8 @@ export function DashboardHeader({ user, access, title, actions, children }: {
         <div className="dashboard-page-heading">
           <div className="flex min-w-0 items-center gap-2">
             <h1 className="font-display font-bold tracking-tight">{heading}</h1>
-            {info && <DataPopup label={english ? "About this page" : "Informasi halaman"} tooltip={info}
+            {info && <DataPopup label={title === "Notifikasi" ? (english ? "About the Notifications page" : "Informasi halaman Notifikasi") : (english ? "About this page" : "Informasi halaman")} tooltip={info}
+              testId={title === "Notifikasi" ? "notifications-info-button" : undefined}
               triggerClass={control + " shrink-0 text-accent"} triggerContent={<Icon name="info" />}>{() => <p>{info}</p>}</DataPopup>}
           </div>
           {actions && <div className="flex flex-wrap gap-3">{actions}</div>}

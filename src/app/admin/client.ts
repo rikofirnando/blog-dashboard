@@ -1,5 +1,5 @@
 export const field = "w-full rounded-lg border border-rule bg-[var(--color-field)] px-3 py-2 focus-visible:outline-focus";
-export const selectAlignedField = "ui-field block h-10 !min-h-0 box-border !py-0 text-sm font-normal leading-none focus-visible:outline-focus";
+export const selectAlignedField = "ui-field block h-10 !min-h-0 box-border !py-0 text-sm font-normal leading-normal focus-visible:outline-focus";
 export const button = "rounded-lg border border-accent px-4 py-2 font-semibold text-accent focus-visible:outline-focus disabled:opacity-50";
 export const card = "space-y-4 rounded-card border border-rule bg-card p-5";
 

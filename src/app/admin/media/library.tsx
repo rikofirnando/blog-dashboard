@@ -42,16 +42,23 @@ const categories = [
 ] as const;
 const formats = [["Gambar / Sampul", imageFileAccept], ["Video", videoFileAccept], ["Audio", audioFileAccept], ["Dokumen", documentFileAccept]];
 
-function UploadFormats() {
+function UploadFormats({ open, setOpen }: { open: boolean; setOpen: (open: boolean) => void }) {
   const id = useId();
-  return <span className="group inline-flex">
-    <button type="button" aria-label="Ekstensi file yang didukung" aria-describedby={id}
+  const en = useDashboardEnglish();
+  const englishLabels = ["Image / Cover", "Video", "Audio", "Document"];
+  return <span className="inline-flex">
+    <button type="button" data-testid="media-upload-formats-button"
+      aria-label={en ? "Supported file extensions" : "Ekstensi file yang didukung"}
+      aria-expanded={open} aria-controls={open ? id : undefined} aria-describedby={open ? id : undefined}
+      onPointerEnter={event => { if (event.pointerType === "mouse") setOpen(true); }}
+      onPointerLeave={event => { if (event.pointerType === "mouse") setOpen(false); }}
+      onClick={() => setOpen(!open)} onBlur={() => setOpen(false)}
       className="grid size-8 place-items-center rounded-full text-accent hover:bg-paper focus-visible:outline-focus"><Icon name="info" /></button>
-    <span id={id} role="tooltip" className="invisible absolute inset-x-4 top-14 z-10 grid grid-cols-2 gap-x-3 gap-y-2 rounded-md border border-rule bg-card px-3 py-2 text-sm shadow-xl group-hover:visible group-focus-within:visible sm:inset-x-7 sm:max-w-md">
-      {formats.map(([label, extensions]) => <span className="min-w-0" key={label}>
-        <strong className="block">{label}</strong><span className="break-words text-xs text-muted">{extensions.split(",").join(", ")}</span>
+    {open && <span id={id} role="tooltip" className="pointer-events-none absolute inset-x-4 top-14 z-10 grid grid-cols-2 gap-x-3 gap-y-2 rounded-md border border-rule bg-card px-3 py-2 text-sm shadow-xl sm:inset-x-7 sm:max-w-md">
+      {formats.map(([label, extensions], index) => <span className="min-w-0" key={label}>
+        <strong className="block">{en ? englishLabels[index] : label}</strong><span className="break-words text-xs text-muted">{extensions.split(",").join(", ")}</span>
       </span>)}
-    </span>
+    </span>}
   </span>;
 }
 
@@ -124,6 +131,7 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
   const [orphan, setOrphan] = useState(false);
   const [sort, setSort] = useState("latest");
   const [uploadOpen, setUploadOpen] = useState(initialUpload);
+  const [formatsOpen, setFormatsOpen] = useState(false);
   const [allSelected, setAllSelected] = useState(false);
   const [hidden, setHidden] = useState<string[]>([]);
   const [page, setPage] = useState(1);
@@ -196,7 +204,7 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
         finally { stop?.(); if (objectUrl) URL.revokeObjectURL(objectUrl); }
       }
       if (failed.length) setError(failed.join(" "));
-      else setUploadOpen(false);
+      else closeUpload();
       setPage(1);
       reload((value) => value + 1);
     }
@@ -378,6 +386,11 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
   const previous = currentIndex > 0 ? ordered[currentIndex - 1] : undefined;
   const next = currentIndex >= 0 ? ordered[currentIndex + 1] : undefined;
 
+  function closeUpload() {
+    setFormatsOpen(false);
+    setUploadOpen(false);
+  }
+
   return <div className="min-w-0 space-y-4">
     <SegmentedTabs group="media-kind" label={en ? "Media type" : "Jenis media"} value={activeTab} disabled={locked}
       items={[...tabs.map(([id, label, icon]) => {
@@ -509,8 +522,18 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
       {(current?.total ?? 0) > page * 24 && <Button disabled={locked} variant="outline" onClick={() => setPage(page + 1)}>Berikutnya</Button>}
     </div>
     </TabPanel>
-    <Modal open={uploadOpen} onOpenChange={(open) => setUploadOpen(open)} dismissible={progress === undefined}
-      title="Unggah Media" titleAside={<UploadFormats />} fitContent description="Pilih file dari perangkat atau seret ke area unggah.">
+    <Modal open={uploadOpen} onOpenChange={open => { if (!open) closeUpload(); }} dismissible={progress === undefined}
+      onOpenAutoFocus={event => {
+        if (!(event.target instanceof HTMLElement)) return;
+        event.preventDefault();
+        event.target.focus({ preventScroll: true });
+      }}
+      onEscapeKeyDown={event => {
+        if (!formatsOpen) return;
+        event.preventDefault();
+        setFormatsOpen(false);
+      }}
+      title="Unggah Media" titleAside={<UploadFormats open={formatsOpen} setOpen={setFormatsOpen} />} fitContent description="Pilih file dari perangkat atau seret ke area unggah.">
       <div className="space-y-3 rounded-md border border-dashed border-rule bg-paper p-4"
         onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
         onDrop={(event) => { event.preventDefault(); void add(Array.from(event.dataTransfer.files)); }}>

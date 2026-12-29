@@ -50,12 +50,13 @@ export function AnimatedTabs({ group, label, items, value, disabled, segmented =
     }
 
     let firstMeasurement = true;
+    const notificationTabs = group === "notifications";
     function measure() {
       if (!strip || !scrollport || !indicator || !active) return;
       const rect = active.getBoundingClientRect();
       if (!rect.width) return;
-      indicator.style.transform = `translateX(${rect.left - strip.getBoundingClientRect().left}px)`;
-      indicator.style.width = `${rect.width}px`;
+      indicator.style.transform = `translateX(${notificationTabs ? active.offsetLeft : rect.left - strip.getBoundingClientRect().left}px)`;
+      indicator.style.width = `${notificationTabs ? active.offsetWidth : rect.width}px`;
       indicator.style.visibility = "visible";
       if (segmented && firstMeasurement) {
         // Reveal the selected tab on narrow screens without resetting manual scrolling on resize.
@@ -76,7 +77,7 @@ export function AnimatedTabs({ group, label, items, value, disabled, segmented =
     observer.observe(strip);
     strip.querySelectorAll('[role="tab"]').forEach(node => observer.observe(node));
     return () => observer.disconnect();
-  }, [ids, segmented, value]);
+  }, [group, ids, segmented, value]);
 
   function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
@@ -109,10 +110,12 @@ export function AnimatedTabs({ group, label, items, value, disabled, segmented =
           tabIndex: item.id === (focused ?? value) ? 0 : -1,
           onFocus: () => setFocused(item.id),
           className: segmented
-            ? "relative z-10 inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-control px-3 py-1.5 text-sm font-medium text-ui-muted hover:text-ui-text focus-visible:outline-offset-[-2px] aria-selected:font-semibold aria-selected:text-ui-text disabled:opacity-60 max-md:min-h-11 motion-safe:transition-colors motion-safe:duration-200"
+            ? "relative z-10 inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-control px-3 py-1.5 text-sm font-medium text-ui-muted hover:text-ui-text focus-visible:outline-offset-[-2px] aria-selected:font-semibold aria-selected:text-ui-text disabled:opacity-60 max-md:min-h-11 motion-safe:transition-colors motion-safe:duration-150"
             : "inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap px-2 font-semibold hover:text-accent focus-visible:outline-offset-[-2px] aria-selected:text-accent disabled:opacity-60 motion-safe:transition-colors motion-safe:duration-200",
         };
-        const content = <>{item.icon && <TabIcon icon={item.icon} />}{item.label}{item.count != null && <span className={`text-xs tabular-nums ${!segmented && active ? "text-accent" : "text-muted"}`}>
+        const content = <>{item.icon && <TabIcon icon={item.icon} />}{item.label}{item.count != null && <span aria-hidden={group === "notifications" && item.count === 0 ? true : undefined}
+          data-empty={group === "notifications" ? item.count === 0 : undefined}
+          className={`text-xs tabular-nums ${group === "notifications" ? "notification-inline-count" : ""} ${!segmented && active ? "text-accent" : "text-muted"}`}>
           {dashboardNumber.format(item.count)}
         </span>}</>;
         return item.href
@@ -141,12 +144,13 @@ export function TabPanel({ group, value, transitionKey = value, ready = true, ch
     if (!ready || previous.current === transitionKey) return;
     previous.current = transitionKey;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const notificationPanel = group === "notifications";
     const animation = panel.current?.animate([
-      { opacity: 0.65, transform: "translateY(6px)" },
+      { opacity: notificationPanel ? 0 : 0.65, transform: notificationPanel ? "translateY(4px)" : "translateY(6px)" },
       { opacity: 1, transform: "translateY(0)" },
-    ], { duration: 220, easing });
+    ], { duration: notificationPanel ? 160 : 220, easing: notificationPanel ? "ease-out" : easing });
     return () => animation?.cancel();
-  }, [ready, transitionKey]);
+  }, [group, ready, transitionKey]);
 
   return <div ref={panel} id={group + "-panel"} role="tabpanel" aria-labelledby={tabId(group, value)} tabIndex={0}
     className="min-h-40 min-w-0 space-y-4">{children}</div>;

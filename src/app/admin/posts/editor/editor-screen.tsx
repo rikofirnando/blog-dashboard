@@ -1,6 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type MouseEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/dialog";
 import { Card } from "@/components/ui/surface";
@@ -19,8 +19,9 @@ import { RichEditor } from "./rich-editor";
 import { SettingsSidebar, type Option } from "./sidebar";
 import { useDraft } from "./use-draft";
 import { ToolbarControl } from "./toolbar-controls";
+import { useDashboardEnglish } from "../../language";
 import { ToolbarIcon } from "./toolbar-icons";
-import { editorShortcut, shortcutHelp } from "./shortcuts";
+import { EDITOR_SHORTCUTS, editorShortcut, shortcutBlocked, shortcutButton, shortcutGroups } from "./shortcuts";
 
 export type EditorRights = {
   create: boolean; own: boolean; any: boolean; publish: boolean; remove: boolean; upload: boolean; taxonomy: boolean;
@@ -38,6 +39,9 @@ export function EditorScreen({ actorId, commentAuthor, rights, initial, categori
   const [working, setWorking] = useState(false);
   const [preview, setPreview] = useState(false);
   const [help, setHelp] = useState(false);
+  const helpReturnFocus = useRef<HTMLElement>(null);
+  const scope = useRef<HTMLDivElement>(null);
+  const english = useDashboardEnglish();
   const [showArticles, setShowArticles] = useState(false);
   const [history, setHistory] = useState(false);
   const [error, setError] = useState("");
@@ -138,28 +142,31 @@ export function EditorScreen({ actorId, commentAuthor, rights, initial, categori
     }, () => { message = "article-preview-error"; deliver(); });
   }
 
-  function handleShortcut(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.target instanceof Element && event.target.closest('[role="dialog"]')) return;
-    const tool = editorShortcut(event.nativeEvent);
-    if (tool === "Bantuan shortcut") {
-      event.preventDefault();
-      setHelp(true);
-      return;
+  const handleShortcut = useEffectEvent((event: KeyboardEvent) => {
+    const root = scope.current;
+    const target = event.target;
+    if (!root || !(target instanceof Element) ||
+      (!root.contains(target) && target !== document.body && target !== document.documentElement)) return;
+    const id = editorShortcut(event, "page");
+    if (!id || shortcutBlocked(target)) return;
+    const label = id === "Terbitkan" ? publishLabel :
+      id === "Simpan draf" && post?.status === "published" ? "Simpan perubahan" : id;
+    const button = shortcutButton(root, label);
+    if (!button) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat) {
+      if (button.closest('[aria-label="Mode tampilan editor"]')) button.focus({ preventScroll: true });
+      button.click();
     }
-    if (!tool || busy || event.repeat) return;
-    if (tool === "Simpan draf" && canEdit && !post?.deletedAt) {
-      event.preventDefault();
-      void action(async () => { await form.save(); });
-    } else if (tool === "Preview" && canPreview) {
-      event.preventDefault();
-      setPreview(true);
-    } else if (tool === "Terbitkan" && canPublish) {
-      event.preventDefault();
-      void transition(future ? "schedule" : "publish");
-    }
-  }
+  });
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => handleShortcut(event);
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, []);
 
-  return <div className="space-y-4" onKeyDownCapture={handleShortcut}>
+  return <div ref={scope} className="space-y-4" data-testid="editor-artikel-page-scope">
     <Card className="space-y-3 p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm font-semibold text-accent">{post?.deletedAt ? "Trash" : states[post?.status ?? "draft"]}</p>
@@ -185,7 +192,11 @@ export function EditorScreen({ actorId, commentAuthor, rights, initial, categori
           variant="outline" disabled={busy} onClick={() => void action(async () => { await form.save(); })}><ToolbarIcon name="save" /></ToolbarControl>}
         {canPreview && <ToolbarControl label="Preview" aria-pressed={preview} aria-haspopup="dialog"
           active={preview} disabled={busy} onClick={() => setPreview(!preview)}><ToolbarIcon name="preview" /></ToolbarControl>}
-        <ToolbarControl label="Bantuan shortcut" aria-haspopup="dialog" onClick={() => setHelp(true)}>?</ToolbarControl>
+        <ToolbarControl label="Bantuan shortcut" aria-haspopup="dialog" onClick={(event) => {
+          helpReturnFocus.current = event.detail === 0 && document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+            ? document.activeElement : event.currentTarget;
+          setHelp(true);
+        }}>?</ToolbarControl>
         <ToolbarControl label="Daftar artikel" variant="outline" onClick={() => setShowArticles(true)}>
           <ToolbarIcon name="articles" />
         </ToolbarControl>
@@ -219,12 +230,33 @@ export function EditorScreen({ actorId, commentAuthor, rights, initial, categori
         router.push("/admin/posts/" + id);
       });
     }} />}
-    {help && <Modal title="Bantuan shortcut" description="Pintasan toolbar dan aksi artikel." wide open onOpenChange={setHelp}>
-      <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
-        {shortcutHelp.map(([label, keys]) => <div key={label} className="flex items-center justify-between gap-2 border-b border-rule py-1">
-          <dt>{label}</dt><dd><kbd className="whitespace-nowrap rounded border border-rule bg-paper px-1 py-0.5">{keys}</kbd></dd>
-        </div>)}
-      </dl>
+    {help && <Modal title={english ? "Keyboard shortcuts" : "Bantuan shortcut"}
+      description={english ? "Formatting and insertion shortcuts work in Compose. Find and Replace also works in source views."
+        : "Pintasan format dan sisipan aktif di Compose. Cari & Ganti juga aktif di tampilan sumber."}
+      framed open onOpenChange={setHelp} testId="editor-artikel-shortcut-dialog" closeLabel={english ? "Close" : "Tutup"}
+      returnFocus={() => helpReturnFocus.current?.focus()}>
+      <div className="grid min-h-0 gap-5 overflow-y-auto p-4 sm:grid-cols-2 sm:px-6">
+        {Object.entries(shortcutGroups).map(([group, titles]) => {
+          const actions = new Map<string, typeof EDITOR_SHORTCUTS>();
+          for (const shortcut of EDITOR_SHORTCUTS) {
+            if (shortcut.group !== group) continue;
+            const siblings = actions.get(shortcut.id);
+            if (siblings) siblings.push(shortcut);
+            else actions.set(shortcut.id, [shortcut]);
+          }
+          return <section key={group} className="min-w-0">
+            <h3 className="mb-1 font-semibold text-ink">{titles[english ? 1 : 0]}</h3>
+            <dl className="text-sm">
+              {[...actions].map(([id, shortcuts]) => <div key={id} className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-rule py-1.5">
+                <dt>{id === "Terbitkan" ? "Terbitkan / Jadwalkan / Perbarui publikasi" : shortcuts[0].label}</dt>
+                <dd className="flex flex-wrap gap-1">
+                  {shortcuts.map(({ keys }) => <kbd key={keys} className="rounded border border-rule bg-paper px-1.5 py-0.5 font-mono text-xs text-ink shadow-sm">{keys}</kbd>)}
+                </dd>
+              </div>)}
+            </dl>
+          </section>;
+        })}
+      </div>
     </Modal>}
     {preview && <PreviewStudio draft={form.draft} id={post?.id} canPublish={rights.publish} close={() => {
       setPreview(false);
@@ -253,7 +285,7 @@ export function EditorScreen({ actorId, commentAuthor, rights, initial, categori
       </div>
     </Modal>
     {history && post && <Revisions id={post.id} draft={form.draft} busy={busy} close={() => setHistory(false)}
-      restore={(revision) => void action(async () => {
+      restore={(revision) => action(async () => {
         const current = await form.save();
         if (!current) return;
         const next = await request<Saved>(`/api/admin/posts/${post.id}/revisions/${revision}/restore`, "POST", { version: current.version });

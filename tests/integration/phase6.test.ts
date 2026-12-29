@@ -10,7 +10,8 @@ import { eq, like } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { getDb, getPool } from "../../src/db/client";
-import { articleReactions, articleVisits, authRateLimits, categories, comments, permissions, postRedirects, posts, postTags, publicSubmissions, sessions, tags, userPermissions, users } from "../../src/db/schema";
+import { articleReactions, articleVisits, authRateLimits, categories, comments, dashboardNotifications, permissions, postRedirects, posts, postTags, publicSubmissions, sessions, tags, userPermissions, users } from "../../src/db/schema";
+import { PAGE_SIZE } from "../../src/lib/pagination";
 import { permissionCatalog } from "../../src/lib/permissions";
 import { moderationInput } from "../../src/lib/public-input";
 import { requireSession } from "../../src/server/auth/session";
@@ -427,4 +428,31 @@ it("membatasi hapus massal komentar dan memvalidasi konfirmasi serta jumlah", as
   expect((await patch(token, { ...all, count: all.count + 1 })).status).toBe(409);
   expect((await patch(token, all)).status).toBe(200);
   expect(await db.$count(comments)).toBe(0);
+});
+
+it("memfilter rentang notifikasi dan mengurutkan sebelum pagination", async () => {
+  const now = Date.UTC(2026, 0, 30);
+  const day = 86_400_000;
+  const q = "Fixture rentang";
+  const [newest, boundary, older] = await getDb().insert(dashboardNotifications).values([
+    { title: q, kind: "security", createdAt: new Date(now - day) },
+    { title: q, kind: "security", createdAt: new Date(now - 7 * day) },
+    { title: q, kind: "security", createdAt: new Date(now - 7 * day - 1) },
+    ...Array.from({ length: PAGE_SIZE - 1 }, () => ({
+      title: q, kind: "security" as const, createdAt: new Date(now - 2 * day),
+    })),
+  ]).returning({ id: dashboardNotifications.id });
+  const actor = { ...await requireSession(token), isSuperAdmin: true };
+  const filters = { unread: "false", type: "security", q, days: "7" } as const;
+  const oldestPage = await readNotifications(actor, { ...filters, sort: "oldest" }, true, now);
+  const nextPage = await readNotifications(actor, { ...filters, sort: "oldest", page: "2" }, true, now);
+  const newestPage = await readNotifications(actor, filters, true, now);
+  const widerRange = await readNotifications(actor, { ...filters, days: "14", sort: "oldest" }, true, now);
+  expect(oldestPage.total).toBe(PAGE_SIZE + 1);
+  expect(oldestPage.items).toHaveLength(PAGE_SIZE);
+  expect(oldestPage.items[0].id).toBe(String(boundary.id));
+  expect(nextPage.items.map(item => item.id)).toEqual([String(newest.id)]);
+  expect(newestPage.items[0].id).toBe(String(newest.id));
+  expect(widerRange.total).toBe(PAGE_SIZE + 2);
+  expect(widerRange.items[0].id).toBe(String(older.id));
 });

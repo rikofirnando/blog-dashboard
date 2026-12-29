@@ -81,20 +81,21 @@
   align-items: center;
   justify-content: space-between;
   gap: .25rem;
+  flex: none;
   padding-inline: .75rem;
   border-bottom: 1px solid rgb(184 199 221 / .16);
 }
 .dashboard-brand { color: var(--ui-nav-on); font-weight: 750; padding-inline: .5rem; font-size: .9375rem; }
 .dashboard-sidebar-scroll {
-  flex: 1;
+  flex: 1 1 0;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--ui-nav-label) transparent;
-  padding: .75rem;
+  padding: .75rem .75rem 1.5rem;
 }
-.dashboard-sidebar-account { padding: .5rem .75rem; border-top: 1px solid rgb(184 199 221 / .16); }
+.dashboard-sidebar-account { flex: none; padding: .5rem .75rem; border-top: 1px solid rgb(184 199 221 / .16); }
 .dashboard-navigation { display: grid; gap: .75rem; }
 .dashboard-nav-group-toggle {
   display: flex;
@@ -449,4 +450,49 @@
 }
 @supports (backdrop-filter: blur(12px)) {
   .ui-bulk { background-color: color-mix(in srgb, var(--ui-surface) 80%, transparent); }
+}
+
+.notification-count[data-empty="true"] {
+  opacity: 0;
+  transform: scale(.75);
+  pointer-events: none;
+}
+[data-hiding-read] :is(li[data-unread="false"], section:not(:has(li[data-unread="true"]))) {
+  opacity: 0;
+  transform: translateY(-4px);
+  display: none;
+}
+[data-testid="notifications-tablist"] .ui-segmented-thumb { border-radius: .5rem; }
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes notification-count-in {
+    from { opacity: .5; transform: translateY(2px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .notification-count[data-empty="false"] > span {
+    display: inline-block;
+    animation: notification-count-in 160ms ease-out;
+  }
+  .notification-count { transition: opacity 160ms ease-out, transform 160ms ease-out; }
+  [data-hiding-read] :is(li[data-unread="false"], section:not(:has(li[data-unread="true"]))) {
+    transition: opacity 160ms ease-out, transform 160ms ease-out, display 160ms allow-discrete;
+  }
+  [data-testid="notifications-tablist"] .ui-segmented-thumb[data-positioned] { transition-duration: 220ms; }
+}
+
+.notification-inline-count {
+  display: inline-block;
+  max-width: 5ch;
+}
+.notification-inline-count[data-empty="true"] {
+  max-width: 0;
+  margin-inline-start: -.375rem;
+  opacity: 0;
+  transform: scale(.75);
+  overflow: hidden;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .notification-inline-count {
+    transition: opacity 150ms ease-out, transform 150ms ease-out,
+      max-width 180ms ease-out, margin-inline-start 180ms ease-out;
+  }
 }

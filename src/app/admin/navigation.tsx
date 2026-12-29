@@ -84,18 +84,22 @@ export function AdminNavigation({ access, english, onNavigate, unread, compact =
         {open && <ul aria-label={groupLabel}>
           {links.map(({ href, text, en, Icon, testId }) => {
             const name = english ? en : text;
+            // Feed unread is per account; the other badges measure actionable queue entries.
             const count = href === "/admin/notifications" ? unread : href === "/admin/feedback" ? access.feedbackCount : href === "/admin/comments" ? access.pending : 0;
+            const status = href === "/admin/notifications" ? (english ? `${count} unread` : `${count} belum dibaca`)
+              : href === "/admin/comments" ? (english ? `${count} awaiting moderation` : `${count} menunggu moderasi`)
+              : (english ? `${count} unhandled` : `${count} belum ditangani`);
+            const accessibleName = count ? `${name} · ${status}` : name;
+            const showsCount = ["/admin/notifications", "/admin/comments", "/admin/feedback"].some(route => route === href);
             const link = <Link href={href} className="dashboard-nav-link" data-testid={testId}
                 aria-current={isAdminLocation(path, href) ? "page" : undefined}
-                aria-label={compact ? name : undefined} onClick={onNavigate}>
+                aria-label={compact || showsCount ? accessibleName : undefined} onClick={onNavigate}>
                 <Icon aria-hidden size={18} strokeWidth={1.75} />
                 <span className={compact ? "sr-only" : "truncate"}>{name}</span>
-                {count > 0 && <>
-                  <span className="dashboard-nav-count" aria-hidden="true">{count > 99 ? "99+" : count}</span>
-                  <span className="sr-only">{href === "/admin/comments" ? (english ? `${count} pending` : `${count} menunggu`) : english ? `${count} unread` : `${count} belum dibaca`}</span>
-                </>}
+                {showsCount && <span className="dashboard-nav-count notification-count tabular-nums" data-empty={count === 0}
+                  aria-hidden="true"><span key={count}>{count > 99 ? "99+" : count}</span></span>}
               </Link>;
-            return <li key={href}>{compact ? <Tooltip label={name}>{link}</Tooltip> : link}</li>;
+            return <li key={href}>{compact ? <Tooltip label={accessibleName}>{link}</Tooltip> : link}</li>;
           })}
         </ul>}
       </div>;
