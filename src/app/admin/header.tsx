@@ -6,6 +6,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ToastRegion, LoadState, Tooltip } from "./ui/feedback";
+import { PageTourProvider, PageTourTrigger } from "./tour/page-tour";
+import { NotificationRowsSkeleton } from "./ui/skeleton";
 import { Action } from "./ui/controls";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -71,7 +73,7 @@ function getCompact() {
 export function DashboardShell(props: Parameters<typeof DashboardHeader>[0]) {
   const path = usePathname();
   if (["/admin/login", "/admin/invite", "/admin/reset-password"].includes(path)) return props.children;
-  return <DashboardHeader {...props} />;
+  return <PageTourProvider><DashboardHeader {...props} /></PageTourProvider>;
 }
 
 function DashboardHeader({ user, access, children }: {
@@ -192,7 +194,7 @@ function DashboardHeader({ user, access, children }: {
       if (event.propertyName === "grid-template-columns") setResizing(false);
     }}>
     <a href="#admin-main-content" className="dashboard-skip-link">{english ? "Skip to content" : "Langsung ke konten"}</a>
-    <aside aria-label={english ? "Sidebar" : "Bilah samping"} className="dashboard-sidebar dashboard-sidebar-desktop">
+    <aside data-tour="dashboard-sidebar" aria-label={english ? "Sidebar" : "Bilah samping"} className="dashboard-sidebar dashboard-sidebar-desktop">
       <div className="dashboard-sidebar-heading">
         {!sidebarCompact && <Link href="/admin" className="dashboard-brand">Blog Dashboard</Link>}
         <Button variant="ghost" className="dashboard-nav-link dashboard-sidebar-toggle" title={compactLabel} aria-label={compactLabel}
@@ -214,7 +216,7 @@ function DashboardHeader({ user, access, children }: {
       <header className="dashboard-topbar" data-scrolled={scrolled || undefined}>
         <Dialog.Root open={drawer} onOpenChange={setDrawer}>
           <Dialog.Trigger asChild>
-            <Button ref={drawerButton} variant="ghost" aria-label={english ? "Open navigation" : "Buka navigasi"}
+            <Button data-tour="dashboard-sidebar" ref={drawerButton} variant="ghost" aria-label={english ? "Open navigation" : "Buka navigasi"}
               title={english ? "Open navigation" : "Buka navigasi"} data-testid="admin-sidebar-open-button" className={control + " lg:hidden"}><Icon name="menu" /></Button>
           </Dialog.Trigger>
           <Dialog.Portal>
@@ -258,6 +260,7 @@ function DashboardHeader({ user, access, children }: {
           ))}
         </>}</DataPopup>
         <ThemeToggle testId="admin-theme-button" locale={english ? "en" : "id"} className={`inline-flex shrink-0 items-center focus-visible:outline-focus ${control}`} />
+        <PageTourTrigger className={control} />
         <DataPopup notificationPanel testId="admin-notifications-button" label={unread ? `${notifications} (${unread})` : notifications} triggerClass={control} triggerContent={<>
           <Icon name="bell" />
           <span aria-hidden data-empty={unread === 0}
@@ -280,7 +283,7 @@ function DashboardHeader({ user, access, children }: {
             </Button>)}
           </div>
           {(!feed || !feed.items.length) && <div className="px-4 py-2">
-            <LoadState loading={!error && !feed} error={error || undefined} retry={refresh}
+            <LoadState skeleton={<NotificationRowsSkeleton rows={3} />} loading={!error && !feed} error={error || undefined} retry={refresh}
               empty={feed?.items.length === 0 ? (unreadOnly ? (english ? "No unread notifications." : "Tidak ada notifikasi belum dibaca.") : (english ? "No notifications." : "Tidak ada notifikasi.")) : undefined} />
           </div>}
           {!!feed?.items.length && <ul className="max-h-[min(18rem,45dvh)] overflow-y-auto overscroll-contain divide-y divide-rule">
@@ -353,7 +356,7 @@ export function DashboardPageHeading({ title, actions }: { title: string; action
   const english = useDashboardEnglish();
   const heading = translations[title]?.[Number(english)] ?? title;
   const info = descriptions[title]?.[Number(english)];
-  return <div className="dashboard-page-heading">
+  return <div data-tour="page-heading" className="dashboard-page-heading">
     <div className="flex min-w-0 items-center gap-2">
       <h1 className="font-display font-bold tracking-tight">{heading}</h1>
       {info && <DataPopup label={title === "Notifikasi" ? (english ? "About the Notifications page" : "Informasi halaman Notifikasi") : (english ? "About this page" : "Informasi halaman")} tooltip={info}

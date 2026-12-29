@@ -85,7 +85,7 @@ export function SettingsSidebar({ draft, saved, date, onDate, onChange, editable
     used: automatic ? "Slug unik akan dibuat saat artikel disimpan." : "Permalink sudah digunakan.",
     invalid: "Gunakan huruf kecil, angka, dan tanda hubung.",
   }[availability.result] : undefined;
-  return <aside aria-label="Pengaturan artikel">
+  return <aside data-tour="editor-settings" aria-label="Pengaturan artikel">
     <Card className="h-full p-4 sm:p-5">
       <h2 className="mb-4 font-display text-xl font-bold">Post Settings</h2>
       <fieldset className="mb-5 min-w-0 space-y-3">

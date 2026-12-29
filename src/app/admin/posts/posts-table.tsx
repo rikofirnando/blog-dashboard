@@ -227,7 +227,7 @@ export function PostsTable({ rows, authors = {}, categories = {}, trash = false,
     </tr>)}</tbody>
   </>;
   return <div className="min-w-0 space-y-3">
-    {(canSelect || total !== undefined) && <BulkActionBar testId={trash ? "trash-bulk-actions" : undefined} count={total} plain={!!onOpen}>
+    {(canSelect || total !== undefined) && <BulkActionBar data-tour="posts-bulk" testId={trash ? "trash-bulk-actions" : undefined} count={total} plain={!!onOpen}>
       {canSelect && view === "grid" && !onOpen && <GridSelectAll>{select}</GridSelectAll>}
       {canSchedule && <Button variant="outline" className={bulkButtonClass} disabled={!selected.length || busy || waiting} onClick={openSchedule}>
         <Icon name="calendar" />Jadwalkan Terpilih

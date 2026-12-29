@@ -172,7 +172,7 @@ export function EditorScreen({ actorId, commentAuthor, rights, initial, categori
         <p className="text-sm font-semibold text-accent">{post?.deletedAt ? "Trash" : states[post?.status ?? "draft"]}</p>
         <p role="status" aria-live="polite" className="text-sm text-muted">{form.message}</p>
       </div>
-      <div className="space-y-1">
+      <div data-tour="editor-title" className="space-y-1">
         <label htmlFor="editor-title">Judul artikel</label>
         <div className="flex items-stretch gap-2">
           <input id="editor-title" className={field + " min-w-0 py-3 font-display text-2xl font-bold tracking-tight"}
@@ -187,7 +187,7 @@ export function EditorScreen({ actorId, commentAuthor, rights, initial, categori
           </ToolbarControl>}
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+      <div data-tour="editor-actions" className="flex flex-wrap items-center gap-2">
         {!post?.deletedAt && canEdit && <ToolbarControl label={post?.status === "published" ? "Simpan perubahan" : "Simpan draf"}
           variant="outline" disabled={busy} onClick={() => void action(async () => { await form.save(); })}><ToolbarIcon name="save" /></ToolbarControl>}
         {canPreview && <ToolbarControl label="Preview" aria-pressed={preview} aria-haspopup="dialog"

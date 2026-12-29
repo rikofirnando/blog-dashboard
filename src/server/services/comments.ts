@@ -224,6 +224,26 @@ export async function moderationList({ status, page, focus }: z.infer<typeof mod
   return { rows: rows.slice(0, pageSize), hasNext: rows.length > pageSize, offset: focus ? 0 : (page - 1) * pageSize };
 }
 
+export async function replyableModerationIds(ids: string[], settings: CommentSettings) {
+  if (!settings.nestedReplies || !ids.length) return new Set<string>();
+
+  // Match approvedThread: a reply needs an approved path to the root within the configured depth.
+  const { rows } = await getDb().execute<{ id: string }>(sql`
+    with recursive thread (id, parent_id, post_id, depth) as (
+      select id, parent_id, post_id, 1
+      from ${comments}
+      where ${inArray(comments.id, ids)} and status = 'approved'
+      union all
+      select thread.id, parent.parent_id, parent.post_id, thread.depth + 1
+      from thread
+      join ${comments} as parent on parent.id = thread.parent_id and parent.post_id = thread.post_id
+      where parent.status = 'approved' and thread.depth < ${settings.maxDepth}
+    )
+    select id from thread where parent_id is null
+  `);
+  return new Set(rows.map(({ id }) => id));
+}
+
 export async function moderate(token: string | undefined, payload: z.infer<typeof moderationInput>, details: RequestDetails) {
   return securityTransaction(async (tx) => {
     const actor = await requirePermission("comment:moderate", token, tx);

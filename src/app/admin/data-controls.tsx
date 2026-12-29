@@ -145,7 +145,7 @@ export function RowAction({ icon, label, href, onClick, disabled, newTab, classN
 
 export function TableHeading({ icon, children, center, className }: { icon: IconName; children: ReactNode; center?: boolean; className?: string }) {
   return <th scope="col" className={className ?? (center ? "text-center" : "text-left")}>
-    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap ${center ? "justify-center" : ""}`}>
       <span className="text-muted"><Icon name={icon} small /></span>{children}
     </span>
   </th>;
@@ -163,9 +163,9 @@ export function GridSelectAll({ children }: { children: ReactNode }) {
   </label>;
 }
 
-export function BulkActionBar({ children, count, countLabel = "item", countTestId, testId, busy, plain = false }:
-  { children: ReactNode; count?: number; countLabel?: string; countTestId?: string; testId?: string; busy?: boolean; plain?: boolean }) {
-  return <div className={(plain ? "" : "ui-bulk ui-collection-bulk ") + "flex flex-wrap items-center justify-between gap-3"} data-testid={testId} aria-busy={busy}>
+export function BulkActionBar({ children, count, countLabel = "item", countTestId, testId, busy, plain = false, "data-tour": tour }:
+  { children: ReactNode; count?: number; countLabel?: string; countTestId?: string; testId?: string; busy?: boolean; plain?: boolean; "data-tour"?: string }) {
+  return <div data-tour={tour} className={(plain ? "" : "ui-bulk ui-collection-bulk ") + "flex flex-wrap items-center justify-between gap-3"} data-testid={testId} aria-busy={busy}>
     <div className="flex min-w-0 flex-wrap items-center gap-2">{children}</div>
     {count !== undefined && <span className="ml-auto shrink-0 rounded-full border border-rule bg-card px-3 py-1 text-sm font-medium tabular-nums text-muted"
       data-testid={countTestId}>
@@ -174,9 +174,9 @@ export function BulkActionBar({ children, count, countLabel = "item", countTestI
   </div>;
 }
 
-export function DeleteActions({ count, disabled, empty, permanent, total, itemLabel = "item", reserveCount = false, showDeleteAll = false, deleteAllTestId, onSelected, onAll }: {
+export function DeleteActions({ count, disabled, empty, permanent, total, itemLabel = "item", reserveCount = false, showDeleteAll = false, buttonClassName = bulkDangerButtonClass, deleteAllTestId, onSelected, onAll }: {
   count: number; disabled: boolean; empty: boolean; permanent?: boolean; total?: number; itemLabel?: string; reserveCount?: boolean; showDeleteAll?: boolean;
-  deleteAllTestId?: string;
+  buttonClassName?: string; deleteAllTestId?: string;
   onSelected: () => void; onAll: () => void;
 }) {
   const { confirmDelete, confirmation } = useConfirmDelete();
@@ -190,7 +190,7 @@ export function DeleteActions({ count, disabled, empty, permanent, total, itemLa
       `${operation} ${amount} pada hasil filter, termasuk di halaman lain?`, all: true, onConfirm: onAll });
   }
 
-  const selectedButton = <Button variant="destructive" className={showDeleteAll ? bulkDangerButtonClass : undefined} disabled={disabled || !count} onClick={() => {
+  const selectedButton = <Button variant="destructive" className={showDeleteAll ? buttonClassName : undefined} disabled={disabled || !count} onClick={() => {
       confirmDelete({ description: en ? `${operation} ${count} selected item(s)?` : `${operation} ${count} ${itemLabel} terpilih?`,
         all: permanent && count > 1, onConfirm: onSelected });
     }}>
@@ -203,9 +203,9 @@ export function DeleteActions({ count, disabled, empty, permanent, total, itemLa
   const allDisabled = disabled || empty;
   if (showDeleteAll) return <>
     {confirmation}
-    <div className="flex min-w-0 flex-wrap items-center gap-2">
+    <div className="flex min-w-0 flex-wrap items-center gap-2.5">
       {selectedButton}
-      <Button variant="destructive" className={bulkDangerButtonClass} disabled={allDisabled} aria-disabled={allDisabled}
+      <Button variant="destructive" className={buttonClassName} disabled={allDisabled} aria-disabled={allDisabled}
         data-testid={deleteAllTestId} onClick={confirmAll}>
         <Trash2 size={16} strokeWidth={1.8} aria-hidden="true" />{en ? "Delete all" : "Hapus semua"}
       </Button>

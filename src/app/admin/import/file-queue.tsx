@@ -3,7 +3,6 @@
 import { Button } from "@/components/ui/button";
 import { mediaSize } from "@/lib/dashboard-format";
 import { useDashboardEnglish } from "../language";
-import { field } from "../client";
 
 export function FileQueue({ id, label, help, accept, files, disabled, onChange, validate, result }: {
   validate: (file: File) => string | undefined; result?: boolean;
@@ -35,7 +34,7 @@ export function FileQueue({ id, label, help, accept, files, disabled, onChange, 
     }}>
     <label className="block font-semibold" htmlFor={id}>{label}</label>
     <p id={id + "-help"} className="text-sm text-muted">{help} Pilih atau seret file ke sini.</p>
-    <input id={id} aria-describedby={id + "-help"} className={field} type="file" multiple accept={accept}
+    <input id={id} aria-describedby={id + "-help"} className="block w-full rounded-lg border border-rule bg-card px-3 py-2 text-sm focus-visible:outline-focus file:mr-3 file:rounded-md file:border-0 file:bg-ui-surface-2 file:px-3 file:py-1 file:font-medium file:text-ink" type="file" multiple accept={accept}
       disabled={disabled} onChange={(event) => {
         add(event.currentTarget.files);
         event.currentTarget.value = "";

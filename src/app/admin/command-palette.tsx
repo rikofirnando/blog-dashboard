@@ -1,6 +1,7 @@
 "use client";
 
 import * as Dialog from "@radix-ui/react-dialog";
+import { Skeleton } from "./ui/skeleton";
 import { Command } from "cmdk";
 import { FileText, PenLine, Search, Upload, X } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -81,7 +82,7 @@ export function CommandPalette({ access, english, drawerOpen }: {
 
   return <Dialog.Root open={open} onOpenChange={onOpenChange}>
     <Dialog.Trigger asChild>
-      <Button variant="outline" className="dashboard-search-trigger" data-testid="admin-command-palette-button"
+      <Button data-tour="dashboard-search" variant="outline" className="dashboard-search-trigger" data-testid="admin-command-palette-button"
         title={label} aria-label={label} aria-keyshortcuts="Control+K Meta+K">
         <Search aria-hidden size={17} />
         <span>{english ? "Search…" : "Cari…"}</span>
@@ -129,7 +130,10 @@ export function CommandPalette({ access, english, drawerOpen }: {
                 <FileText aria-hidden size={17} /><span className="min-w-0 break-words">{title || permalink}</span>
               </Command.Item>)}
             </Command.Group>}
-            {searchArticles && !currentResult && <Command.Loading>{english ? "Searching articles…" : "Mencari artikel…"}</Command.Loading>}
+            {searchArticles && !currentResult && <Command.Loading aria-busy="true">
+              <span className="sr-only">{english ? "Searching articles…" : "Mencari artikel…"}</span>
+              <div aria-hidden="true" className="grid gap-2 p-2"><Skeleton className="h-8" /><Skeleton className="h-8" /></div>
+            </Command.Loading>}
             {currentResult?.failed && <p role="status">{english ? "Unable to load articles." : "Artikel gagal dimuat."}
               <Button variant="outline" data-testid="admin-search-retry-button" onClick={() => {
                 setResult(undefined); retry(n => n + 1); searchInput.current?.focus();

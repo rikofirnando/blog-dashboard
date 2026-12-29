@@ -69,9 +69,9 @@ export function FilterChips({ filters, remove, reset }: {
   </div>;
 }
 
-export function CollectionTable({ children, label }: { children: ReactNode; label: string }) {
-  return <div className="ui-grid min-w-0 focus-visible:outline-focus max-md:!max-h-none" role="region" aria-label={label} tabIndex={0}>
-    <table aria-label={label} role="table" className="text-sm [overflow-wrap:anywhere] max-md:[&_thead_th:not(:has(input))]:sr-only max-md:[&_thead_tr:not(:has(input))]:sr-only">
+export function CollectionTable({ children, label, scrollOnMobile, "data-tour": tour }: { children: ReactNode; label: string; scrollOnMobile?: boolean; "data-tour"?: string }) {
+  return <div data-tour={tour} data-scroll-table={scrollOnMobile || undefined} className="ui-grid min-w-0 focus-visible:outline-focus max-md:!max-h-none" role="region" aria-label={label} tabIndex={0}>
+    <table aria-label={label} role="table" className={`text-sm [overflow-wrap:anywhere] ${scrollOnMobile ? "" : "max-md:[&_thead_th:not(:has(input))]:sr-only max-md:[&_thead_tr:not(:has(input))]:sr-only"}`}>
       {children}
     </table>
   </div>;

@@ -1,5 +1,6 @@
 "use client";
 
+import { FileUp } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
@@ -56,14 +57,16 @@ export function MarkdownPanel({ isSelected }: { isSelected: () => boolean }) {
 
   return <>
     <Card>
-      <form aria-label="Unggah Markdown" className="space-y-4" onSubmit={submit}>
+      <form data-tour="import-upload" aria-label="Unggah Markdown" className="space-y-4" onSubmit={submit}>
         <FileQueue id="markdown-files" label="File Markdown atau teks" help="Format .md, .markdown, dan .txt. Maksimal 1 MB per file dan 40 MB per batch."
           accept={markdownFileAccept} files={files} disabled={busy} validate={markdownFileIssue} result={!!result} onChange={(next) => {
             batch.current = "";
             setError("");
             setFiles(next);
           }} />
-        <Action type="submit" loading={busy} disabled={!files.length}>Impor Semua ({files.length} file)</Action>
+        <Action type="submit" loading={busy} disabled={!files.length} className="whitespace-nowrap">
+          <FileUp size={16} aria-hidden="true" />Impor Semua ({files.length} file)
+        </Action>
         {error && <p role="alert" className="text-sm">{error}</p>}
       </form>
     </Card>

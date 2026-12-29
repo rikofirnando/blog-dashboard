@@ -1,3 +1,4 @@
+import { DashboardLoading } from "../ui/dashboard-loading";
 import { SingleSelect } from "@/components/ui/single-select";
 import { Suspense } from "react";
 import Link from "next/link";
@@ -9,7 +10,7 @@ import { hasPermission } from "@/server/auth/session";
 import { authorOptions } from "@/server/services/admin-workspace";
 import { countPosts, countPostTabs, listPosts } from "@/server/services/posts";
 import { listTaxonomy } from "@/server/services/taxonomy";
-import { CollectionError, CollectionLoading } from "../ui/feedback";
+import { CollectionError } from "../ui/feedback";
 import { adminActor, Workspace } from "../workspace";
 import { TabPanel } from "../ui/animated-tabs";
 import { PostFilters, PostStatusTabs } from "./post-filters";
@@ -27,7 +28,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const filter = parsed.success ? parsed.data : postListInput.parse({});
   const view = params.view === "grid" ? "grid" : "list";
   return <Workspace title={filter.trash === "true" ? "Sampah artikel" : "Artikel"}>
-    <Suspense fallback={<CollectionLoading page="posts" grid={view === "grid"} />}>
+    <Suspense fallback={<DashboardLoading bodyOnly page="posts" grid={view === "grid"} />}>
       <ArticleCollection actor={actor} params={params} filter={filter} view={view} />
     </Suspense>
   </Workspace>;

@@ -1,6 +1,6 @@
 "use client";
 
-import { FileBox, FileCode } from "lucide-react";
+import { FileBox, FileCode, FileUp, Trash2 } from "lucide-react";
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -79,7 +79,7 @@ export function ImportPanel({ initial, counts }: { initial: Job[]; counts: Count
   const notionSelected = useCallback(() => current.current === "notion", []);
   const markdownSelected = useCallback(() => current.current === "markdown", []);
   return <>
-    <SegmentedTabs group="import-source" label="Sumber impor" value={source} items={[
+    <SegmentedTabs data-tour="import-tabs" group="import-source" label="Sumber impor" value={source} items={[
       { id: "notion", label: "Notion", icon: FileBox, onSelect: () => select("notion") },
       { id: "markdown", label: "Markdown / Obsidian", icon: FileCode, onSelect: () => select("markdown") },
     ]} />
@@ -244,7 +244,7 @@ function NotionPanel({ initial, isSelected, source, children, counts }: {
 
   return <>
     <div hidden={source !== "notion"}><Card>
-      <form aria-label="Unggah ekspor Notion" className="space-y-4" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
+      <form data-tour="import-upload" aria-label="Unggah ekspor Notion" className="space-y-4" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
         <FileQueue id="notion-archives" label="File ekspor Notion" help="Format ZIP, Markdown, dan HTML. Maksimal 95 MB per ZIP dan 1 MB per halaman."
           accept={notionFileAccept} files={files} disabled={busy} validate={notionFileIssue}
           result={history.some(job => locallyCreated.includes(job.id) && !active(job))} onChange={(next) => {
@@ -259,7 +259,9 @@ function NotionPanel({ initial, isSelected, source, children, counts }: {
             setCombine(event.target.checked);
           }} /> ZIP merupakan bagian dari satu ekspor
         </label>}
-        <Action type="submit" loading={busy} disabled={!files.length}>Impor Semua ({files.length} file)</Action>
+        <Action type="submit" loading={busy} disabled={!files.length} className="whitespace-nowrap">
+          <FileUp size={16} aria-hidden="true" />Impor Semua ({files.length} file)
+        </Action>
         {progress !== null && <div className="flex items-center gap-3 text-sm">
           <progress aria-label="Progres unggahan" className="accent-accent" value={progress} max={100} /> {progress}%
         </div>}
@@ -272,26 +274,27 @@ function NotionPanel({ initial, isSelected, source, children, counts }: {
       </form>
     </Card></div>
     <div hidden={source !== "markdown"} className="space-y-4">{children}</div>
-    <section className="space-y-4" aria-label="Riwayat impor">
+    <section data-tour="import-history" className="space-y-4" aria-label="Riwayat impor">
       {confirmation}{removal.toast}
       <h2 className="font-display text-xl font-semibold">Riwayat impor</h2>
       <p className="text-sm text-muted">Menghapus riwayat tidak menghapus artikel yang sudah diimpor.</p>
       {historyError && <p role="alert" className="text-[var(--color-danger)]">{historyError}</p>}
-      <div className="flex flex-wrap items-center gap-2">
-        <DeleteActions count={checked.length} disabled={locked} empty={!removableTotal} permanent
+      <div className="flex flex-wrap items-center gap-2.5">
+        <DeleteActions count={checked.length} disabled={locked} empty={!removableTotal} permanent showDeleteAll deleteAllTestId="import-history-delete-all-button"
+          buttonClassName="h-10 rounded-lg bg-card px-3.5 whitespace-nowrap duration-150 enabled:hover:bg-ui-danger-bg enabled:active:bg-ui-danger-bg"
           total={removableTotal} itemLabel="riwayat impor selesai atau gagal" onSelected={() => remove(checked)}
           onAll={() => remove(removable, true)} />
         <span className="ml-auto rounded-full border border-rule bg-card px-3 py-1 text-sm tabular-nums text-muted">{total} riwayat</span>
       </div>
       {source === "markdown" && message && <p role="alert">{message}</p>}
-      <CollectionTable label="Riwayat impor"><thead><tr>
-        <th scope="col" className="w-10"><SelectAll label="Pilih semua riwayat" disabled={locked || !removable.length}
+      <CollectionTable label="Riwayat impor" scrollOnMobile><thead><tr>
+        <th scope="col" className="w-11 text-center"><SelectAll label="Pilih semua riwayat" disabled={locked || !removable.length}
           checked={removable.length > 0 && checked.length === removable.length} partial={checked.length > 0}
           onChange={() => setSelected((current) => checked.length === removable.length
             ? current.filter((id) => !removable.includes(id)) : [...new Set([...current, ...removable])])} /></th>
-        <TableHeading icon="history">Waktu</TableHeading><TableHeading icon="folder">Sumber</TableHeading>
-        <TableHeading icon="articles">File</TableHeading><TableHeading icon="check">Berhasil</TableHeading>
-        <TableHeading icon="close">Gagal</TableHeading><TableHeading icon="filter">Status</TableHeading><TableHeading icon="options">Aksi</TableHeading>
+        <TableHeading center icon="history">Waktu</TableHeading><TableHeading center icon="folder">Sumber</TableHeading>
+        <TableHeading center icon="articles">File</TableHeading><TableHeading center icon="check">Berhasil</TableHeading>
+        <TableHeading center icon="close">Gagal</TableHeading><TableHeading center icon="filter">Status</TableHeading><TableHeading center icon="options">Aksi</TableHeading>
       </tr></thead><tbody>
       {!history.length && <tr><td colSpan={8} className="text-muted">Belum ada impor.</td></tr>}
       {history.map((job) => {
@@ -300,16 +303,17 @@ function NotionPanel({ initial, isSelected, source, children, counts }: {
         const data = job.report as { failed?: number };
         const good = job.source === "notion" ? notion?.created.length ?? 0 : markdown?.created.length ?? 0;
         const failed = job.source === "notion" ? Math.max(notion?.failedFiles.length ?? 0, job.status === "failed" ? job.names.length || 1 : 0) : data?.failed ?? 0;
-        return <tr key={job.id}>
-          <td><input type="checkbox" className="size-4 accent-accent" aria-label={`Pilih riwayat ${job.names.join(", ") || dateLabel(job.createdAt)}`}
+        const fileNames = job.names.join(", ") || "-";
+        return <tr key={job.id} className="transition-colors motion-reduce:transition-none">
+          <td className="text-center"><input type="checkbox" className="size-4 accent-accent" aria-label={`Pilih riwayat ${job.names.join(", ") || dateLabel(job.createdAt)}`}
             checked={checked.includes(job.id)} disabled={locked || active(job)}
             onChange={(event) => setSelected(event.target.checked ? [...selected, job.id] : selected.filter((id) => id !== job.id))} /></td>
-          <td data-label="Waktu (WIB)"><time dateTime={job.createdAt}>{dateLabel(job.createdAt)}</time></td>
-          <td data-label="Sumber">{job.source === "notion" ? "Notion" : "Markdown / Obsidian"}</td>
-          <td data-label="File" className="break-all">{job.names.join(", ") || "-"}</td>
-          <td data-label="Berhasil">{good}</td><td data-label="Gagal">{failed}</td>
-          <td data-label="Status"><StatusBadge tone={job.status === "failed" ? "red" : active(job) ? "amber" : failed ? "amber" : "green"}>{statuses[job.status]}</StatusBadge></td>
-          <td><RowAction icon="trash" label="Hapus riwayat" disabled={locked || active(job)} onClick={() => confirmDelete({
+          <td data-label="Waktu (WIB)" className="whitespace-nowrap text-center tabular-nums"><time dateTime={job.createdAt}>{dateLabel(job.createdAt)}</time></td>
+          <td data-label="Sumber" className="text-left">{job.source === "notion" ? "Notion" : "Markdown / Obsidian"}</td>
+          <td data-label="File" className="max-w-[320px] truncate text-left" title={fileNames}>{fileNames}</td>
+          <td data-label="Berhasil" className="text-center tabular-nums">{good}</td><td data-label="Gagal" className="text-center tabular-nums">{failed}</td>
+          <td data-label="Status" className="whitespace-nowrap text-center"><StatusBadge tone={job.status === "failed" ? "red" : active(job) ? "amber" : failed ? "amber" : "green"}>{statuses[job.status]}</StatusBadge></td>
+          <td className="whitespace-nowrap text-center"><RowAction icon={Trash2} label="Hapus riwayat" disabled={locked || active(job)} onClick={() => confirmDelete({
             description: `Hapus riwayat impor ${job.names.join(", ") || dateLabel(job.createdAt)}?`, onConfirm: () => remove([job.id]),
           })} /></td>
         </tr>;

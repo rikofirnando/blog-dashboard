@@ -1,5 +1,6 @@
+import { DashboardLoading } from "../ui/dashboard-loading";
 import { Suspense } from "react";
-import { CollectionError, CollectionLoading } from "../ui/feedback";
+import { CollectionError } from "../ui/feedback";
 import { taxonomyWorkspaceQuery } from "@/lib/article-input";
 import { hasPermission } from "@/server/auth/session";
 import { isTaxonomyEmpty, taxonomyWorkspace } from "@/server/services/taxonomy";
@@ -11,7 +12,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const actor = await adminActor();
   const { tab, q, sort } = taxonomyWorkspaceQuery.parse(await searchParams);
   return <Workspace title="Taksonomi">
-    <Suspense fallback={<CollectionLoading page="taxonomy" />}>
+    <Suspense fallback={<DashboardLoading bodyOnly page="taxonomy" />}>
       <TaxonomyCollection actor={actor} tab={tab} q={q} sort={sort} />
     </Suspense>
   </Workspace>;

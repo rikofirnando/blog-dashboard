@@ -29,7 +29,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
   ];
   return <Workspace title="Pengguna">
     <div className="space-y-5">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div data-tour="users-kpi" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {(admin ? [["Menunggu persetujuan", pending]] : []).concat([
           ["Pengguna aktif", active.length], ["2FA aktif", active.filter((user) => user.totpEnabled).length],
           ["Suspended", list.filter((entry) => !entry.isActive && !entry.isDummy).length],
@@ -37,16 +37,18 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
           <p className="text-sm text-muted">{label}</p><p className="text-2xl font-bold tabular-nums text-accent">{value}</p>
         </Card>)}
       </div>
-      <nav aria-label="Pengaturan Pengguna" className="flex flex-wrap gap-2">
+      <nav data-tour="users-tabs" aria-label="Pengaturan Pengguna" className="flex flex-wrap gap-2">
         {tabs.map(({ id, label }) => <Button key={id} asChild variant={activeTab === id ? "default" : "outline"}>
           <Link href={`/admin/users?tab=${id}`} scroll={false} aria-current={activeTab === id ? "page" : undefined}>
             {label}{id === "approval" && <span className="rounded-full border border-current px-2 text-xs">{pending}</span>}
           </Link>
         </Button>)}
       </nav>
-      {admin && activeTab === "approval" && <ApprovalPanel rows={admin.requests.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }))} />}
-      {admin && activeTab === "security" && <SecurityPanel policy={admin.policy} secretConfigured={admin.secretConfigured} />}
-      {activeTab === "accounts" && <UsersPanel dummyEnabled={dummyAccountsEnabled} actor={{ id: actor.id, superAdmin: actor.isSuperAdmin, permissions: actor.permissions }} />}
+      <div data-tour="users-list">
+        {admin && activeTab === "approval" && <ApprovalPanel rows={admin.requests.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }))} />}
+        {admin && activeTab === "security" && <SecurityPanel policy={admin.policy} secretConfigured={admin.secretConfigured} />}
+        {activeTab === "accounts" && <UsersPanel dummyEnabled={dummyAccountsEnabled} actor={{ id: actor.id, superAdmin: actor.isSuperAdmin, permissions: actor.permissions }} />}
+      </div>
     </div>
   </Workspace>;
 }

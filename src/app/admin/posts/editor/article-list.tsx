@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { Modal } from "@/components/ui/dialog";
+import { LoadingRegion } from "../../ui/loading-region";
+import { TableSkeleton } from "../../ui/skeleton";
 import { field } from "../../client";
 import { fetchPosts, PostsTable, type PostListRow } from "../posts-table";
 import { ToolbarControl } from "./toolbar-controls";
@@ -37,7 +39,7 @@ export function ArticleList({ close, open, canDelete, actorId, editAny, editOwn 
       <input type="search" aria-label="Cari artikel" placeholder="Cari judul atau permalink" maxLength={100} className={field}
         value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} />
       {current?.error && <p role="alert">{current.error}</p>}
-      {!current && <p role="status">Memuat artikel…</p>}
+      {!current && <LoadingRegion testId="editor-article-list-loading"><TableSkeleton rows={4} cols={4} /></LoadingRegion>}
       <div hidden={!current || !!current.error}>
         <PostsTable key={filters} rows={current?.rows ?? []} canDelete={canDelete} filters={filters}
           actorId={actorId} editAny={editAny} editOwn={editOwn} rowOffset={(page - 1) * pageSize}

@@ -150,9 +150,10 @@ Artikel                                                        [+ Tulis artikel]
 Susunan:
 - Tab halaman **Moderasi** (default) dan **Pengaturan**.
 - Moderasi: KPI ringkas yang berfungsi sebagai filter, tab status, cari, tabel. Menunggu muncul paling atas.
-- Drawer: utas lengkap, info penulis, tautan artikel, form balas.
-- Baris: Setujui, Tolak, Sembunyikan/Tampilkan, Balas, dan Hapus sebaris. Aksi yang tidak berlaku tetap di slotnya sebagai tombol nonaktif.
-- Pengaturan: tiga kelompok sebagai panel; daftar kata dan domain terlipat, bisa dicari, menampilkan jumlah. Tambah dengan Enter, hapus lewat chip. Sticky save bar; Reset dengan konfirmasi.
+- Drawer: isi komentar, info penulis, dan tautan artikel; aksi Balas membuka composer di bawah baris komentar induk.
+- Baris: Waktu Posting, Status, dan Aksi rata tengah. Setujui, Tolak, Sembunyikan/Tampilkan, Balas, dan Hapus tetap di slot yang sama; tombol Balas nonaktif menjelaskan alasannya.
+- Composer: hanya satu baris aktif, dengan fokus ke pesan, penghitung karakter, Ctrl/⌘+Enter untuk kirim, dan Esc untuk batal. Galat tidak menghapus draf.
+- Pengaturan: dropdown memakai varian surface 40px dan input angka sejajar; daftar kata dan domain terlipat, bisa dicari, menampilkan jumlah. Tambah dengan Enter, hapus lewat chip. Sticky save bar; Reset dengan konfirmasi.
 
 **Cek manual:** ubah status, balas, simpan pengaturan, muat ulang.
 
@@ -163,6 +164,7 @@ Susunan:
 - Inbox dua kolom: daftar (nama, kategori, cuplikan, waktu, status) dan detail. Mobile: daftar lalu drawer.
 - Item pertama yang baru terpilih, tanpa otomatis mengubah statusnya.
 - Tambah cari dan filter kategori bila datanya mendukung.
+- Modal Balas via Email memakai tombol Batal dan Kirim balasan yang sama dengan composer komentar.
 - Catatan internal **[BACKEND]**.
 
 **Cek manual:** ubah status, pastikan badge sidebar ikut berubah.
@@ -371,3 +373,9 @@ Tag editor, menu perintah editor, pilihan radio, menu aksi overflow, dan menu na
 - Ikon dokumen membuka Daftar artikel. Ikon kanan mengembalikan artikel ke draf. Pintasan aksi mengikuti status tombol dan izin yang sama; pindah ke Trash tetap meminta konfirmasi.
 - Preferences memakai `Ctrl+Alt+,`; Compose, Markdown, dan HTML memakai `Ctrl+Alt+7/8/9`. `Ctrl+H` / `⌘H` tetap khusus Cari & Ganti di isi editor atau panel cari. Pintasan pencarian global `Ctrl+K` / `⌘K` tidak diubah.
 - Format dan sisipan hanya aktif di Compose. Picker dapat dibuka dari isi artikel; PDF, Paint, preset numbered list, serta jenis dan emoji callout kini tercatat di panduan. Opsi individual tetap dinavigasi dengan keyboard melalui kontrol induknya.
+
+### Batch 2: Tur halaman dan skeleton
+
+- Tombol **Tur halaman ini** berada tepat di kiri lonceng notifikasi. Tur hanya terbuka saat diminta. Registry [dashboardTours](../../src/app/admin/tour/dashboardTours.ts) memakai target `data-tour` pada kontrol nyata dan mencakup seluruh menu serta editor baru/edit. Target yang tidak tampak dilewati; jika semua target hilang, kartu panduan umum tetap dapat ditutup. Saat Interview berubah menjadi Quiz, perbarui route, teks, dan target untuk entri Interview di registry bersama panel koleksi.
+- Setiap segmen dashboard memakai [siluet route](../../src/app/admin/ui/dashboard-loading.tsx) yang dibangun dari [primitive bersama](../../src/app/admin/ui/skeleton.tsx). Pustaka media, Daftar Artikel di editor, daftar akun, dan popover notifikasi punya skeleton lokal. Refetch tidak menutup data yang masih cocok dengan filter.
+- Cek manual di tema terang dan gelap pada 1280×720 dan 390×844: buka tur Dashboard, Statistik, Artikel, Notifikasi, dan Komentar; uji panah, Enter, Esc, fokus kembali, dan coba ulang. Ulangi dengan tabel kosong atau tab berbeda. Gunakan throttling jaringan pada perpindahan halaman dan tab Media, serta cek reduced motion dan perubahan tata letak saat konten tampil.

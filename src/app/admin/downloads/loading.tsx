@@ -1,5 +1,5 @@
-import { CollectionLoading } from "../ui/feedback";
+import { DashboardLoading } from "../ui/dashboard-loading";
 
 export default function Loading() {
-  return <div className="mx-auto max-w-5xl p-4 sm:p-6"><CollectionLoading page="downloads" /></div>;
+  return <DashboardLoading page="downloads" />;
 }

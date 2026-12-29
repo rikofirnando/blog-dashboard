@@ -30,7 +30,7 @@ const englishLabels = { categories: "Categories", tags: "Tags", series: "Series"
 
 export function TaxonomyTabs({ kind }: { kind: TaxonomyKind }) {
   const en = useDashboardEnglish();
-  return <SegmentedTabs group="taxonomy-kind" label={en ? "Taxonomy type" : "Jenis taksonomi"} value={kind}
+  return <SegmentedTabs data-tour="taxonomy-tabs" group="taxonomy-kind" label={en ? "Taxonomy type" : "Jenis taksonomi"} value={kind}
     items={(Object.keys(labels) as TaxonomyKind[]).map(id => ({
       id, icon: icons[id], label: en ? englishLabels[id] : labels[id], href: "/admin/taxonomy?tab=" + id,
     }))} />;
@@ -123,7 +123,7 @@ export function TaxonomyPanel({ kind, rows, q, sort, allowed, canRestorePreset }
   }
 
   return <div className="min-w-0 space-y-3">
-    <div className="flex flex-wrap items-center justify-end gap-2">
+    <div data-tour="taxonomy-toolbar" className="flex flex-wrap items-center justify-end gap-2">
         <DataPopup label="Filter" icon="filter" triggerClass={collectionToolbarOutline} disabled={locked}>{(close) => <form key={q} className="space-y-3" onSubmit={(event) => {
           event.preventDefault();
           apply(formText(new FormData(event.currentTarget), "q").trim(), sort);
@@ -155,7 +155,7 @@ export function TaxonomyPanel({ kind, rows, q, sort, allowed, canRestorePreset }
     {(busy || pending) && <p role="status" className="text-muted">{en ? "Processing taxonomy…" : "Memproses taksonomi…"}</p>}
     {error && edit === undefined && <p role="alert" className="break-words text-[var(--ui-danger)]">{error}</p>}
     {message && <p role="status">{message}</p>}
-    <BulkActionBar testId="taxonomy-bulk-actions" count={items.length}>
+    <BulkActionBar data-tour="taxonomy-bulk" testId="taxonomy-bulk-actions" count={items.length}>
       {allowed &&
         <DeleteActions showDeleteAll count={selection.length} disabled={locked} empty={!items.length} permanent total={items.length} itemLabel="item taksonomi"
           onSelected={() => queue(selection)} onAll={() => queue(items.map(({ id }) => id))} />

@@ -12,6 +12,7 @@ import { Icon } from "@/components/ui/icon";
 import { SocialIcon } from "@/components/ui/social-icon";
 import { localDate } from "../posts/editor/model";
 import { SegmentedTabs, TabPanel } from "../ui/animated-tabs";
+import { TableSkeleton } from "../ui/skeleton";
 import { CollectionTable } from "../ui/list";
 import { Action, Check } from "../ui/controls";
 import { LoadState } from "../ui/feedback";
@@ -394,15 +395,15 @@ export function SchedulerPanel({ rules, articles, tasks, socialAvailable, focus,
         <p className="text-sm text-muted">Artikel masuk ke slot berikutnya. Semua waktu memakai WIB.</p>
         <StatusBadge tone={socialAvailable ? "green" : "amber"}>{socialAvailable ? "Webhook sosial tersedia" : "Webhook sosial belum dikonfigurasi"}</StatusBadge>
       </div>
-      <Action onClick={() => setEditing(emptyRule)} disabled={locked}><Icon name="plus" />Tambah rule</Action>
+      <Action data-tour="scheduler-add" onClick={() => setEditing(emptyRule)} disabled={locked}><Icon name="plus" />Tambah rule</Action>
     </div>
-    <SegmentedTabs group="scheduler-view" label="Tampilan Scheduler" value={view} items={([
+    <SegmentedTabs data-tour="scheduler-tabs" group="scheduler-view" label="Tampilan Scheduler" value={view} items={([
       { id: "rules", label: "Aturan saya", icon: ListChecks, count: personal.length }, { id: "queue", label: "Antrean", icon: ListOrdered, count: tasks.length },
       { id: "calendar", label: "Kalender", icon: CalendarDays }, { id: "templates", label: "Template", icon: LayoutTemplate, count: templates.length },
     ] as const).map(item => ({ ...item, onSelect: () => setChoice({ key, view: item.id }) }))} />
     <TabPanel group="scheduler-view" value={view}>
     {status && <p role={status.error ? "alert" : "status"} className={status.error ? "text-ui-danger" : "text-muted"}>{status.text}</p>}
-    {view === "rules" && (personal.length ? <div className="grid gap-3 xl:grid-cols-2">{personal.map(rule => {
+    {view === "rules" && (personal.length ? <div data-tour="scheduler-list" className="grid gap-3 xl:grid-cols-2">{personal.map(rule => {
       const summary = ruleSummary(rule);
       const next = rule.active ? nextRuleSlot(rule, new Date(serverNow)) : undefined;
       return <Card key={rule.id} className="min-w-0 space-y-3">
@@ -442,7 +443,7 @@ export function SchedulerPanel({ rules, articles, tasks, socialAvailable, focus,
     }) : <LoadState empty="Tidak ada template nonaktif." />)}
     {view === "calendar" && <div className="grid min-w-0 gap-3 lg:grid-cols-2">
       <Card className="min-w-0">
-        <Suspense fallback={<LoadState loading />}>
+        <Suspense fallback={<LoadState loading skeleton={<TableSkeleton rows={4} cols={3} />} />}>
           <Calendar month={month} move={setMonth} selected={day} choose={setDay} count={date => dayCounts.get(date) ?? 0} />
         </Suspense>
       </Card>
@@ -476,7 +477,7 @@ export function SchedulerPanel({ rules, articles, tasks, socialAvailable, focus,
       <h2 className="font-display text-lg font-semibold">Antrean scheduler</h2>
       <Action variant="secondary" loading={refreshing} onClick={() => startRefresh(() => router.refresh())}><Icon name="refresh" />Segarkan</Action>
     </div>
-    <LoadState refreshing={refreshing} empty={!tasks.length ? "Belum ada pekerjaan Scheduler." : undefined}>{tasks.length > 0 && <CollectionTable label="Antrean Scheduler"><thead><tr><TableHeading icon="articles">Artikel</TableHeading><TableHeading icon="list">Rule</TableHeading><TableHeading icon="history">Waktu (WIB)</TableHeading><TableHeading icon="filter">Status</TableHeading><TableHeading icon="compose">Catatan</TableHeading></tr></thead>
+    <LoadState refreshing={refreshing} empty={!tasks.length ? "Belum ada pekerjaan Scheduler." : undefined}>{tasks.length > 0 && <CollectionTable data-tour="scheduler-list" label="Antrean Scheduler"><thead><tr><TableHeading icon="articles">Artikel</TableHeading><TableHeading icon="list">Rule</TableHeading><TableHeading icon="history">Waktu (WIB)</TableHeading><TableHeading icon="filter">Status</TableHeading><TableHeading icon="compose">Catatan</TableHeading></tr></thead>
       <tbody>{orderedTasks.map((task) => <tr key={task.id} data-scheduler-focused={(taskId ? taskId === task.id : focus === task.postId) || undefined} className="data-[scheduler-focused=true]:bg-[var(--color-hover)]">
         <td data-label="Artikel"><Link href={`/admin/posts/${task.postId}`} className="text-accent hover:underline">{task.title}</Link></td><td data-label="Rule">{task.ruleName ?? (task.target === "social" ? "Posting sosial" : task.status === "cancelled" ? "Publikasi" : "Jadwal langsung")}</td>
         <td data-label="Waktu (WIB)">{dateLabel(task.dueAt.toISOString())}</td>

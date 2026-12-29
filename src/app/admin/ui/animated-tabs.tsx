@@ -20,7 +20,7 @@ const easing = "cubic-bezier(0.22, 1, 0.36, 1)";
 const tabId = (group: string, value: string) => `${group}-tab-${value || "all"}`;
 
 type TabsProps = {
-  group: string; label: string; items: Item[]; value: string; disabled?: boolean;
+  group: string; label: string; items: Item[]; value: string; disabled?: boolean; "data-tour"?: string;
 };
 
 export function TabIcon({ icon: Icon }: { icon: LucideIcon }) {
@@ -31,7 +31,7 @@ export function SegmentedTabs(props: TabsProps) {
   return <AnimatedTabs {...props} segmented />;
 }
 
-export function AnimatedTabs({ group, label, items, value, disabled, segmented = false }: TabsProps & { segmented?: boolean }) {
+export function AnimatedTabs({ group, label, items, value, disabled, segmented = false, "data-tour": tour }: TabsProps & { segmented?: boolean }) {
   const track = useRef<HTMLDivElement>(null);
   const indicatorRef = useRef<HTMLSpanElement>(null);
   const [focused, setFocused] = useState<string>();
@@ -90,7 +90,7 @@ export function AnimatedTabs({ group, label, items, value, disabled, segmented =
     tabs[next].focus();
   }
 
-  return <div role="tablist" aria-label={label} onKeyDown={moveFocus}
+  return <div data-tour={tour} role="tablist" aria-label={label} onKeyDown={moveFocus}
     onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(undefined); }}
     data-testid={segmented ? `${group}-tablist` : undefined}
     className={segmented
@@ -134,8 +134,8 @@ export function AnimatedTabs({ group, label, items, value, disabled, segmented =
   </div>;
 }
 
-export function TabPanel({ group, value, transitionKey = value, ready = true, children }: {
-  group: string; value: string; transitionKey?: string; ready?: boolean; children: ReactNode;
+export function TabPanel({ group, value, transitionKey = value, ready = true, busy, children }: {
+  group: string; value: string; transitionKey?: string; ready?: boolean; busy?: boolean; children: ReactNode;
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const previous = useRef(transitionKey);
@@ -152,6 +152,6 @@ export function TabPanel({ group, value, transitionKey = value, ready = true, ch
     return () => animation?.cancel();
   }, [group, ready, transitionKey]);
 
-  return <div ref={panel} id={group + "-panel"} role="tabpanel" aria-labelledby={tabId(group, value)} tabIndex={0}
+  return <div ref={panel} id={group + "-panel"} role="tabpanel" aria-busy={busy} aria-labelledby={tabId(group, value)} tabIndex={0}
     className="min-h-40 min-w-0 space-y-4">{children}</div>;
 }

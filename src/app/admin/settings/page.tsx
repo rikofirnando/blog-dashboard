@@ -19,7 +19,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
   const [info, delivery, otp, practice] = await Promise.all([getSiteProfile(), submissionDeliverySettings(),
     actor.isSuperAdmin ? otpSettingsView(await adminToken()) : null, actor.isSuperAdmin ? readPracticeSettings() : null]);
   return <Workspace title="Pengaturan">
-    <Card><form action={saveSettings} className="space-y-4">
+    <Card><form data-tour="settings-identity" action={saveSettings} className="space-y-4">
       <h2 className="font-display text-xl font-bold">Identitas blog</h2>
       <label className="block">Judul situs<input className={field} name="title" defaultValue={info.title} required maxLength={100} /></label>
       <label className="block">Deskripsi<textarea className={field} name="description" defaultValue={info.description} maxLength={320} /></label>
@@ -53,7 +53,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
       </p>}
     </Card>}
 
-    <Card id="submission-delivery"><form action={saveDeliverySettings} className="space-y-4">
+    <Card data-tour="settings-delivery" id="submission-delivery"><form action={saveDeliverySettings} className="space-y-4">
       <h2 className="font-display text-xl font-bold">Notifikasi feedback dan iklan</h2>
       <label className="block">Email admin<input className={field} name="email" type="email" defaultValue={delivery.email} placeholder="Alamat admin bawaan jika kosong" /></label>
       <fieldset className="grid gap-3 sm:grid-cols-2">

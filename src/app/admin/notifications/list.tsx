@@ -158,7 +158,7 @@ export function NotificationList({ items, filters, missing, now }: {
       marking={locked} onMark={item => void read(item)} onOpen={item => void read(item, true)} />;
   }
   return <section aria-label={en ? "Notification list" : "Daftar notifikasi"} aria-busy={busy || refreshing || reconciling}>
-    <div className="mt-5 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+    <div data-tour="notifications-filters" className="mt-5 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
       <label className="min-w-0 flex-1 lg:min-w-[240px] lg:max-w-lg">
         <span className={label}>{en ? "Search notifications" : "Cari notifikasi"}</span>
         <span className="relative block">
@@ -206,7 +206,7 @@ export function NotificationList({ items, filters, missing, now }: {
               </div>
             </form>}
         </DataPopup>
-        <Button className={collectionToolbarButton} data-testid="notifications-mark-all-button" variant={unreadCount ? "default" : "outline"} aria-label={markAll} disabled={locked || !unreadCount}
+        <Button data-tour="notifications-mark-all" className={collectionToolbarButton} data-testid="notifications-mark-all-button" variant={unreadCount ? "default" : "outline"} aria-label={markAll} disabled={locked || !unreadCount}
           onClick={() => {
             if (type === "unread") tabs.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
             void mark();
@@ -224,7 +224,7 @@ export function NotificationList({ items, filters, missing, now }: {
       </div>
     </div>
     <div ref={tabs} className="mt-5">
-      <SegmentedTabs group="notifications" label={en ? "Notification categories" : "Kategori notifikasi"} value={activeTab}
+      <SegmentedTabs data-tour="notifications-tabs" group="notifications" label={en ? "Notification categories" : "Kategori notifikasi"} value={activeTab}
         items={categories} />
     </div>
     <div className="mt-6">
@@ -248,7 +248,7 @@ export function NotificationList({ items, filters, missing, now }: {
                     ? (en ? "comments awaiting moderation in" : "komentar menunggu moderasi di")
                     : (en ? "new comments in" : "komentar baru di");
                   const groupLabel = en ? "Mark group as read" : "Tandai grup dibaca";
-                  return <li key={first.id} data-unread={unread} className={`border-l-[3px] motion-safe:transition-colors ${notificationSurface(unread)}`}>
+                  return <li data-tour="notifications-item" key={first.id} data-unread={unread} className={`border-l-[3px] motion-safe:transition-colors ${notificationSurface(unread)}`}>
                     <details className="group/comment relative">
                       <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-lg px-2 pr-12 text-sm focus-visible:outline-focus sm:pl-3 [&::-webkit-details-marker]:hidden">
                         <ChevronDown size={16} aria-hidden className="shrink-0 group-open/comment:rotate-180 motion-safe:transition-transform" />

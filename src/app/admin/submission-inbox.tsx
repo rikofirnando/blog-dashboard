@@ -13,6 +13,7 @@ import { bannerSlots, deliverySettingsInput, readAdPositions } from "@/lib/publi
 import type { inboxEntries } from "@/server/services/public-submissions";
 import { dateLabel, field, request, selectAlignedField } from "./client";
 import { LoadState } from "./ui/feedback";
+import { ReplyButtons } from "./ui/reply-buttons";
 import { useDashboardEnglish } from "./language";
 import { StatusBadge } from "./status-badge";
 
@@ -36,6 +37,7 @@ export function SubmissionInbox({ inbox, page, ad = false, focus, onBanner }: {
   const mobileTrigger = useRef<HTMLButtonElement>(null);
   const [failed, setFailed] = useState(false);
   const [reply, setReply] = useState<{ entry: InboxRow; channel: "email" | "whatsapp"; id: string }>();
+  const [replyBody, setReplyBody] = useState("");
   const [link, setLink] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -97,7 +99,11 @@ export function SubmissionInbox({ inbox, page, ad = false, focus, onBanner }: {
         <p className={ad ? "text-xs text-muted" : "mt-3 text-xs text-muted"}><time dateTime={entry.createdAt}>{dateLabel(entry.createdAt)} WIB</time></p>
         <div className={ad ? "flex flex-wrap items-end gap-2 border-t border-rule pt-3" : "mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4"}>
           <Button variant={ad ? "outline" : "default"} className={ad ? undefined : "h-10 rounded-lg"}
-            onClick={() => { openMobile(false); setLink(""); setMessage(""); setReply({ entry, channel: "email", id: crypto.randomUUID() }); }}>
+            onClick={() => {
+              openMobile(false); setLink(""); setMessage("");
+              setReplyBody(`Halo ${entry.name}, terima kasih atas masukan Anda untuk Blog Dashboard.\n\n`);
+              setReply({ entry, channel: "email", id: crypto.randomUUID() });
+            }}>
             {!ad && <Mail aria-hidden size={16} />}{!ad && en ? "Reply by email" : "Balas via Email"}
           </Button>
           {ad && entry.phone && <Button variant="outline" onClick={() => { openMobile(false); setLink(""); setMessage(""); setReply({ entry, channel: "whatsapp", id: crypto.randomUUID() }); }}>Balas via WhatsApp</Button>}
@@ -130,7 +136,7 @@ export function SubmissionInbox({ inbox, page, ad = false, focus, onBanner }: {
         </div>
       )}
     </div>
-    {!ad && <Card className="grid grid-cols-1 items-end gap-3 rounded-xl p-3 shadow-sm sm:gap-4 sm:p-4 md:grid-cols-3" data-testid="feedback-filter-toolbar">
+    {!ad && <Card data-tour="feedback-filters" className="grid grid-cols-1 items-end gap-3 rounded-xl p-3 shadow-sm sm:gap-4 sm:p-4 md:grid-cols-3" data-testid="feedback-filter-toolbar">
       <label className="min-w-0">
         <span className={filterLabel}>{en ? "Search" : "Cari"}</span>
         <span className="relative block">
@@ -153,7 +159,7 @@ export function SubmissionInbox({ inbox, page, ad = false, focus, onBanner }: {
     {!visible.length && <Card><LoadState empty={ad ? "Belum ada pengajuan." : rows.length ? (en ? "No feedback matches these filters." : "Tidak ada feedback yang cocok.") : (en ? "No feedback yet." : "Belum ada masukan.")} action={!ad && hasFilters ?
       <Button variant="outline" onClick={resetFilters}>{resetLabel}</Button> : undefined} /></Card>}
     {current && <div className={ad ? "grid gap-4" : "grid items-start gap-4 lg:grid-cols-12"}>
-      <ul className={ad ? "divide-y divide-rule rounded-panel border border-rule bg-card" : "min-w-0 space-y-2.5 lg:col-span-5"}>
+      <ul data-tour={ad ? undefined : "feedback-list"} className={ad ? "divide-y divide-rule rounded-panel border border-rule bg-card" : "min-w-0 space-y-2.5 lg:col-span-5"}>
         {visible.map((entry) => <li key={entry.id} id={"submission-" + entry.id} className="scroll-mt-24">
           <Button variant="ghost" aria-pressed={current.id === entry.id} className={`h-auto w-full min-w-0 justify-start whitespace-normal px-4 py-3 text-left ${ad
             ? "aria-pressed:bg-ui-surface-2 aria-pressed:text-accent"
@@ -176,7 +182,7 @@ export function SubmissionInbox({ inbox, page, ad = false, focus, onBanner }: {
           </Button>
         </li>)}
       </ul>
-      {!ad && <div className="hidden min-w-0 lg:sticky lg:top-20 lg:col-span-7 lg:block">{details(current)}</div>}
+      {!ad && <div data-tour="feedback-detail" className="hidden min-w-0 lg:sticky lg:top-20 lg:col-span-7 lg:block">{details(current)}</div>}
     </div>}
     {current && <Modal drawer title={ad ? (en ? "Ad request details" : "Detail pengajuan iklan") : (en ? "Feedback details" : "Detail feedback")} description={current.name}
       open={mobileOpen} onOpenChange={openMobile} returnFocus={() =>
@@ -195,12 +201,15 @@ export function SubmissionInbox({ inbox, page, ad = false, focus, onBanner }: {
         : <form className="space-y-3" onSubmit={(event) => {
           event.preventDefault();
           const body = new FormData(event.currentTarget).get("body");
+          if (busy || (!ad && (typeof body !== "string" || !body.trim()))) return;
           void update({ action: "reply", id: reply.entry.id, channel: reply.channel, replyId: reply.id, body });
         }}>
           <label className="block">Pesan<textarea name="body" className={field} rows={6} required minLength={3} maxLength={4000}
-            defaultValue={ad ? `Halo ${reply.entry.name}, terima kasih atas pengajuan kerja sama iklan di Blog Dashboard. Kami ingin mendiskusikan penawaran dan jadwal tayangnya. Kapan Anda bisa dihubungi?` : `Halo ${reply.entry.name}, terima kasih atas masukan Anda untuk Blog Dashboard.\n\n`} /></label>
+            value={ad ? undefined : replyBody} onChange={ad ? undefined : (event) => setReplyBody(event.target.value)}
+            readOnly={!ad && busy} defaultValue={ad ? `Halo ${reply.entry.name}, terima kasih atas pengajuan kerja sama iklan di Blog Dashboard. Kami ingin mendiskusikan penawaran dan jadwal tayangnya. Kapan Anda bisa dihubungi?` : undefined} /></label>
           {message && <p role="alert">{message}</p>}
-          <Button type="submit" disabled={busy}>{busy ? "Mengirim…" : "Kirim balasan"}</Button>
+          {ad ? <Button type="submit" disabled={busy}>{busy ? "Mengirim…" : "Kirim balasan"}</Button>
+            : <ReplyButtons busy={busy} empty={!replyBody.trim()} cancel={() => setReply(undefined)} />}
         </form>}
     </Modal>}
   </section>;

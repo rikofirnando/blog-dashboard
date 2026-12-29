@@ -328,7 +328,7 @@ export function AdsPanel({ initial: ads, trash, revision, canUpload, serverNow, 
 
   return <div className="space-y-4">
     {confirmation}
-    <SegmentedTabs group="ads-view" label={en ? "Advertising" : "Iklan"} value={view} items={([
+    <SegmentedTabs data-tour="ads-tabs" group="ads-view" label={en ? "Advertising" : "Iklan"} value={view} items={([
       { id: "banner", label: "Banner", icon: Megaphone }, { id: "requests", icon: Inbox, label: en ? "Requests" : "Pengajuan", count: requests.newCount },
       { id: "slots", icon: LayoutGrid, label: en ? "Slot settings" : "Pengaturan slot" },
     ] as const).map(item => ({ ...item, href: item.id === "requests" ? `/admin/ads?${requestParams}` : `/admin/ads?tab=${item.id}`, prefetch: false }))} />
@@ -426,7 +426,7 @@ export function AdsPanel({ initial: ads, trash, revision, canUpload, serverNow, 
           </Action>
         </div>
       </div>
-      <BulkActionBar testId="ads-banner-toolbar" busy={busy} count={chosen.length}
+      <BulkActionBar data-tour="ads-bulk" testId="ads-banner-toolbar" busy={busy} count={chosen.length}
         countLabel={en ? (chosen.length === 1 ? "banner selected" : "banners selected") : "banner dipilih"} countTestId="ads-selection-status">
         {showTrash ? <>
           <Button data-testid="ads-restore-selected-button" disabled={busy || !chosen.length} onClick={() => void save({ action: "restore", ids: chosen })}>{en ? "Restore selected" : "Pulihkan terpilih"}</Button>
@@ -493,7 +493,7 @@ export function AdsPanel({ initial: ads, trash, revision, canUpload, serverNow, 
                 <Button disabled={busy} onClick={() => void save({ action: "restore", ids: [banner.id] })}>{en ? "Restore" : "Pulihkan"}</Button>
                 <Button disabled={busy} variant="destructive" onClick={() => purge([banner.id])}>{en ? "Delete permanently" : "Hapus permanen"}</Button>
               </div> : <div role="group" aria-label={en ? "Banner actions" : "Aksi banner"} className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
-                <button type="button" role="switch" aria-checked={enabled} aria-busy={isChanging}
+                <button data-tour="ads-switch" type="button" role="switch" aria-checked={enabled} aria-busy={isChanging}
                   aria-label={switchLabel} title={switchLabel} disabled={busy} data-testid={`ads-status-${banner.id}`}
                   onClick={() => toggleBanner(banner)}
                   className="inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-ui-border-input bg-slate-200 p-0.5 transition-colors aria-checked:border-transparent aria-checked:bg-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none dark:bg-slate-700">

@@ -24,7 +24,7 @@ type StatusTab = { id: string; label: string; englishLabel: string; href: string
 
 export function PostStatusTabs({ items }: { items: StatusTab[] }) {
   const en = useDashboardEnglish();
-  return <SegmentedTabs group="posts-status" label={en ? "Article status" : "Status artikel"}
+  return <SegmentedTabs data-tour="posts-tabs" group="posts-status" label={en ? "Article status" : "Status artikel"}
     value={items.find(tab => tab.active)?.id ?? ""}
     items={items.map(tab => ({
       id: tab.id, icon: statusIcons[tab.id], href: tab.href, prefetch: false,
@@ -65,7 +65,7 @@ export function PostFilters({ children, filterFormKey, q, sort, view, canCreate,
   }
 
   return <div className="min-w-0 space-y-3">
-    <div className="flex flex-wrap items-center justify-between gap-3">
+    <div data-tour="posts-toolbar" className="flex flex-wrap items-center justify-between gap-3">
       <form key={filterFormKey} method="get" action="/admin/posts" className="relative min-w-0 flex-1 basis-48" onSubmit={(event) => {
         event.preventDefault();
         update({ q: search.current?.value ?? "" });
@@ -89,10 +89,10 @@ export function PostFilters({ children, filterFormKey, q, sort, view, canCreate,
           </div>
         </form>}</DataPopup>
         <SortMenu value={sort} options={sortOptions} onChange={(value) => update({ sort: value, q: search.current?.value ?? "" })} />
-        {canCreate && <Button asChild className={collectionToolbarButton}><Link href="/admin/posts/new"><Icon name="plus" />{en ? "Write article" : "Tulis artikel"}</Link></Button>}
+        {canCreate && <Button asChild className={collectionToolbarButton}><Link data-tour="posts-create" href="/admin/posts/new"><Icon name="plus" />{en ? "Write article" : "Tulis artikel"}</Link></Button>}
       </div>
     </div>
-    {updating && <p role="status" className="text-muted">{en ? "Loading articles…" : "Memuat artikel…"}</p>}
+    {updating && <span role="status" className="sr-only">{en ? "Updating articles…" : "Memperbarui artikel…"}</span>}
     <FilterChips filters={activeFilters} remove={id => update({ [id]: "", q: search.current?.value ?? "" })}
       reset={() => update({ status: "", categoryId: "", tagId: "", seriesId: "", authorId: "", language: "", permalink: "", q: search.current?.value ?? "" })} />
   </div>;

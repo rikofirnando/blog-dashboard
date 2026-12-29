@@ -189,7 +189,7 @@ export function PublicationStats({ stats, currentYear, currentMonth, filter, chi
   }
 
   return <div className="min-w-0 space-y-6 [&_button:not(.dashboard-heat-cell):not(.single-select-trigger)]:min-h-11">
-    <Card className="grid min-w-0 items-end gap-3 p-4 sm:grid-cols-3 sm:p-5 [&>label]:min-w-0 [&>label]:text-sm [&>label]:font-semibold">
+    <Card data-tour="stats-filters" className="grid min-w-0 items-end gap-3 p-4 sm:grid-cols-3 sm:p-5 [&>label]:min-w-0 [&>label]:text-sm [&>label]:font-semibold">
       <label>Tahun<SingleSelect variant="surface" data-testid="stats-year-select" className="mt-1 block min-w-0" value={year} onValueChange={nextValue => change({ year: nextValue }, true)}>
         <option value="">Semua Tahun</option>{years.map((value) => <option key={value}>{value}</option>)}
       </SingleSelect></label>
@@ -210,7 +210,7 @@ export function PublicationStats({ stats, currentYear, currentMonth, filter, chi
       {pending ? <OverviewText id="Memperbarui statistik…" en="Updating statistics…" /> : null}
     </div>
     <div aria-busy={pending} className={`min-w-0 space-y-6 ${pending ? "opacity-70" : ""}`}>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+      <div data-tour="stats-kpi" className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
         {([
           ["Total Views", number.format(stats.views), "preview", "text-accent"],
           ["Total Pembaca", number.format(stats.readers), "person", "text-[var(--color-success)]"],
@@ -222,7 +222,7 @@ export function PublicationStats({ stats, currentYear, currentMonth, filter, chi
             <dd className="mt-1 text-lg font-bold tabular-nums">{value}</dd></dl>
         </Card>)}
       </div>
-      <Card className="min-w-0 space-y-4 p-4 sm:p-5">
+      <Card data-tour="stats-chart" className="min-w-0 space-y-4 p-4 sm:p-5">
         <div className="flex flex-wrap items-end justify-between gap-3 [&>label]:w-full sm:[&>label]:w-36">
           <h2 className="font-display text-lg font-semibold">{type === "Donut/Pie" ? "Komposisi per Kategori" : "Aktivitas Artikel"}</h2>
           <label className="text-sm">Metrik<SingleSelect variant="surface" data-testid="stats-metric-select" className="mt-1 block min-w-0" value={metric} onValueChange={nextValue => change({ metric: nextValue as Filter["metric"] }, true)}>
@@ -255,7 +255,7 @@ export function PublicationStats({ stats, currentYear, currentMonth, filter, chi
         </div>
         <p role="status" className="min-h-5 text-sm text-muted">{point}</p>
       </Card>
-      <Card id="stats-detail" className="min-w-0 scroll-mt-24 space-y-3 p-4 sm:p-5">
+      <Card data-tour="stats-detail" id="stats-detail" className="min-w-0 scroll-mt-24 space-y-3 p-4 sm:p-5">
         <div className="flex flex-wrap items-end gap-3 [&>label]:min-w-0 [&>label]:max-w-full max-sm:[&>label]:w-full sm:[&>label:last-child]:w-48">
           <h2 className="mr-auto font-display text-lg font-semibold">Detail Artikel</h2>
           {(bucket || filter.publishedIn) && <Button variant="ghost" onClick={() => change({ bucket: "", publishedIn: "" })}>

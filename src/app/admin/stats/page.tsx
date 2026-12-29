@@ -1,3 +1,4 @@
+import { DashboardLoading } from "../ui/dashboard-loading";
 import { ExternalLink, SquarePen } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -7,7 +8,7 @@ import { jakartaDay } from "@/lib/public-engagement";
 import { statsFilter } from "@/lib/stats-input";
 import { publicationStats } from "@/server/services/publication-stats";
 import type { Actor } from "@/server/auth/session";
-import { OverviewError, OverviewLoading, OverviewText } from "../overview-state";
+import { OverviewError, OverviewText } from "../overview-state";
 import { StatusBadge } from "../status-badge";
 import { Tooltip } from "../ui/feedback";
 import { adminActor, Workspace } from "../workspace";
@@ -21,7 +22,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const [actor, params] = await Promise.all([adminActor(), searchParams]);
   const filter = statsFilter.safeParse(params).data ?? {};
   return <Workspace title="Stats">
-    <Suspense fallback={<OverviewLoading page="stats" />}>
+    <Suspense fallback={<DashboardLoading bodyOnly page="stats" />}>
       <StatsOverview actor={actor} filter={filter} />
     </Suspense>
   </Workspace>;

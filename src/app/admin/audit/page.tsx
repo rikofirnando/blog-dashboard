@@ -11,7 +11,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   const page = Number.isInteger(value) && value > 0 && value <= 10_000 ? value : 1;
   const logs = await readAudit(page);
   return <Workspace title="Audit log">
-    <Table><thead><tr><th>Waktu</th><th>Aktor</th><th>Aksi</th><th>Target</th><th>Detail</th></tr></thead>
+    <Table><thead data-tour="audit-table"><tr><th>Waktu</th><th>Aktor</th><th>Aksi</th><th>Target</th><th>Detail</th></tr></thead>
       <tbody>{logs.map((row) => <tr key={row.id}>
         <td className="whitespace-nowrap">{dateLabel(row.createdAt.toISOString())}</td>
         <td>{row.actor ?? "Sistem"}</td><td>{row.action}</td><td>{row.targetType} {row.targetId}</td>
@@ -19,7 +19,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
       </tr>)}</tbody>
     </Table>
     {!logs.length && <p className="text-muted">Belum ada catatan di halaman ini.</p>}
-    <div className="flex gap-2">
+    <div data-tour="audit-pagination" className="flex gap-2">
       {page > 1 && <Button asChild variant="outline"><Link href={`?page=${page - 1}`}>Sebelumnya</Link></Button>}
       {logs.length === 30 && <Button asChild variant="outline"><Link href={`?page=${page + 1}`}>Berikutnya</Link></Button>}
     </div>

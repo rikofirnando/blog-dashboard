@@ -4,9 +4,10 @@ import { expect, it, vi } from "vitest";
 import { PATCH } from "../../app/api/admin/comments/route";
 import { closePool, getDb } from "../../db/client";
 import { commentLikes, comments, dashboardNotifications, posts, sessions, users } from "../../db/schema";
+import { defaultCommentSettings } from "../../lib/comment-settings";
 import { moderationInput } from "../../lib/public-input";
 import { digest, newToken } from "../auth/crypto";
-import { moderationTotals } from "./comments";
+import { moderationTotals, replyableModerationIds } from "./comments";
 import { stopJobClient } from "../../worker/queues";
 
 it("requires exact HAPUS and strict bounded deletion payloads", () => {
@@ -49,6 +50,12 @@ it("enforces RBAC/CSRF and permanently deletes comments, descendants and likes a
     await db.insert(sessions).values({ id: digest(token), userId: user.id, expiresAt: new Date(Date.now() + 3600000) });
     for (const data of [all, bulk]) expect((await patch(data)).status).toBe(403);
     const { eq } = await import("drizzle-orm");
+    await db.update(comments).set({ status: "approved" }).where(eq(comments.id, child.id));
+    expect(await replyableModerationIds([child.id], defaultCommentSettings)).toEqual(new Set());
+    await db.update(comments).set({ status: "approved" }).where(eq(comments.id, parent.id));
+    expect(await replyableModerationIds([child.id], defaultCommentSettings)).toEqual(new Set([child.id]));
+    expect(await replyableModerationIds([child.id], { ...defaultCommentSettings, maxDepth: 1 })).toEqual(new Set());
+    expect(await replyableModerationIds([child.id], { ...defaultCommentSettings, nestedReplies: false })).toEqual(new Set());
     await db.update(users).set({ isSuperAdmin: true }).where(eq(users.id, user.id));
     for (const data of [all, bulk]) {
       for (const origin of [null, "https://other.test"]) expect((await patch(data, token, origin)).status).toBe(403);

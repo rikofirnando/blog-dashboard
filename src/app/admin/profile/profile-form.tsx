@@ -93,7 +93,7 @@ export function ProfileForm({ initial, role, children }:
             dateStyle: "long", timeZone: "Asia/Jakarta",
           }).format(new Date(user.createdAt))}</p>
         </div>
-        <Button id={editButtonId} variant="outline" className="rounded-full" onClick={() => {
+        <Button data-tour="profile-edit" id={editButtonId} variant="outline" className="rounded-full" onClick={() => {
           setError("");
           setMessage("");
           setEditing(true);
@@ -119,7 +119,7 @@ export function ProfileForm({ initial, role, children }:
     </div>
     {children}
     <div className="min-w-0 space-y-5 lg:col-start-1">
-      <section className={card} aria-label="Autentikasi dua faktor">
+      <section data-tour="profile-security" className={card} aria-label="Autentikasi dua faktor">
         <h2 className="text-xl font-bold">Keamanan 2FA Authenticator</h2>
         {user.isSuperAdmin ? <p>Aktif dan wajib untuk Super Admin.</p> : setup ? <form method="post" className="space-y-3" onSubmit={submit("confirm-2fa", ["code"])}>
           <TotpInstructions {...setup} />

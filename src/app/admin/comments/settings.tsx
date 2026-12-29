@@ -62,16 +62,16 @@ export function ModerationSettings({ settings, disabled, save }: {
     setError("");
   }
   function choice<K extends "mode" | "linkPolicy" | "filterAction">(key: K, label: string, options: Record<CommentSettings[K], string>) {
-    return <label className="flex flex-col gap-2 text-sm font-medium">{label}
-      <SingleSelect className="mt-1 block min-w-0" value={values[key]} onValueChange={nextValue => set(key, nextValue as CommentSettings[K])}>
+    return <label className="block min-w-0 text-sm font-medium"><span className="mb-1.5 block">{label}</span>
+      <SingleSelect variant="surface" className="block min-w-0" triggerClassName="h-10 box-border rounded-lg !border-rule hover:!border-accent" value={values[key]} onValueChange={nextValue => set(key, nextValue as CommentSettings[K])}>
         {Object.entries(options).map(([id, name]) => <option key={id} value={id}>{String(name)}</option>)}
       </SingleSelect>
     </label>;
   }
   function number(key: "maxDepth" | "closeAfterDays" | "cooldownSeconds" | "hourlyLimit" | "duplicateSeconds" | "maxLinks" | "minLength" | "maxLength",
     label: string, min: number, max: number, inactive = false) {
-    return <label className="flex flex-col gap-2 text-sm font-medium">{label}
-      <input className={field} type="number" min={min} max={max} required disabled={inactive} value={Number.isNaN(values[key]) ? "" : values[key]}
+    return <label className="block min-w-0 text-sm font-medium"><span className="mb-1.5 block">{label}</span>
+      <input className={field + " h-10 box-border rounded-lg"} type="number" min={min} max={max} required disabled={inactive} value={Number.isNaN(values[key]) ? "" : values[key]}
         onChange={(event) => { set(key, event.target.valueAsNumber); }} />
     </label>;
   }
@@ -98,7 +98,7 @@ export function ModerationSettings({ settings, disabled, save }: {
           {toggle("requireEmail", "Wajibkan Email Valid")}
           {toggle("allowAnonymous", "Izinkan Komentar Anonim")}
           {toggle("nestedReplies", "Izinkan Balasan Bertingkat (Nested Reply)")}
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid items-end gap-3 sm:grid-cols-2">
             {number("maxDepth", "Kedalaman Maksimal Balasan", 1, 5, !values.nestedReplies)}
             {number("closeAfterDays", "Tutup Otomatis Komentar pada Artikel Lama (hari, 0 = nonaktif)", 0, 36500)}
           </div>
@@ -114,7 +114,7 @@ export function ModerationSettings({ settings, disabled, save }: {
           <h2 id="moderation-filters" className="flex items-center gap-2 border-b border-rule pb-2 font-display font-semibold"><Icon name="filter" />Kontrol Tautan, Karakter, & Tindakan Filter</h2>
           {choice("linkPolicy", "Kebijakan Tautan (URL)", links)}
           {values.linkPolicy === "limit" && number("maxLinks", "Maksimal Tautan", 0, 50)}
-          <div className="grid grid-cols-2 gap-3">{number("minLength", "Minimal Karakter", 1, 2000)}{number("maxLength", "Maksimal Karakter", 1, 2000)}</div>
+          <div className="grid grid-cols-2 items-end gap-3">{number("minLength", "Minimal Karakter", 1, 2000)}{number("maxLength", "Maksimal Karakter", 1, 2000)}</div>
           {toggle("blockCaps", "Blokir Huruf Kapital Berlebihan (CAPS LOCK Spam)")}
           {choice("filterAction", "Tindakan Saat Kena Filter", actions)}
         </section>

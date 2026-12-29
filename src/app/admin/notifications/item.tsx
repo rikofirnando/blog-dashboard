@@ -56,7 +56,7 @@ export function NotificationItem({ item, english = false, referenceTime, compact
     if (!marking) onOpen(item);
   }
 
-  return <li data-testid={compact ? "notification-popover-row" : "notifications-feed-row"} data-unread={item.unread}
+  return <li data-tour={compact ? undefined : "notifications-item"} data-testid={compact ? "notification-popover-row" : "notifications-feed-row"} data-unread={item.unread}
     className={`group flex min-w-0 items-start gap-1 border-l-[3px] px-2 py-2 sm:px-3 motion-safe:transition-colors motion-safe:duration-200 ${notificationSurface(item.unread)}`}>
     <Link href={item.href} prefetch={false} onClick={open}
       className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 rounded-lg py-0.5 focus-visible:outline-focus">

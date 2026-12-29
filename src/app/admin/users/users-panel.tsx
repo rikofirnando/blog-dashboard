@@ -1,6 +1,8 @@
 "use client";
 
 import { SingleSelect } from "@/components/ui/single-select";
+import { LoadingRegion } from "../ui/loading-region";
+import { FormModalSkeleton, StatCardsSkeleton } from "../ui/skeleton";
 import { useEffect, useState, type FormEvent } from "react";
 import { permissionCatalog, permissionGroups, rolePresets, type Permission } from "@/lib/permissions";
 import { approvalPresets } from "@/lib/modern-auth";
@@ -88,7 +90,7 @@ export function UsersPanel({ actor, dummyEnabled }: { actor: Actor; dummyEnabled
   const [roleFilter, setRoleFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [simulation, setSimulation] = useState<{ account: Account; result: Result }>();
-  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [accounts, setAccounts] = useState<Account[]>();
   const [selected, setSelected] = useState<string>();
   const [details, setDetails] = useState<Details>();
   const [error, setError] = useState("");
@@ -96,13 +98,13 @@ export function UsersPanel({ actor, dummyEnabled }: { actor: Actor; dummyEnabled
   const [link, setLink] = useState("");
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
-  const account = accounts.find((user) => user.id === selected);
+  const account = accounts?.find((user) => user.id === selected);
 
   useEffect(() => {
     const active = { value: true };
     request<Account[]>("/api/admin/users")
       .then((list) => { if (active.value) setAccounts(list); })
-      .catch((error) => { if (active.value) setError(error.message); });
+      .catch((error) => { if (active.value) { setAccounts([]); setError(error.message); } });
     return () => { active.value = false; };
   }, []);
 
@@ -161,9 +163,9 @@ export function UsersPanel({ actor, dummyEnabled }: { actor: Actor; dummyEnabled
     });
   }
 
-  const visible = accounts.filter((user) => user.isDummy === (tab === "dummy") && (!roleFilter || accountRole(user) === roleFilter)
+  const visible = (accounts ?? []).filter((user) => user.isDummy === (tab === "dummy") && (!roleFilter || accountRole(user) === roleFilter)
     && (!statusFilter || accountStatus(user) === statusFilter));
-  const totals = accounts.filter((user) => user.isDummy === (tab === "dummy"));
+  const totals = (accounts ?? []).filter((user) => user.isDummy === (tab === "dummy"));
   function switchTab(next: typeof tab) {
     setTab(next);
     setSelected(undefined);
@@ -172,6 +174,9 @@ export function UsersPanel({ actor, dummyEnabled }: { actor: Actor; dummyEnabled
     setLink("");
   }
 
+  if (!accounts) return <LoadingRegion testId="users-accounts-loading"><div className="space-y-4">
+    <StatCardsSkeleton /><FormModalSkeleton /><FormModalSkeleton />
+  </div></LoadingRegion>;
   return <div className="space-y-5">
     {confirmation}
     <div className="flex flex-wrap gap-2">

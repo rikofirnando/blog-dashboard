@@ -7,6 +7,8 @@ import { useEffect, useRef, useState, useTransition, type ReactNode } from "reac
 import { createPortal } from "react-dom";
 import { useDashboardEnglish } from "../language";
 import { Action } from "./controls";
+import { LoadingRegion } from "./loading-region";
+import { Skeleton } from "./skeleton";
 
 export function PanelDialog({ trigger, title, description, dirty, drawer, children, testId }: {
   trigger: ReactNode; title: string; description: string; dirty?: boolean; drawer?: boolean; children: ReactNode; testId: string;
@@ -70,26 +72,13 @@ export function LoadState({ loading, refreshing, error, retry, empty, action, sk
   action?: ReactNode; skeleton?: ReactNode; children?: ReactNode;
 }) {
   const en = useDashboardEnglish();
-  if (loading) return <div role="status" aria-busy="true"><span className="sr-only">{en ? "Loading" : "Memuat"}</span>
-    {skeleton ?? <div className="h-12 rounded-control bg-ui-surface-2 motion-safe:animate-pulse" />}</div>;
+  if (loading) return <LoadingRegion>{skeleton ?? <Skeleton className="h-12" />}</LoadingRegion>;
   if (error) return <div role="alert" className="grid justify-items-start gap-2 p-2">{error}
     {retry && <Action variant="secondary" onClick={retry}>{en ? "Try again" : "Coba lagi"}</Action>}</div>;
   if (empty) return <div role="status" className="grid justify-items-start gap-2 p-2">{empty}{action}</div>;
   if (!refreshing) return children;
   return <div aria-busy="true" className="relative"><LoaderCircle className="absolute right-2 top-2 size-4 motion-safe:animate-spin" />
     <div className="opacity-60">{children}</div></div>;
-}
-
-export function CollectionLoading({ page, grid }: { page: string; grid?: boolean }) {
-  return <div data-testid={page + "-data-loading"}>
-    <LoadState loading skeleton={<div aria-hidden="true" className={grid
-      ? "grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
-      : "divide-y divide-rule rounded-panel border border-rule bg-card"}>
-      {[1, 2, 3, 4].map(row => <div key={row} className={grid ? "aspect-[4/3] rounded-panel bg-ui-surface-2 motion-safe:animate-pulse" : "p-4"}>
-        {!grid && <div className="h-4 w-2/3 rounded bg-ui-surface-2 motion-safe:animate-pulse" />}
-      </div>)}
-    </div>} />
-  </div>;
 }
 
 export function CollectionError({ page, message, englishMessage, reload }: {

@@ -1,5 +1,6 @@
 "use client";
 
+import { SkeletonText } from "../ui/skeleton";
 import { useEffect, useState } from "react";
 
 export function PdfPreview({ url, name, en }: { url: string; name: string; en: boolean }) {
@@ -32,8 +33,11 @@ export function PdfPreview({ url, name, en }: { url: string; name: string; en: b
 
   return <div className="relative h-[55dvh] min-w-0 overflow-hidden rounded-panel border border-rule bg-paper lg:h-full"
     aria-busy={loading}>
-    {loading && <div role="status" className="pointer-events-none absolute inset-0 grid place-items-center bg-paper text-sm text-muted motion-safe:animate-pulse">
-      {en ? "Loading PDF…" : "Memuat PDF…"}
+    {loading && <div role="status" className="pointer-events-none absolute inset-0 z-10 grid place-items-center bg-paper p-4">
+      <span className="sr-only">{en ? "Loading PDF…" : "Memuat PDF…"}</span>
+      <div aria-hidden="true" className="w-full max-w-sm space-y-6 rounded-panel border border-rule bg-card p-6">
+        <SkeletonText lines={4} /><SkeletonText lines={6} />
+      </div>
     </div>}
     {(state === "loading" || state === "ready") && <iframe
       data-testid="media-pdf-preview"

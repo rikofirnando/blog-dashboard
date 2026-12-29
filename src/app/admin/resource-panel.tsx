@@ -239,7 +239,7 @@ export function ResourcePanel({ kind, initial }: { kind: Kind; initial: Resource
   const featured = t("Unggulan|Featured");
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
+      <div data-tour={kind + "-actions"} className="flex flex-wrap items-center gap-2">
         <Button data-testid={kind + "-add-button"} disabled={busy} onClick={() => start()}>
           + {newLabel}
         </Button>
@@ -253,7 +253,7 @@ export function ResourcePanel({ kind, initial }: { kind: Kind; initial: Resource
           {t("Lihat halaman|View page")} ↗
         </a>
       </div>
-      <div className={"grid items-start gap-3 md:grid-cols-2 " + (downloads ? "xl:grid-cols-3" : "xl:grid-cols-4")}>
+      <div data-tour={kind + "-filters"} className={"grid items-start gap-3 md:grid-cols-2 " + (downloads ? "xl:grid-cols-3" : "xl:grid-cols-4")}>
         <input
           className="ui-field h-10 !py-0 text-sm leading-normal max-md:h-11"
           type="search"
@@ -292,7 +292,7 @@ export function ResourcePanel({ kind, initial }: { kind: Kind; initial: Resource
         action={rows.length ? <Button variant="outline" onClick={() => { search(""); filter({}); }}>{t("Reset filter|Reset filters")}</Button>
           : <Button disabled={busy} onClick={() => start()}>{newLabel}</Button>} /></Card>}
       {filtered && !downloads && <p className="text-sm text-muted">{t("Reset filter untuk mengubah urutan.|Reset filters to change the order.")}</p>}
-      {!!visible.length && <CollectionTable label={downloads ? t("Daftar unduhan|Downloads") : t("Daftar interview|Interview questions")}>
+      {!!visible.length && <CollectionTable data-tour={kind + "-table"} label={downloads ? t("Daftar unduhan|Downloads") : t("Daftar interview|Interview questions")}>
         <caption className="sr-only">{downloads ? t("Daftar unduhan|Downloads") : t("Daftar interview|Interview questions")}</caption>
         <thead><tr>
           <th scope="col">{downloads ? t("Judul|Title") : t("Pertanyaan|Question")}</th>

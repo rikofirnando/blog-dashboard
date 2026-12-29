@@ -12,7 +12,9 @@ import { BulkActionBar, bulkButtonClass, collectionToolbarButton, collectionTool
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/dialog";
 import { dashboardNumber } from "@/lib/dashboard-format";
-import { CollectionError, CollectionLoading, LoadState } from "../ui/feedback";
+import { LoadingRegion } from "../ui/loading-region";
+import { MediaGridSkeleton, TableSkeleton } from "../ui/skeleton";
+import { CollectionError, LoadState } from "../ui/feedback";
 import { SegmentedTabs, TabPanel } from "../ui/animated-tabs";
 import { CollectionTable, FilterChips } from "../ui/list";
 import { useDashboardEnglish } from "../language";
@@ -136,7 +138,7 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
   const [hidden, setHidden] = useState<string[]>([]);
   const [page, setPage] = useState(1);
   const [refresh, reload] = useState(0);
-  const [result, setResult] = useState<{ key: string; items: LibraryItem[]; total: number; error?: string }>();
+  const [result, setResult] = useState<{ key: string; query: string; items: LibraryItem[]; total: number; error?: string }>();
   const [trash, setTrash] = useState(false);
   const [view, setView] = useState<"grid" | "list">("grid");
   const [selected, setSelected] = useState<string[]>([]);
@@ -156,7 +158,8 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
   if (kind) filter.set("kind", kind);
   const query = filter.toString();
   const key = refresh + ":" + query;
-  const current = result?.key === key ? result : undefined;
+  const current = result?.query === query && (result.key === key || !result.error) ? result : undefined;
+  const refreshing = !!current && current.key !== key;
   const items = current?.items.filter(({ id }) => !hidden.includes(id)) ?? [];
 
   useEffect(() => {
@@ -167,13 +170,13 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
         if (!response.ok) throw new Error("Daftar media gagal dimuat.");
         const items = await response.json() as LibraryItem[];
         if (!controller.signal.aborted) {
-          setResult({ key, items, total: Number(response.headers.get("X-Total-Count") ?? items.length) });
+          setResult({ key, query, items, total: Number(response.headers.get("X-Total-Count") ?? items.length) });
           const totals = JSON.parse(response.headers.get("X-Media-Totals") ?? "[]") as Summary;
           if (trash) setTrashCount(totals.reduce((sum, entry) => sum + entry.count, 0));
           else setSummary(totals);
         }
       } catch (error) {
-        if (!controller.signal.aborted) setResult({ key, items: [], total: 0, error: (error as Error).message });
+        if (!controller.signal.aborted) setResult({ key, query, items: [], total: 0, error: (error as Error).message });
       }
     }, 180);
     return () => { controller.abort(); clearTimeout(timer); };
@@ -392,7 +395,7 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
   }
 
   return <div className="min-w-0 space-y-4">
-    <SegmentedTabs group="media-kind" label={en ? "Media type" : "Jenis media"} value={activeTab} disabled={locked}
+    <SegmentedTabs data-tour="media-tabs" group="media-kind" label={en ? "Media type" : "Jenis media"} value={activeTab} disabled={locked}
       items={[...tabs.map(([id, label, icon]) => {
         const totals = summary.filter((entry) => !id || entry.kind === id);
         const count = totals.reduce((sum, entry) => sum + entry.count, 0);
@@ -409,8 +412,8 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
         icon: Trash2, label: en ? "Trash" : "Sampah",
         onSelect: () => selectTab("trash"),
       }] : [])]} />
-    <TabPanel group="media-kind" value={activeTab} transitionKey={`${trash}:${kind}`} ready={!!current}>
-    <div className="flex flex-wrap items-center justify-between gap-3">
+    <TabPanel group="media-kind" value={activeTab} transitionKey={`${trash}:${kind}`} ready={!!current} busy={refreshing || undefined}>
+    <div data-tour="media-toolbar" className="flex flex-wrap items-center justify-between gap-3">
       <label className="relative min-w-0 max-w-sm flex-1 basis-48">
         <span className="sr-only">{en ? "Search media" : "Cari media"}</span>
         <Search size={16} aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
@@ -447,7 +450,7 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
         <SortMenu value={sort} options={mediaSortOptions} disabled={locked} onChange={(value) => {
           setSort(value); setPage(1); resetSelection();
         }} />
-        {upload && !trash && <Button className={collectionToolbarButton} disabled={locked || progress !== undefined} onClick={() => { setError(""); setUploadOpen(true); }}>
+        {upload && !trash && <Button data-tour="media-upload" className={collectionToolbarButton} disabled={locked || progress !== undefined} onClick={() => { setError(""); setUploadOpen(true); }}>
           <Icon name="plus" />{en ? "Upload media" : "Unggah media"}
         </Button>}
       </div>
@@ -455,7 +458,7 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
     {!trash && orphan && <FilterChips filters={[{ id: "orphan", label: orphanLabel }]}
       remove={() => { setOrphan(false); setPage(1); resetSelection(); }} reset={clearFilters} />}
     {error && !detail && !uploadOpen && <p role="alert" className="break-words text-[var(--ui-danger)]">{error}</p>}
-    <BulkActionBar testId="media-bulk-bar" count={Math.max(0, (current?.total ?? 0) - hidden.length)}>
+    <BulkActionBar data-tour="media-bulk" testId="media-bulk-bar" count={Math.max(0, (current?.total ?? 0) - hidden.length)}>
       {remove && <>
         {(view === "grid" || trash) && <GridSelectAll>{selectAll}</GridSelectAll>}
         {!trash && selectByType}
@@ -473,7 +476,7 @@ export function Library({ upload, remove, superAdmin, actorId, initialUpload }:
     {message && <p role="status">{message}</p>}
     {confirmation}
     {removal.toast}
-    {!current ? <CollectionLoading page="media" grid={view === "grid"} />
+    {!current ? <LoadingRegion testId="media-data-loading">{view === "grid" ? <MediaGridSkeleton /> : <TableSkeleton cols={8} />}</LoadingRegion>
       : current.error ? <CollectionError page="media" message="Daftar media gagal dimuat."
         englishMessage="Could not load media." reload={() => reload(value => value + 1)} />
       : !items.length ? <div className="rounded-panel border border-rule bg-card p-4" data-testid="media-data-empty">

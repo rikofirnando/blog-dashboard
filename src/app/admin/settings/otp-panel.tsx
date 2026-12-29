@@ -66,7 +66,7 @@ export function OtpSettingsPanel({ settings }: { settings: View }) {
     </div>;
   }
 
-  return <section id="otp-delivery" className="space-y-3">
+  return <section data-tour="settings-otp" id="otp-delivery" className="space-y-3">
     <h2 className="font-display text-xl font-bold">Kanal OTP</h2>
     <div className="grid gap-3 xl:grid-cols-3">
       <ChannelCard title="Email SMTP" ready={settings.configured.email}>

@@ -1,3 +1,4 @@
+import { DashboardLoading } from "./ui/dashboard-loading";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Button } from "@/components/ui/button";
@@ -6,7 +7,7 @@ import { Card } from "@/components/ui/surface";
 import { hasManagementPermission, hasPermission, type Actor } from "@/server/auth/session";
 import { dashboard } from "@/server/services/admin-workspace";
 import { dateLabel } from "./client";
-import { OverviewError, OverviewLoading, OverviewText } from "./overview-state";
+import { OverviewError, OverviewText } from "./overview-state";
 import { StatusBadge } from "./status-badge";
 import { PublicationCountdown } from "./publication-countdown";
 import { Workspace, adminActor } from "./workspace";
@@ -40,7 +41,7 @@ const segments = [
 export default async function AdminPage() {
   const actor = await adminActor();
   return <Workspace title="Dashboard">
-    <Suspense fallback={<OverviewLoading page="dashboard" />}>
+    <Suspense fallback={<DashboardLoading bodyOnly page="dashboard" />}>
       <DashboardOverview actor={actor} />
     </Suspense>
   </Workspace>;
@@ -60,13 +61,13 @@ async function DashboardOverview({ actor }: { actor: Actor }) {
         <p className="mt-2 text-sm text-muted">{data.scheduled.length ? "Ada artikel dalam jadwal publikasi." : "Belum ada artikel terjadwal."}
           {data.backup?.run && (data.backup.run.status === "ok" ? " Backup terakhir berhasil." : " Backup terakhir gagal.")}</p>
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div data-tour="dashboard-quick-actions" className="flex flex-wrap gap-2">
         {canWrite && <Button asChild className="min-h-11"><Link href="/admin/posts/new"><Icon name="plus" />Tulis Artikel</Link></Button>}
         {hasPermission(actor, "media:upload") && <Button asChild variant="outline" className="min-h-11"><Link href="/admin/media?upload=true"><Icon name="publish" />Unggah Media</Link></Button>}
         <Button asChild variant="outline" className="min-h-11"><Link href="/" target="_blank" rel="noopener noreferrer">Lihat Blog Publik<Icon name="external" /></Link></Button>
       </div>
     </Card>
-    <section className="space-y-3" aria-labelledby="dashboard-overview-title">
+    <section data-tour="dashboard-kpi" className="space-y-3" aria-labelledby="dashboard-overview-title">
       <h2 id="dashboard-overview-title" className="font-display text-lg font-semibold">
         <OverviewText id="Ringkasan publikasi" en="Publication overview" />
       </h2>
@@ -87,7 +88,7 @@ async function DashboardOverview({ actor }: { actor: Actor }) {
         {data.approvals !== null && <Metric label="Pending Approval User" icon="person" value={data.approvals} href="/admin/users?tab=approval" />}
       </div>
     </section>}
-    <div className="grid gap-4 md:grid-cols-2 [&>section]:min-w-0 [&>section]:p-4 sm:[&>section]:p-5">
+    <div data-tour="dashboard-activity" className="grid gap-4 md:grid-cols-2 [&>section]:min-w-0 [&>section]:p-4 sm:[&>section]:p-5">
       <Card className="space-y-3">
         <h2 className="font-display text-lg font-semibold">Draf Terakhir</h2>
         {data.drafts.length ? <ul className="divide-y divide-rule">{data.drafts.map((post) => <li key={post.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
