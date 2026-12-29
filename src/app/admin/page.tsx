@@ -39,7 +39,7 @@ const segments = [
 
 export default async function AdminPage() {
   const actor = await adminActor();
-  return <Workspace actor={actor} title="Dashboard">
+  return <Workspace title="Dashboard">
     <Suspense fallback={<OverviewLoading page="dashboard" />}>
       <DashboardOverview actor={actor} />
     </Suspense>

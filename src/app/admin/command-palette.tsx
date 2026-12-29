@@ -6,6 +6,7 @@ import { FileText, PenLine, Search, Upload, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { dashboardShortcutKeys } from "./keyboard-shortcuts";
 import { adminNavigation, type AdminAccess } from "./navigation";
 
 type Article = { id: string; title: string; permalink: string };
@@ -36,7 +37,7 @@ export function CommandPalette({ access, english, drawerOpen }: {
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
       if (event.isComposing || event.defaultPrevented || drawerOpen || event.altKey || event.shiftKey ||
-        !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "k" ||
+        !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== dashboardShortcutKeys.search ||
         (event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.closest("[data-rich-editor], .editor-text, textarea, [role=textbox]"))) ||
         document.querySelector('[role="dialog"][data-state="open"]')) return;
       event.preventDefault();

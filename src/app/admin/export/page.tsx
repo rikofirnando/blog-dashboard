@@ -23,7 +23,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     return "?" + params;
   };
 
-  return <Workspace actor={actor} title="Export">
+  return <Workspace title="Export">
     <ExportPanel key={JSON.stringify(filters)} filters={filters} total={total} firstIndex={firstIndex}
       categories={categories.flatMap((row) => "name" in row ? [{ id: row.id, name: row.name }] : [])}
       rows={posts.map(({ id, title, permalink, status, categoryId, language, updatedAt }) =>

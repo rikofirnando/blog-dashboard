@@ -13,7 +13,7 @@ export default async function NotificationsPage({ searchParams }: {
   // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
   const data = await readNotifications(actor, filters, true, now);
-  return <Workspace actor={actor} title="Notifikasi">
+  return <Workspace title="Notifikasi">
     <div className="w-full min-w-0 max-w-5xl">
       <NotificationList now={now} filters={filters} missing={params.missing === "true"} items={data.items.map((item) => ({
         ...item, airingAt: item.airingAt?.toISOString() ?? null, createdAt: item.createdAt.toISOString(),

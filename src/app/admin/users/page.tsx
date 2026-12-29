@@ -27,7 +27,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
     { id: "accounts", label: "Daftar Pengguna Aktif" },
     ...(admin ? [{ id: "security", label: "Aturan Registrasi & Keamanan" }] : []),
   ];
-  return <Workspace actor={actor} title="Pengguna">
+  return <Workspace title="Pengguna">
     <div className="space-y-5">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {(admin ? [["Menunggu persetujuan", pending]] : []).concat([

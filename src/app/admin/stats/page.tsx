@@ -20,7 +20,7 @@ const calendar = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeZon
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const [actor, params] = await Promise.all([adminActor(), searchParams]);
   const filter = statsFilter.safeParse(params).data ?? {};
-  return <Workspace actor={actor} title="Stats">
+  return <Workspace title="Stats">
     <Suspense fallback={<OverviewLoading page="stats" />}>
       <StatsOverview actor={actor} filter={filter} />
     </Suspense>

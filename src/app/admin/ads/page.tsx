@@ -13,7 +13,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ f
   const { focus, page } = inboxQuery.catch({ page: 1 }).parse(params);
   const view = focus || params.tab === "requests" ? "requests" : params.tab === "slots" ? "slots" : "banner";
   const [workspace, requests] = await Promise.all([adsWorkspace(), inboxEntries("ad_request", page, focus)]);
-  return <Workspace actor={actor} title="Iklan">
+  return <Workspace title="Iklan">
     <AdsPanel {...workspace} requests={requests} view={view} requestPage={page} focus={focus} canUpload={hasPermission(actor, "media:upload")} />
   </Workspace>;
 }

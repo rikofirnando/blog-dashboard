@@ -1,11 +1,11 @@
 "use client";
 
 import * as Dialog from "@radix-ui/react-dialog";
-import { CheckCheck, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
+import { CheckCheck, Keyboard, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { ToastRegion, LoadState } from "./ui/feedback";
+import { ToastRegion, LoadState, Tooltip } from "./ui/feedback";
 import { Action } from "./ui/controls";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -15,6 +15,7 @@ import { request } from "./client";
 import { DataPopup } from "./data-controls";
 import { AdminNavigation, adminNavigation, isAdminLocation, type AdminAccess } from "./navigation";
 import { CommandPalette } from "./command-palette";
+import { KeyboardShortcuts, dashboardShortcutKeys } from "./keyboard-shortcuts";
 import { NotificationItem, notificationIconButton } from "./notifications/item";
 import { EditProfileModal, type EditableProfile } from "./profile/edit-modal";
 import { useNotifications } from "./notifications/state";
@@ -67,11 +68,16 @@ function getCompact() {
   return mode === "compact" || (!mode && window.matchMedia("(max-width: 1279px)").matches);
 }
 
-export function DashboardHeader({ user, access, title, actions, children }: {
+export function DashboardShell(props: Parameters<typeof DashboardHeader>[0]) {
+  const path = usePathname();
+  if (["/admin/login", "/admin/invite", "/admin/reset-password"].includes(path)) return props.children;
+  return <DashboardHeader {...props} />;
+}
+
+function DashboardHeader({ user, access, children }: {
   user: EditableProfile & { email: string };
   access: AdminAccess;
-  title: string;
-  actions?: ReactNode; children: ReactNode;
+  children: ReactNode;
 }) {
   const router = useRouter();
   const path = usePathname();
@@ -91,6 +97,30 @@ export function DashboardHeader({ user, access, title, actions, children }: {
     return () => observer.disconnect();
   }, []);
   const [drawer, setDrawer] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const shortcutFocus = useRef<HTMLElement | null>(null);
+  const drawerButton = useRef<HTMLButtonElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function showHelp(event: KeyboardEvent) {
+      const target = event.target;
+      if (event.key !== dashboardShortcutKeys.help || event.defaultPrevented || event.isComposing || event.repeat ||
+        event.ctrlKey || event.metaKey || event.altKey ||
+        !(target instanceof HTMLElement) || target.isContentEditable ||
+        target.closest("input, textarea, select, [role=textbox], [role=combobox]") ||
+        document.querySelector('[role="dialog"][data-state="open"]:not(.dashboard-mobile-sidebar)')) return;
+      event.preventDefault();
+      document.querySelectorAll<HTMLElement>("[popover]:popover-open").forEach(panel => panel.hidePopover());
+      const focused = document.activeElement;
+      shortcutFocus.current = drawer ? drawerButton.current : focused instanceof HTMLElement ? focused : null;
+      setDrawer(false);
+      setShortcutsOpen(true);
+    }
+    document.addEventListener("keydown", showHelp);
+    return () => document.removeEventListener("keydown", showHelp);
+  }, [drawer]);
+
   useEffect(() => {
     const desktop = window.matchMedia("(min-width: 1024px)");
     const closeDrawer = () => { if (desktop.matches) setDrawer(false); };
@@ -108,6 +138,7 @@ export function DashboardHeader({ user, access, title, actions, children }: {
   const profile = english ? "Profile" : "Profil";
   const language = english ? "Language" : "Bahasa";
   const signOut = english ? "Sign out" : "Keluar";
+  const shortcutsLabel = english ? "Keyboard shortcuts" : "Pintasan keyboard";
 
   async function logout() {
     setLoggingOut(true);
@@ -121,31 +152,40 @@ export function DashboardHeader({ user, access, title, actions, children }: {
     }
   }
 
-  const translations: Record<string, readonly [string, string]> = {
-    Unduh: ["Unduhan", "Downloads"], Stats: ["Statistik", "Statistics"],
-    Iklan: ["Iklan", "Ads"], Artikel: ["Artikel", "Articles"], "Trash artikel": ["Sampah artikel", "Trashed articles"],
-    "Pustaka Media": ["Pustaka Media", "Media library"], "Pustaka media": ["Pustaka media", "Media library"],
-    "Profil saya": ["Profil saya", "My profile"], Notifikasi: ["Notifikasi", "Notifications"],
-    Taksonomi: ["Taksonomi", "Taxonomy"], Pengaturan: ["Pengaturan", "Settings"],
-    "Moderasi komentar": ["Moderasi komentar", "Comment moderation"], "Pengaturan situs": ["Pengaturan situs", "Site settings"],
-    Pengguna: ["Pengguna", "Users"], "Editor artikel": ["Editor artikel", "Article editor"], "Tulis artikel": ["Tulis artikel", "Write an article"],
-  };
-  const heading = translations[title]?.[Number(english)] ?? title;
-  const parent = adminNavigation(access).flatMap(({ links }) => links)
-    .find(({ href }) => href !== "/admin" && href !== path && path !== "/dashboard/notifikasi" && isAdminLocation(path, href));
-  const info = descriptions[title]?.[Number(english)];
+  const section = adminNavigation(access).flatMap(({ links }) => links)
+    .find(({ href }) => isAdminLocation(path, href));
+  const editorTitle = path === "/admin/posts/new" ? "Tulis artikel" : path.startsWith("/admin/posts/") ? "Editor artikel" : undefined;
+  const heading = editorTitle ? translations[editorTitle][Number(english)]
+    : section ? (english ? section.en : section.text) : profile;
   const compactLabel = sidebarCompact ? (english ? "Expand sidebar" : "Lebarkan sidebar") : (english ? "Collapse sidebar" : "Ciutkan sidebar");
-  const account = (iconOnly: boolean, onNavigate?: () => void) => <div className="dashboard-sidebar-account">
-    <Link href="/admin/profile" onClick={onNavigate} className="dashboard-nav-link" aria-current={path === "/admin/profile" ? "page" : undefined} title={iconOnly ? profile : undefined}>
-      <Avatar name={user.name} url={user.avatarUrl} className="size-7 shrink-0 text-xs" />
-      <span className={iconOnly ? "sr-only" : "truncate"}>{user.name}</span>
-    </Link>
-    <Action variant="ghost" className="dashboard-nav-link w-full" loading={loggingOut} aria-label={iconOnly ? signOut : undefined} title={iconOnly ? signOut : undefined}
+  const account = (iconOnly: boolean, onNavigate?: () => void) => {
+    const logoutButton = <Action variant="ghost" className="dashboard-nav-link w-full min-w-0 shrink" loading={loggingOut} aria-label={iconOnly ? signOut : undefined} title={iconOnly ? signOut : undefined}
       disabled={loggingOut} onClick={() => void logout()}>
       <Icon name="logout" /><span className={iconOnly ? "sr-only" : undefined}>{signOut}</span>
-    </Action>
-    {logoutError && <p role="alert" className="break-words px-2 text-xs">{logoutError}</p>}
-  </div>;
+    </Action>;
+    const shortcutButton = <Tooltip label={`${shortcutsLabel} (${dashboardShortcutKeys.help})`}>
+      <Button variant="ghost" className="dashboard-nav-link dashboard-shortcuts-button" aria-label={shortcutsLabel}
+        aria-haspopup="dialog" aria-keyshortcuts={dashboardShortcutKeys.help}
+        data-testid={onNavigate ? "admin-drawer-shortcuts-button" : "admin-sidebar-shortcuts-button"}
+        onClick={event => {
+          shortcutFocus.current = onNavigate ? drawerButton.current : event.currentTarget;
+          onNavigate?.();
+          setShortcutsOpen(true);
+        }}>
+        <Keyboard aria-hidden="true" size={18} />
+      </Button>
+    </Tooltip>;
+    return <div className="dashboard-sidebar-account">
+      <Link href="/admin/profile" onClick={onNavigate} className="dashboard-nav-link" aria-current={path === "/admin/profile" ? "page" : undefined} title={iconOnly ? profile : undefined}>
+        <Avatar name={user.name} url={user.avatarUrl} className="size-7 shrink-0 text-xs" />
+        <span className={iconOnly ? "sr-only" : "truncate"}>{user.name}</span>
+      </Link>
+      <div className="dashboard-sidebar-account-actions">
+        {iconOnly ? <>{shortcutButton}{logoutButton}</> : <>{logoutButton}{shortcutButton}</>}
+      </div>
+      {logoutError && <p role="alert" className="break-words px-2 text-xs">{logoutError}</p>}
+    </div>;
+  };
 
   return <div lang={english ? "en" : "id"} className="dashboard-workspace" data-compact={sidebarCompact || undefined}
     data-resizing={resizing || undefined} onTransitionEnd={event => {
@@ -174,12 +214,15 @@ export function DashboardHeader({ user, access, title, actions, children }: {
       <header className="dashboard-topbar" data-scrolled={scrolled || undefined}>
         <Dialog.Root open={drawer} onOpenChange={setDrawer}>
           <Dialog.Trigger asChild>
-            <Button variant="ghost" aria-label={english ? "Open navigation" : "Buka navigasi"}
+            <Button ref={drawerButton} variant="ghost" aria-label={english ? "Open navigation" : "Buka navigasi"}
               title={english ? "Open navigation" : "Buka navigasi"} data-testid="admin-sidebar-open-button" className={control + " lg:hidden"}><Icon name="menu" /></Button>
           </Dialog.Trigger>
           <Dialog.Portal>
             <Dialog.Overlay className="dashboard-overlay lg:hidden" />
-            <Dialog.Content className="dashboard-sidebar dashboard-mobile-sidebar lg:hidden">
+            <Dialog.Content className="dashboard-sidebar dashboard-mobile-sidebar lg:hidden"
+              onCloseAutoFocus={event => {
+                if (document.querySelector('.dashboard-shortcuts-panel[data-state="open"]')) event.preventDefault();
+              }}>
               <div className="dashboard-sidebar-heading">
                 <Dialog.Title className="dashboard-brand">Blog Dashboard</Dialog.Title>
                 <Dialog.Close asChild><Button variant="ghost" aria-label={english ? "Close navigation" : "Tutup navigasi"}
@@ -195,7 +238,7 @@ export function DashboardHeader({ user, access, title, actions, children }: {
         </Dialog.Root>
         <nav aria-label={english ? "Breadcrumb" : "Jejak navigasi"} className="dashboard-breadcrumb">
           {path !== "/admin" && <Link href="/admin">Dashboard</Link>}
-          {parent && <><span aria-hidden>/</span><Link href={parent.href}>{english ? parent.en : parent.text}</Link></>}
+          {editorTitle && section && <><span aria-hidden>/</span><Link href={section.href}>{english ? section.en : section.text}</Link></>}
           {path !== "/admin" && <span aria-hidden>/</span>}
           <span aria-current="page" className="truncate">{heading}</span>
         </nav>
@@ -277,23 +320,46 @@ export function DashboardHeader({ user, access, title, actions, children }: {
         </>}</DataPopup>
         </div>
       </header>
-      <div id="admin-main-content" tabIndex={-1} className="dashboard-content">
-        <div className="dashboard-page-heading">
-          <div className="flex min-w-0 items-center gap-2">
-            <h1 className="font-display font-bold tracking-tight">{heading}</h1>
-            {info && <DataPopup label={title === "Notifikasi" ? (english ? "About the Notifications page" : "Informasi halaman Notifikasi") : (english ? "About this page" : "Informasi halaman")} tooltip={info}
-              testId={title === "Notifikasi" ? "notifications-info-button" : undefined}
-              triggerClass={control + " shrink-0 text-accent"} triggerContent={<Icon name="info" />}>{() => <p>{info}</p>}</DataPopup>}
-          </div>
-          {actions && <div className="flex flex-wrap gap-3">{actions}</div>}
-        </div>
+      <div ref={content} id="admin-main-content" tabIndex={-1} className="dashboard-content">
         {children}
       </div>
     </div>
+    <KeyboardShortcuts english={english} editor={!!editorTitle} open={shortcutsOpen} onOpenChange={setShortcutsOpen}
+      restoreFocus={() => {
+        const previous = shortcutFocus.current;
+        const target = previous?.isConnected && previous !== document.body && previous.getClientRects().length
+          ? previous : content.current;
+        target?.focus({ preventScroll: true });
+      }} />
     <ToastRegion />
     {editing && <EditProfileModal user={user} close={() => {
       setEditing(false);
       requestAnimationFrame(() => profileFocus.current?.focus());
     }} />}
+  </div>;
+}
+
+const translations: Record<string, readonly [string, string]> = {
+  Unduh: ["Unduhan", "Downloads"], Stats: ["Statistik", "Statistics"],
+  Iklan: ["Iklan", "Ads"], Artikel: ["Artikel", "Articles"], "Trash artikel": ["Sampah artikel", "Trashed articles"],
+  "Pustaka Media": ["Pustaka Media", "Media library"], "Pustaka media": ["Pustaka media", "Media library"],
+  "Profil saya": ["Profil saya", "My profile"], Notifikasi: ["Notifikasi", "Notifications"],
+  Taksonomi: ["Taksonomi", "Taxonomy"], Pengaturan: ["Pengaturan", "Settings"],
+  "Moderasi komentar": ["Moderasi komentar", "Comment moderation"], "Pengaturan situs": ["Pengaturan situs", "Site settings"],
+  Pengguna: ["Pengguna", "Users"], "Editor artikel": ["Editor artikel", "Article editor"], "Tulis artikel": ["Tulis artikel", "Write an article"],
+};
+
+export function DashboardPageHeading({ title, actions }: { title: string; actions?: ReactNode }) {
+  const english = useDashboardEnglish();
+  const heading = translations[title]?.[Number(english)] ?? title;
+  const info = descriptions[title]?.[Number(english)];
+  return <div className="dashboard-page-heading">
+    <div className="flex min-w-0 items-center gap-2">
+      <h1 className="font-display font-bold tracking-tight">{heading}</h1>
+      {info && <DataPopup label={title === "Notifikasi" ? (english ? "About the Notifications page" : "Informasi halaman Notifikasi") : (english ? "About this page" : "Informasi halaman")} tooltip={info}
+        testId={title === "Notifikasi" ? "notifications-info-button" : undefined}
+        triggerClass={control + " shrink-0 text-accent"} triggerContent={<Icon name="info" />}>{() => <p>{info}</p>}</DataPopup>}
+    </div>
+    {actions && <div className="flex flex-wrap gap-3">{actions}</div>}
   </div>;
 }

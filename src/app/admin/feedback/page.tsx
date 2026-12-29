@@ -9,5 +9,5 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ f
   if (!canManageFeedback(actor)) notFound();
   const { focus, page } = inboxQuery.catch({ page: 1 }).parse(await searchParams);
   const inbox = await inboxEntries("feedback", page, focus);
-  return <Workspace actor={actor} title="Feedback"><SubmissionInbox inbox={inbox} page={page} focus={focus} /></Workspace>;
+  return <Workspace title="Feedback"><SubmissionInbox inbox={inbox} page={page} focus={focus} /></Workspace>;
 }

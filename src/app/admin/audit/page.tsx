@@ -6,11 +6,11 @@ import { dateLabel } from "../client";
 import { adminActor, Workspace } from "../workspace";
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
-  const actor = await adminActor("super");
+  await adminActor("super");
   const value = Number((await searchParams).page);
   const page = Number.isInteger(value) && value > 0 && value <= 10_000 ? value : 1;
   const logs = await readAudit(page);
-  return <Workspace actor={actor} title="Audit log">
+  return <Workspace title="Audit log">
     <Table><thead><tr><th>Waktu</th><th>Aktor</th><th>Aksi</th><th>Target</th><th>Detail</th></tr></thead>
       <tbody>{logs.map((row) => <tr key={row.id}>
         <td className="whitespace-nowrap">{dateLabel(row.createdAt.toISOString())}</td>

@@ -1,31 +1,41 @@
+import { cache } from "react";
 import { moderationTotals } from "@/server/services/comments";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
-import { getSession, hasManagementPermission, hasPermission, readSessionCookie, type Actor } from "@/server/auth/session";
+import { getSession, hasManagementPermission, hasPermission, readSessionCookie } from "@/server/auth/session";
 import type { Permission } from "@/lib/permissions";
 import { canManageFeedback, unreadSubmissions } from "@/server/services/public-submissions";
 import { unreadNotifications } from "@/server/services/dashboard-notifications";
 import { profileDetails } from "@/server/services/profile";
-import { DashboardHeader } from "./header";
+import { DashboardPageHeading, DashboardShell } from "./header";
 import { NotificationProvider } from "./notifications/state";
 
 export async function adminToken() {
   return readSessionCookie(await headers());
 }
 
+const currentActor = cache(async () => getSession(await adminToken()));
+
 export async function adminActor(permission?: Permission | "super") {
-  const actor = await getSession(await adminToken());
+  const actor = await currentActor();
   if (!actor) redirect("/admin/login");
   if (permission && !(permission === "super" ? actor.isSuperAdmin : hasPermission(actor, permission))) notFound();
   return actor;
 }
 
-export async function Workspace({ actor, title, actions, children }:
-  { actor: Actor; title: string; actions?: React.ReactNode; children: React.ReactNode }) {
+export function Workspace({ title, actions, children }: {
+  title: string; actions?: React.ReactNode; children: React.ReactNode;
+}) {
+  return <><DashboardPageHeading title={title} actions={actions} />{children}</>;
+}
+
+export async function AdminWorkspace({ children }: { children: React.ReactNode }) {
+  const actor = await currentActor();
+  if (!actor) return children;
   const feedback = canManageFeedback(actor);
   const comments = hasPermission(actor, "comment:moderate");
   const [profile, feedbackCount, notificationCount, totals] = await Promise.all([profileDetails(actor.id), feedback ? unreadSubmissions("feedback") : 0, unreadNotifications(actor), comments ? moderationTotals() : []]);
-  if (!profile) notFound();
+  if (!profile) return children;
   const access = {
     feedback, feedbackCount, notificationCount,
     createPost: hasPermission(actor, "post:create"),
@@ -40,7 +50,7 @@ export async function Workspace({ actor, title, actions, children }:
     canImport: hasPermission(actor, "notion:import"),
   };
   return <NotificationProvider key={actor.id} initialUnread={notificationCount}>
-    <DashboardHeader user={{ ...profile, name: actor.name, email: actor.email }}
-      access={access} title={title} actions={actions}>{children}</DashboardHeader>
+    <DashboardShell user={{ ...profile, name: actor.name, email: actor.email }}
+      access={access}>{children}</DashboardShell>
   </NotificationProvider>;
 }

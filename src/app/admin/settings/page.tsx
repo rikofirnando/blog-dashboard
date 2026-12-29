@@ -18,7 +18,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
   const state = await searchParams;
   const [info, delivery, otp, practice] = await Promise.all([getSiteProfile(), submissionDeliverySettings(),
     actor.isSuperAdmin ? otpSettingsView(await adminToken()) : null, actor.isSuperAdmin ? readPracticeSettings() : null]);
-  return <Workspace actor={actor} title="Pengaturan">
+  return <Workspace title="Pengaturan">
     <Card><form action={saveSettings} className="space-y-4">
       <h2 className="font-display text-xl font-bold">Identitas blog</h2>
       <label className="block">Judul situs<input className={field} name="title" defaultValue={info.title} required maxLength={100} /></label>

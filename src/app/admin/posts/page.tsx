@@ -26,7 +26,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const parsed = postListInput.safeParse({ ...params, page: 1, limit: PAGE_SIZE });
   const filter = parsed.success ? parsed.data : postListInput.parse({});
   const view = params.view === "grid" ? "grid" : "list";
-  return <Workspace actor={actor} title={filter.trash === "true" ? "Sampah artikel" : "Artikel"}>
+  return <Workspace title={filter.trash === "true" ? "Sampah artikel" : "Artikel"}>
     <Suspense fallback={<CollectionLoading page="posts" grid={view === "grid"} />}>
       <ArticleCollection actor={actor} params={params} filter={filter} view={view} />
     </Suspense>

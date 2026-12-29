@@ -10,7 +10,7 @@ import { TaxonomyPanel, TaxonomyTabs } from "./panel";
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const actor = await adminActor();
   const { tab, q, sort } = taxonomyWorkspaceQuery.parse(await searchParams);
-  return <Workspace actor={actor} title="Taksonomi">
+  return <Workspace title="Taksonomi">
     <Suspense fallback={<CollectionLoading page="taxonomy" />}>
       <TaxonomyCollection actor={actor} tab={tab} q={q} sort={sort} />
     </Suspense>

@@ -183,8 +183,9 @@ Urutan vertikal ini sama di semua halaman.
 
 - **Perbaiki bug:** latarnya terputus di halaman panjang. Gunakan `position: sticky; top: 0; height: 100dvh`. Daftar menu scroll sendiri, profil dan Keluar menempel di bawah.
 - Lebar 248px, bisa diciutkan ke 72px (ikon + tooltip). Pilihan disimpan di `localStorage` dengan `try/catch`, tanpa kedip saat muat.
-- Item 40px. Aktif: latar `--ui-nav-active`, teks putih, `aria-current="page"`.
-- Grup bisa dilipat; grup berisi halaman aktif selalu terbuka. Menu mengikuti permission yang ada.
+- Item 40px. Satu indikator `--ui-nav-active` mengikuti posisi item aktif di dalam area scroll; teks putih dan `aria-current="page"` tetap pada tautannya.
+- Grup tujuan terbuka saat navigasi. Jika grup aktif dilipat manual, indikator memudar sampai grup dibuka kembali. Menu mengikuti permission yang ada.
+- Tombol Pintasan keyboard ada di samping Keluar (di atasnya saat diciutkan). `?` membuka panduan di luar bidang input dan editor; `Esc` menutupnya.
 - Badge hanya untuk yang butuh tindakan (notifikasi, feedback, komentar menunggu). Lebih dari 99 tulis `99+`. Saat diciutkan menjadi titik.
 
 | Grup | Menu dan ikon lucide (tidak boleh kembar) |

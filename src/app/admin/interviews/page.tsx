@@ -3,9 +3,9 @@ import { listResources } from "@/server/services/resources";
 import { ResourcePanel } from "../resource-panel";
 
 export default async function Page() {
-  const actor = await adminActor("taxonomy:manage");
+  await adminActor("taxonomy:manage");
   return (
-    <Workspace actor={actor} title="Interview">
+    <Workspace title="Interview">
       <ResourcePanel kind="interviews" initial={await listResources("interviews", false)} />
     </Workspace>
   );

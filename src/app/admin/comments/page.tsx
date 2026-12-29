@@ -7,12 +7,12 @@ import { Icon } from "@/components/ui/icon";
 import { ModerationPanel } from "./panel";
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ status?: string; page?: string; focus?: string }> }) {
-  const actor = await adminActor("comment:moderate");
+  await adminActor("comment:moderate");
   const parsed = moderationQuery.safeParse(await searchParams);
   const filters = parsed.success ? parsed.data : moderationQuery.parse({});
   const [{ rows, offset, hasNext }, settings, totals] = await Promise.all([moderationList(filters), commentSettings(), moderationTotals()]);
   const counts = Object.fromEntries(totals.map(({ status, total }) => [status, total]));
-  return <Workspace actor={actor} title="Moderasi komentar">
+  return <Workspace title="Moderasi komentar">
     <ModerationPanel summary={<div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
       {([
         ["Total Komentar", totals.reduce((sum, row) => sum + row.total, 0), "comment", "all"],

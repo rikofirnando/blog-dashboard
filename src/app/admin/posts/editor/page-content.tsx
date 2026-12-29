@@ -42,7 +42,7 @@ export async function EditorPage({ id, importId }: { id?: string; importId?: str
     publishedAt: record.publishedAt?.toISOString() ?? null, deletedAt: record.deletedAt?.toISOString() ?? null,
   } as Saved : undefined;
 
-  return <Workspace actor={actor} title={id ? "Editor artikel" : "Tulis artikel"}>
+  return <Workspace title={id ? "Editor artikel" : "Tulis artikel"}>
     {importId && hasPermission(actor, "notion:import") && <p className="text-sm">
       <Link href={"/admin/import#impor-" + importId} className="text-accent underline">Lihat laporan impor Notion</Link>
     </p>}

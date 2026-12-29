@@ -26,7 +26,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
       grants.every((grant) => hasPermission(actor, grant)))?.[0] ?? (actor.permissions.length ? "Peran kustom" : "Pengguna");
   const canEdit = hasPermission(actor, "post:update:own") || hasPermission(actor, "post:update:any");
   const pageHref = (page: number) => `/admin/profile?status=${status}&page=${page}`;
-  return <Workspace actor={actor} title="Profil saya">
+  return <Workspace title="Profil saya">
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(16rem,1fr)_minmax(0,2fr)] lg:grid-rows-[auto_1fr]">
       <ProfileForm role={role} initial={{
         ...profile, createdAt: profile.createdAt.toISOString(), name: actor.name, email: actor.email,

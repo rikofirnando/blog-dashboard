@@ -634,3 +634,63 @@ test("preset Taksonomi mempertahankan data dan menolak nama duplikat", async ({ 
   await form.getByRole("button", { name: "Simpan" }).click();
   await expect(form.getByRole("alert")).toContainText("Duplikat tidak diperbolehkan");
 });
+
+test("indikator sidebar bertahan saat berpindah halaman dan mengikuti grup aktif", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/admin");
+  const nav = page.getByRole("navigation", { name: "Administrasi" });
+  const pill = nav.getByTestId("admin-sidebar-active-indicator");
+  await expect(pill).toHaveCSS("opacity", "1");
+  const originalPill = await pill.elementHandle();
+  for (const [label, href] of [["Taksonomi", "/admin/taxonomy"], ["Iklan", "/admin/ads"], ["Artikel", "/admin/posts"]]) {
+    const link = nav.getByRole("link", { name: label, exact: true });
+    await link.click();
+    await expect(page).toHaveURL(href);
+    await expect(link).toHaveAttribute("aria-current", "page");
+    await expect.poll(async () => Math.abs((await pill.boundingBox())!.y - (await link.boundingBox())!.y)).toBeLessThan(1);
+    expect(await pill.evaluate((element, original) => element === original, originalPill)).toBe(true);
+  }
+
+  await nav.getByTestId("admin-content-toggle").click();
+  await expect(pill).toHaveCSS("opacity", "0");
+  await nav.getByTestId("admin-content-toggle").click();
+  await expect(pill).toHaveCSS("opacity", "1");
+  await page.getByTestId("admin-sidebar-collapse-button").click();
+  const keyboard = await page.getByTestId("admin-sidebar-shortcuts-button").boundingBox();
+  const logout = await page.getByRole("button", { name: "Keluar", exact: true }).boundingBox();
+  expect(keyboard!.y).toBeLessThan(logout!.y);
+});
+
+test("panduan pintasan menghormati input dan bisa dibuka dari drawer", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/admin");
+  const keyboard = page.getByTestId("admin-sidebar-shortcuts-button");
+  const panel = page.getByTestId("admin-keyboard-shortcuts-dialog");
+
+  await keyboard.click();
+  await expect(panel).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(keyboard).toBeFocused();
+
+  await page.keyboard.press("?");
+  await expect(panel).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Control+k");
+  const search = page.getByTestId("admin-command-palette-input");
+  await expect(search).toBeFocused();
+  await search.press("?");
+  await expect(search).toHaveValue("?");
+  await expect(panel).toBeHidden();
+  await search.fill("Taksonomi");
+  await search.press("ArrowDown");
+  await search.press("Enter");
+  await expect(page).toHaveURL("/admin/taxonomy");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByTestId("admin-sidebar-open-button").click();
+  await page.getByTestId("admin-drawer-shortcuts-button").click();
+  await expect(panel).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Blog Dashboard" })).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("admin-sidebar-open-button")).toBeFocused();
+});

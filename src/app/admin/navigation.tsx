@@ -7,7 +7,7 @@ import {
 import { Tooltip } from "./ui/feedback";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 export type AdminAccess = {
   resources: boolean; manage: boolean; settings: boolean; ads: boolean; scheduler: boolean;
@@ -64,16 +64,73 @@ export function AdminNavigation({ access, english, onNavigate, unread, compact =
   access: AdminAccess; english: boolean; onNavigate?: () => void; unread: number; compact?: boolean;
 }) {
   const path = usePathname();
+  const groups = adminNavigation(access);
+  const activeGroupId = groups.find(({ links }) => links.some(({ href }) => isAdminLocation(path, href)))?.id;
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
-  return <nav aria-label={english ? "Administration" : "Administrasi"} className="dashboard-navigation">
-    {adminNavigation(access).map(({ id, label, english: en, links }) => {
-      const activeGroup = links.some(({ href }) => isAdminLocation(path, href));
-      const open = compact || activeGroup || !closed.has(id);
+  const [previousPath, setPreviousPath] = useState(path);
+  if (previousPath !== path) {
+    setPreviousPath(path);
+    if (activeGroupId && closed.has(activeGroupId)) {
+      const next = new Set(closed);
+      next.delete(activeGroupId);
+      setClosed(next);
+    }
+  }
+  const navigation = useRef<HTMLElement>(null);
+  const indicator = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const nav = navigation.current;
+    const pill = indicator.current;
+    if (!nav || !pill) return;
+
+    const active = nav.querySelector<HTMLElement>('[aria-current="page"]');
+    const measure = () => {
+      if (!active?.offsetHeight) {
+        pill.style.opacity = "0";
+        return;
+      }
+      pill.style.transform = `translate3d(0, ${active.offsetTop}px, 0)`;
+      pill.style.height = `${active.offsetHeight}px`;
+      pill.style.opacity = "1";
+      if (!nav.hasAttribute("data-indicator-ready")) {
+        // Commit the initial geometry before enabling transitions.
+        pill.getBoundingClientRect();
+        nav.setAttribute("data-indicator-ready", "");
+      }
+    };
+    measure();
+
+    const scroll = nav.parentElement;
+    if (active?.offsetHeight && scroll) {
+      const { top, bottom } = active.getBoundingClientRect();
+      const viewport = scroll.getBoundingClientRect();
+      if (top < viewport.top || bottom > viewport.bottom) {
+        active.scrollIntoView({ block: "nearest", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+      }
+    }
+
+    const observer = new ResizeObserver(measure);
+    observer.observe(nav);
+    nav.querySelectorAll(".dashboard-nav-group, .dashboard-nav-link").forEach(element => observer.observe(element));
+    let observing = true;
+    void document.fonts.ready.then(() => { if (observing) measure(); });
+    window.addEventListener("resize", measure);
+    return () => {
+      observing = false;
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [path, compact, closed, access, english]);
+
+  return <nav ref={navigation} aria-label={english ? "Administration" : "Administrasi"} className="dashboard-navigation">
+    <div ref={indicator} aria-hidden="true" data-testid={onNavigate ? "admin-drawer-active-indicator" : "admin-sidebar-active-indicator"} className="dashboard-nav-indicator" />
+    {groups.map(({ id, label, english: en, links }) => {
+      const open = compact || !closed.has(id);
       const groupLabel = english ? en : label;
       return <div key={id} className="dashboard-nav-group">
         {!compact && <button type="button" data-testid={`admin-${id}-toggle`} className="dashboard-nav-group-toggle" aria-expanded={open}
-          aria-disabled={activeGroup || undefined} onClick={() => {
-            if (activeGroup) return;
+          onClick={() => {
             setClosed((previous) => {
               const next = new Set(previous);
               if (next.has(id)) next.delete(id);
