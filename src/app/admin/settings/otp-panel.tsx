@@ -1,12 +1,14 @@
 "use client";
 
+import { ChevronDown, LoaderCircle, Mail, MessageCircle, PlugZap, Save, Send, TriangleAlert } from "lucide-react";
 import { SingleSelect } from "@/components/ui/single-select";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/surface";
-import { field, formText, request } from "../client";
+import { formText, request } from "../client";
 import { StatusBadge } from "../status-badge";
+import { settingsButton, settingsField as field, settingsSwitch } from "./styles";
 
 type View = {
   sandboxAvailable: boolean;
@@ -18,29 +20,60 @@ type View = {
 };
 type Channel = keyof View["configured"] | "sandbox";
 
+const channels = {
+  email: { label: "Email", icon: Mail },
+  whatsapp: { label: "WhatsApp", icon: MessageCircle },
+  telegram: { label: "Telegram", icon: Send },
+} as const;
+
+function ChannelStatus({ ready }: { ready: boolean }) {
+  return <StatusBadge tone={ready ? "green" : "gray"}>{ready ? "Terkonfigurasi" : "Belum"}</StatusBadge>;
+}
+
 function ChannelCard({ title, ready, children }: { title: string; ready: boolean; children: ReactNode }) {
-  return <Card className="space-y-3">
-    <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">{title}</h3>
-      <StatusBadge tone={ready ? "green" : "gray"}>{ready ? "Terkonfigurasi" : "Belum"}</StatusBadge>
-    </div>
-    {children}
+  const [open, setOpen] = useState(!ready);
+  return <Card className="!p-5">
+    <details open={open} onToggle={event => setOpen(event.currentTarget.open)}>
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg font-semibold focus-visible:outline-focus [&::-webkit-details-marker]:hidden">
+        <span>{title}</span>
+        <span className="flex shrink-0 items-center gap-2">
+          <ChannelStatus ready={ready} /><ChevronDown size={16} aria-hidden="true" className={open ? "rotate-180" : undefined} />
+        </span>
+      </summary>
+      {children}
+    </details>
   </Card>;
+}
+
+function ChannelFields({ connection, testing, actions, feedback }: { connection: ReactNode; testing: ReactNode; actions: ReactNode; feedback: ReactNode }) {
+  return <div className="mt-4 grid gap-4 border-t border-rule pt-4 md:grid-cols-2">
+    <div className="min-w-0 space-y-4 md:border-r md:border-rule md:pr-4">
+      <h3 className="font-semibold">Koneksi</h3>
+      {connection}
+    </div>
+    <div className="min-w-0 space-y-4 border-t border-rule pt-4 md:border-t-0 md:pt-0">
+      <div><h3 className="font-semibold">Pengujian</h3><p className="mt-1 text-muted">Uji memakai pengaturan yang sudah disimpan.</p></div>
+      {testing}
+      <div className="flex flex-wrap gap-2">{actions}</div>
+    </div>
+    {feedback && <div className="md:col-span-2">{feedback}</div>}
+  </div>;
 }
 
 export function OtpSettingsPanel({ settings }: { settings: View }) {
   const router = useRouter();
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<{ channel: Channel; action: string | null }>();
   const [result, setResult] = useState<{ ok: boolean; message: string; preview?: string; channel: Channel }>();
   const endpoint = "/api/admin/settings/otp";
 
   async function run(event: FormEvent<HTMLFormElement>, channel: Channel) {
     event.preventDefault();
-    if (busy) return;
+    if (pending) return;
     const form = event.currentTarget;
     const data = new FormData(form);
-    const action = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value");
+    const action = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") ?? null;
     const values = Object.fromEntries(data);
-    setBusy(true);
+    setPending({ channel, action });
     setResult(undefined);
     try {
       if (action) {
@@ -55,7 +88,7 @@ export function OtpSettingsPanel({ settings }: { settings: View }) {
     } catch (error) {
       setResult({ ok: false, channel, message: (error as Error).message });
     } finally {
-      setBusy(false);
+      setPending(undefined);
     }
   }
 
@@ -66,61 +99,88 @@ export function OtpSettingsPanel({ settings }: { settings: View }) {
     </div>;
   }
 
-  return <section data-tour="settings-otp" id="otp-delivery" className="space-y-3">
-    <h2 className="font-display text-xl font-bold">Kanal OTP</h2>
-    <div className="grid gap-3 xl:grid-cols-3">
-      <ChannelCard title="Email SMTP" ready={settings.configured.email}>
-        <form className="grid gap-2 text-sm" onSubmit={(event) => void run(event, "email")}>
-          <label>Host SMTP<input className={field} name="host" placeholder="smtp.gmail.com" defaultValue={settings.smtp?.host} /></label>
-          <label>Port<input className={field} name="port" type="number" min={1} max={65535} defaultValue={settings.smtp?.port ?? 587} /></label>
-          <label className="flex items-center gap-2"><input type="checkbox" name="secure" defaultChecked={settings.smtp?.secure} />TLS langsung (465)</label>
-          <label>Alamat pengirim<input className={field} name="from" type="email" defaultValue={settings.smtp?.from} /></label>
-          <label>Nama pengguna<input className={field} name="user" defaultValue={settings.smtp?.user} /></label>
-          <label>Kata sandi SMTP<input className={field} type="password" name="password" autoComplete="new-password" placeholder={settings.smtp?.saved ? "Tersimpan" : undefined} /></label>
-          <details><summary className="cursor-pointer text-accent">Petunjuk SMTP</summary><p className="text-muted">Untuk Gmail, gunakan App Password dan port 465 atau 587. Port 587 memakai STARTTLS. Isian uji memakai pengaturan tersimpan.</p></details>
-          <label>Email tujuan uji<input className={field} name="target" type="email" autoComplete="off" /></label>
-          {feedback("email")}
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit" disabled={busy}>Simpan</Button>
-            <Button type="submit" disabled={busy} variant="outline" value="verify-smtp" formNoValidate>Uji Koneksi</Button>
-            <Button type="submit" disabled={busy} variant="outline" value="send-email" formNoValidate>Kirim Email Uji</Button>
+  function actionButton(channel: Channel, label: string, action?: string, formNoValidate?: boolean) {
+    const Icon = pending?.channel === channel && pending.action === (action ?? null)
+      ? LoaderCircle : !action ? Save : action.startsWith("verify") ? PlugZap : Send;
+    return <Button type="submit" className={settingsButton} variant={action ? "outline" : "default"}
+      value={action} formNoValidate={formNoValidate} disabled={!!pending}>
+      <Icon size={16} aria-hidden="true" className={Icon === LoaderCircle ? "motion-safe:animate-spin" : undefined} />{label}
+    </Button>;
+  }
+
+  return <section data-tour="settings-otp" id="otp-delivery" className="space-y-6">
+    <Card className="space-y-3 !p-5">
+      <h2 className="text-base font-semibold">Status kanal OTP</h2>
+      <ul className="grid gap-3 lg:grid-cols-3">
+        {(Object.keys(channels) as (keyof typeof channels)[]).map(channel => {
+          const { icon: Icon, label } = channels[channel];
+          return <li key={channel} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rule px-3 py-2 text-sm">
+            <span className="inline-flex items-center gap-2 font-medium"><Icon size={16} aria-hidden="true" />{label}</span>
+            <ChannelStatus ready={settings.configured[channel]} />
+          </li>;
+        })}
+      </ul>
+    </Card>
+    <ChannelCard title="Email SMTP" ready={settings.configured.email}>
+      <form className="text-sm" onSubmit={event => void run(event, "email")}>
+        <ChannelFields connection={<>
+          <div className="grid gap-x-4 gap-y-4 sm:grid-cols-2">
+            <label>Host SMTP<input className={field} name="host" placeholder="smtp.gmail.com" defaultValue={settings.smtp?.host} /></label>
+            <label>Port<input className={field} name="port" type="number" min={1} max={65535} defaultValue={settings.smtp?.port ?? 587} /></label>
+            <label>Alamat pengirim<input className={field} name="from" type="email" defaultValue={settings.smtp?.from} /></label>
+            <label>Nama pengguna<input className={field} name="user" defaultValue={settings.smtp?.user} /></label>
           </div>
-        </form>
-      </ChannelCard>
-      <ChannelCard title="WhatsApp Gateway" ready={settings.configured.whatsapp}>
-        <form className="grid gap-2 text-sm" onSubmit={(event) => void run(event, "whatsapp")}>
-          <label>Provider<SingleSelect className="mt-1 block min-w-0" name="provider" defaultValue={settings.whatsapp?.provider ?? "waha"}>
-            <option value="waha">WAHA</option><option value="evolution">Evolution API</option><option value="webhook">Webhook generik</option>
-          </SingleSelect></label>
-          <label>URL gateway<input className={field} type="url" name="url" defaultValue={settings.whatsapp?.url} /></label>
-          <label>Nama session / instance<input className={field} name="instance" defaultValue={settings.whatsapp?.instance} /></label>
-          <label>API key<input className={field} type="password" name="apiKey" autoComplete="new-password" placeholder={settings.whatsapp?.saved ? "Tersimpan" : undefined} /></label>
-          <details><summary className="cursor-pointer text-accent">Petunjuk gateway</summary><p className="text-muted">Isi URL dasar untuk WAHA atau Evolution API. Untuk webhook generik, isi URL lengkap. Simpan pengaturan sebelum menguji.</p></details>
-          <label>Nomor tujuan uji<input className={field} name="target" type="tel" autoComplete="off" /></label>
-          {feedback("whatsapp")}
-          <div className="flex flex-wrap gap-2"><Button type="submit" disabled={busy}>Simpan</Button>
-            <Button type="submit" disabled={busy} variant="outline" value="send-whatsapp" formNoValidate>Kirim Pesan Uji</Button></div>
-        </form>
-      </ChannelCard>
-      <ChannelCard title="Telegram" ready={settings.configured.telegram}>
-        <form className="grid gap-2 text-sm" onSubmit={(event) => void run(event, "telegram")}>
-          <label>Token bot<input className={field} type="password" name="token" autoComplete="new-password" placeholder={settings.telegramSaved ? "Tersimpan" : undefined} /></label>
-          <details><summary className="cursor-pointer text-accent">Petunjuk Telegram</summary><p className="text-muted">Simpan token BotFather sebelum menguji. Penerima harus menekan Start pada bot dan mengisi Chat ID pribadi saat mendaftar.</p></details>
-            <label>Chat ID tujuan uji<input className={field} name="target" inputMode="numeric"
-            pattern="[1-9][0-9]{0,19}" autoComplete="off" /></label>
-          {feedback("telegram")}
-          <div className="flex flex-wrap gap-2"><Button type="submit" disabled={busy}>Simpan</Button>
-            <Button type="submit" disabled={busy} variant="outline" value="verify-telegram" formNoValidate>Uji Token</Button>
-            <Button type="submit" disabled={busy} variant="outline" value="send-telegram">Kirim Pesan Uji</Button></div>
-        </form>
-      </ChannelCard>
-    </div>
-    {settings.sandboxAvailable && <Card>
-      <form className="space-y-2" onSubmit={(event) => void run(event, "sandbox")}>
-        <label className="flex items-center gap-2 font-semibold"><input name="enabled" type="checkbox" defaultChecked={settings.sandbox} />Mode Sandbox OTP</label>
-        <p className="text-sm text-muted">Untuk pengujian tertutup. Kode kanal yang belum dikonfigurasi dicetak di log server.</p>
+          <label className="block">Kata sandi SMTP<input className={field} type="password" name="password" autoComplete="new-password" placeholder={settings.smtp?.saved ? "Tersimpan" : undefined} /></label>
+          <label className="flex items-center gap-2"><input className={settingsSwitch} role="switch" type="checkbox" name="secure" defaultChecked={settings.smtp?.secure} />TLS langsung (465)</label>
+          <details><summary className="cursor-pointer text-accent">Petunjuk SMTP</summary><p className="text-muted">Untuk Gmail, gunakan App Password dan port 465 atau 587. Port 587 memakai STARTTLS.</p></details>
+          {actionButton("email", "Simpan")}
+        </>} testing={<label className="block">Email tujuan uji<input className={field} name="target" type="email" autoComplete="off" /></label>}
+          actions={<>{actionButton("email", "Uji koneksi", "verify-smtp", true)}{actionButton("email", "Kirim uji", "send-email", true)}</>}
+          feedback={feedback("email")} />
+      </form>
+    </ChannelCard>
+    <ChannelCard title="WhatsApp Gateway" ready={settings.configured.whatsapp}>
+      <form className="text-sm" onSubmit={event => void run(event, "whatsapp")}>
+        <ChannelFields connection={<>
+          <div>
+            <label id="settings-provider-label" htmlFor="settings-provider">Provider</label>
+            <SingleSelect id="settings-provider" aria-labelledby="settings-provider-label" variant="surface"
+              className="mt-1.5 block min-w-0" triggerClassName={settingsButton} name="provider" defaultValue={settings.whatsapp?.provider ?? "waha"}>
+              <option value="waha">WAHA</option><option value="evolution">Evolution API</option><option value="webhook">Webhook generik</option>
+            </SingleSelect>
+          </div>
+          <label className="block">URL gateway<input className={field} type="url" name="url" defaultValue={settings.whatsapp?.url} /></label>
+          <label className="block">Nama session / instance<input className={field} name="instance" defaultValue={settings.whatsapp?.instance} /></label>
+          <label className="block">API key<input className={field} type="password" name="apiKey" autoComplete="new-password" placeholder={settings.whatsapp?.saved ? "Tersimpan" : undefined} /></label>
+          <details><summary className="cursor-pointer text-accent">Petunjuk gateway</summary><p className="text-muted">Isi URL dasar untuk WAHA atau Evolution API. Untuk webhook generik, isi URL lengkap.</p></details>
+          {actionButton("whatsapp", "Simpan")}
+        </>} testing={<label className="block">Nomor tujuan uji<input className={field} name="target" type="tel" autoComplete="off" /></label>}
+          actions={actionButton("whatsapp", "Kirim uji", "send-whatsapp", true)} feedback={feedback("whatsapp")} />
+      </form>
+    </ChannelCard>
+    <ChannelCard title="Telegram" ready={settings.configured.telegram}>
+      <form className="text-sm" onSubmit={event => void run(event, "telegram")}>
+        <ChannelFields connection={<>
+          <label className="block">Token bot<input className={field} type="password" name="token" autoComplete="new-password" placeholder={settings.telegramSaved ? "Tersimpan" : undefined} /></label>
+          <details><summary className="cursor-pointer text-accent">Petunjuk Telegram</summary><p className="text-muted">Gunakan token BotFather. Penerima harus menekan Start pada bot dan mengisi Chat ID pribadi saat mendaftar.</p></details>
+          {actionButton("telegram", "Simpan")}
+        </>} testing={<label className="block">Chat ID tujuan uji<input className={field} name="target" inputMode="numeric"
+          pattern="[1-9][0-9]{0,19}" autoComplete="off" /></label>}
+          actions={<>{actionButton("telegram", "Uji token", "verify-telegram", true)}{actionButton("telegram", "Kirim uji", "send-telegram")}</>}
+          feedback={feedback("telegram")} />
+      </form>
+    </ChannelCard>
+    {settings.sandboxAvailable && <Card className="border-amber-600/50 !p-5">
+      <form className="space-y-4 text-sm" onSubmit={event => void run(event, "sandbox")}>
+        <label className="flex items-center justify-between gap-4">
+          <span className="flex items-center gap-2 text-base font-semibold">
+            <TriangleAlert size={16} aria-hidden="true" className="shrink-0 text-amber-700 dark:text-amber-300" />Mode Sandbox OTP
+          </span>
+          <input name="enabled" type="checkbox" role="switch" className={settingsSwitch} defaultChecked={settings.sandbox} aria-describedby="settings-sandbox-warning" />
+        </label>
+        <p id="settings-sandbox-warning" className="text-muted">Kode OTP dicetak di log server. Jangan aktifkan di produksi.</p>
         {feedback("sandbox")}
-        <Button type="submit" disabled={busy}>Simpan sandbox</Button>
+        {actionButton("sandbox", "Simpan sandbox")}
       </form>
     </Card>}
   </section>;
