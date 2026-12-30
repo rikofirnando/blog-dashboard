@@ -2,10 +2,11 @@ import { chooseSingleSelect } from "../support/single-select";
 import sharp from "sharp";
 import { randomUUID } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
-import { users } from "../../src/db/schema";
+import { permissions, posts, sessions, userPermissions, users } from "../../src/db/schema";
 import { expect, test } from "@playwright/test";
 import { generate } from "otplib";
 import { closePool, getDb } from "../../src/db/client";
+import { digest, newToken } from "../../src/server/auth/crypto";
 import { bootstrapAdmin } from "../../src/server/services/bootstrap-admin";
 
 test("Super Admin menerima undangan, menyiapkan TOTP, dan membuka manajemen pengguna", async ({ page }) => {
@@ -63,15 +64,15 @@ test("Super Admin menerima undangan, menyiapkan TOTP, dan membuka manajemen peng
     await expect(drawer).toBeHidden();
     await page.setViewportSize(viewport);
     await page.getByRole("button", { name: "Profil", exact: true }).click();
-    await page.getByRole("button", { name: "Edit Profil" }).last().click();
-    const editor = page.getByRole("dialog", { name: "Edit Profil" });
+    await page.getByRole("button", { name: "Edit profil" }).last().click();
+    const editor = page.getByRole("dialog", { name: "Edit profil" });
     await editor.getByLabel("Nama lengkap").fill("Riko E2E");
     await editor.getByLabel("Bio").fill("Menulis panduan dashboard.");
     await editor.getByLabel("Nomor telepon").fill("+62 812 3456");
     await editor.getByLabel("Instagram").fill("https://www.instagram.com/riko");
     await editor.getByLabel("Twitter / X").fill("https://x.com/riko");
     await editor.getByLabel("Website").fill("https://blog.learnwithriko.my.id");
-    await chooseSingleSelect(editor.getByRole("combobox", { name: "SKILLS", exact: true }), { label: "Playwright" });
+    await chooseSingleSelect(editor.getByRole("combobox", { name: "Keahlian", exact: true }), { label: "Playwright" });
     await editor.getByPlaceholder("Tambah skill custom...").fill("SQL");
     await editor.getByRole("button", { name: "Tambah skill custom", exact: true }).click();
     await editor.getByLabel("Ganti Foto Profil").setInputFiles({
@@ -148,5 +149,91 @@ test("Super Admin menerima undangan, menyiapkan TOTP, dan membuka manajemen peng
     } finally {
       await closePool();
     }
+  }
+});
+
+test("Profil: tab, keyboard, dan layout responsif dalam dua tema", async ({ page, context }) => {
+  const url = process.env.TEST_DATABASE_URL;
+  test.skip(!url, "Memerlukan PostgreSQL tes kosong dengan migrasi terbaru");
+  process.env.DATABASE_URL = url;
+  const db = getDb();
+  const [user] = await db.insert(users).values({
+    name: "Pembaca Browser", email: randomUUID() + "@example.com",
+  }).returning({ id: users.id });
+  try {
+    const token = newToken();
+    await db.insert(sessions).values([
+      { id: digest(token), userId: user.id, expiresAt: new Date(Date.now() + 3_600_000) },
+      {
+        id: digest(newToken()), userId: user.id, expiresAt: new Date(Date.now() + 3_600_000),
+        userAgent: "Mozilla/5.0 (X11; Linux x86_64; rv:162.0) Gecko/20100101 Firefox/162.0",
+      },
+    ]);
+    await db.insert(permissions).values({ code: "post:create", description: "Tulis artikel" }).onConflictDoNothing();
+    await db.insert(userPermissions).values({ permission: "post:create", userId: user.id });
+    await context.addCookies([{
+      name: "__Host-riko-session", value: token, domain: "127.0.0.1", path: "/",
+      secure: true, httpOnly: true, sameSite: "Lax",
+    }]);
+    const article = await page.request.post("/api/admin/posts", {
+      headers: { Origin: "http://127.0.0.1:3100" }, data: { title: "Draf pertama" },
+    });
+    expect(article.status()).toBe(201);
+    await page.goto("/admin/profile");
+    await expect(page.getByRole("button", { name: "Lengkapi profil" })).toBeVisible();
+    const theme = page.getByRole("button", { name: "Ganti tema" });
+    const profileTabs = page.getByRole("tablist", { name: "Bagian profil" });
+    const profilePanel = page.getByRole("tabpanel");
+    for (const mode of ["light", "dark"]) {
+      if (await page.locator("html").getAttribute("data-theme") !== mode) await theme.click();
+      await expect(page.locator("html")).toHaveAttribute("data-theme", mode);
+      for (const size of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) {
+        await page.setViewportSize(size);
+        await profileTabs.getByRole("tab", { name: "Profil", exact: true }).focus();
+        await page.keyboard.press("ArrowRight");
+        await expect(profileTabs.getByRole("tab", { name: "Artikel saya" })).toBeFocused();
+        await page.keyboard.press("Enter");
+        await expect(page).toHaveURL(/tab=articles/);
+        await expect(profilePanel.getByRole("heading", { name: "Artikel saya" })).toBeVisible();
+        await expect(profilePanel.getByRole("link", { name: /^Draf/ })).toHaveAttribute("aria-current", "page");
+        await expect(profilePanel.getByText("Draf pertama", { exact: true })).toBeVisible();
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        await profileTabs.getByRole("tab", { name: "Keamanan" }).click();
+        await expect(page).toHaveURL(/tab=security/);
+        await expect(profilePanel.getByRole("heading", { name: "Sesi aktif" })).toBeVisible();
+        await expect(profilePanel.getByText("Firefox 162 · Linux")).toBeVisible();
+        await expect(profilePanel.getByText("Sesi ini", { exact: true })).toBeVisible();
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        await profileTabs.getByRole("tab", { name: "Profil", exact: true }).click();
+        await expect(profilePanel).toBeVisible();
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+        const editProfile = page.locator('[data-tour="profile-edit"]');
+        await editProfile.focus();
+        await page.keyboard.press("Enter");
+        const dialog = page.getByTestId("profil-edit-dialog");
+        await expect(dialog).toBeVisible();
+        await dialog.getByRole("button", { name: "Simpan", exact: true }).focus();
+        await page.keyboard.press("Tab");
+        await expect(page.getByTestId("profil-edit-dialog-close-button")).toBeFocused();
+        await page.keyboard.press("Escape");
+        await expect(dialog).toBeHidden();
+        await expect(editProfile).toBeFocused();
+      }
+    }
+    await theme.click();
+    await profileTabs.getByRole("tab", { name: "Keamanan" }).click();
+    await profilePanel.getByRole("button", { name: "Akhiri sesi" }).click();
+    const confirmation = page.getByTestId("profil-keamanan-dialog");
+    await expect(confirmation).toContainText("Firefox 162 · Linux");
+    await confirmation.getByRole("button", { name: "Batal" }).click();
+    await expect(profilePanel.getByRole("button", { name: "Akhiri sesi" })).toBeFocused();
+    await profilePanel.getByRole("button", { name: "Akhiri sesi" }).click();
+    await confirmation.getByRole("button", { name: "Akhiri sesi" }).click();
+    await expect(profilePanel.getByText("Firefox 162 · Linux")).toBeHidden();
+  } finally {
+    await db.delete(posts).where(eq(posts.authorId, user.id));
+    await db.delete(users).where(eq(users.id, user.id));
+    await closePool();
   }
 });
