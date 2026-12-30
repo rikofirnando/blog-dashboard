@@ -21,7 +21,7 @@ const labels = {
   link: ["Tautan", "Masukkan URL atau cari judul artikel."],
   "external-link": ["Tautan eksternal", "Masukkan URL HTTP atau HTTPS."],
   code: ["Blok kode", "Pilih bahasa dan pengaturan tampilan kode."],
-  embed: ["Embed video", "Masukkan URL YouTube, Vimeo, atau file MP4, WebM, dan OGV."],
+  embed: ["Embed video", "Sematan video mendukung YouTube, Vimeo, dan URL file MP4, WebM, atau OGV."],
   pdf: ["Sisipkan PDF", "Masukkan URL PDF, unggah dokumen, atau pilih dari pustaka."],
   audio: ["Sisipkan Audio", "Unggah audio dari perangkat atau pilih dari pustaka"],
   image: ["Sisipkan gambar", "Unggah gambar dari perangkat atau pilih dari pustaka."],

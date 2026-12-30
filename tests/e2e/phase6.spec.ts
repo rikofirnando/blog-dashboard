@@ -384,7 +384,8 @@ test("Daftar Isi menggulir item aktif dan pilihan Bahasa Indonesia memulihkan ha
   } finally { await getDb().delete(posts).where(eq(posts.permalink, longPermalink)); }
 });
 
-test("Tentang menampilkan profil pembuat dan tautan dari Pengaturan", async ({ browser, page }) => {
+test("Tentang menampilkan profil pembuat dan tautan dari Pengaturan", async ({ browser, page }, testInfo) => {
+  test.setTimeout(90_000);
   const db = getDb();
   const [previous] = await db.select().from(siteSettings).where(eq(siteSettings.key, "site.profile"));
   const [creator] = await db.insert(users).values({
@@ -398,12 +399,62 @@ test("Tentang menampilkan profil pembuat dan tautan dari Pengaturan", async ({ b
     await admin.addCookies([{ name: "__Host-riko-session", value: token, domain: "127.0.0.1", path: "/", secure: true, httpOnly: true }]);
     const settings = await admin.newPage();
     await settings.goto("/admin/settings");
+    const profileCard = settings.getByRole("heading", { name: "Tautan profil" }).locator("..");
+    const profileInputs = profileCard.locator("input");
+    await expect(profileInputs).toHaveCount(9);
+    for (const theme of ["light", "dark"]) {
+      await settings.setViewportSize({ width: 1280, height: 720 });
+      const root = settings.locator("html");
+      if (await root.getAttribute("data-theme") !== theme) {
+        await settings.getByRole("button", { name: "Ganti tema" }).click();
+      }
+      await expect(root).toHaveAttribute("data-theme", theme);
+      for (const [width, height] of [[1280, 720], [1920, 1080], [390, 844]]) {
+        await settings.setViewportSize({ width, height });
+        for (const input of await profileInputs.all()) {
+          const layout = await input.evaluate(element => {
+            const rect = element.getBoundingClientRect();
+            const column = element.closest("label")!.getBoundingClientRect();
+            const icon = element.parentElement!.querySelector("svg")!.getBoundingClientRect();
+            return {
+              border: parseFloat(getComputedStyle(element).borderLeftWidth),
+              height: rect.height,
+              widthDelta: Math.abs(rect.width - column.width),
+              centerDelta: Math.abs(rect.top + rect.height / 2 - icon.top - icon.height / 2),
+            };
+          });
+          expect(layout.border).toBeGreaterThanOrEqual(1);
+          expect(layout.height).toBe(40);
+          expect(layout.widthDelta).toBeLessThanOrEqual(2);
+          expect(layout.centerDelta).toBeLessThanOrEqual(2);
+        }
+        await profileCard.evaluate(card => card.scrollIntoView({ block: "start" }));
+        await settings.screenshot({ path: testInfo.outputPath(`profile-links-${theme}-${width}x${height}.png`) });
+      }
+    }
+
     await settings.getByLabel("Tentang blog ini", { exact: true }).fill("Tutorial pengembangan perangkat lunak dan catatan self-hosting.");
     const names = ["LinkedIn", "GitHub", "X", "Instagram", "Threads", "YouTube", "Telegram", "Website"];
     for (const name of names) await settings.getByLabel(name, { exact: true }).fill("https://profile.example.test/" + name.toLowerCase());
     await settings.getByLabel("Email publik", { exact: true }).fill("blog@example.test");
-    await settings.getByRole("button", { name: "Simpan pengaturan" }).click();
+    const save = settings.getByTestId("settings-changes-save-button");
+    await expect(save).toBeInViewport();
+    await save.click();
     await expect(settings.getByRole("status")).toHaveText("Pengaturan disimpan.");
+
+    const linkedIn = settings.getByLabel("LinkedIn", { exact: true });
+    const updatedLink = "https://profile.example.test/updated-linkedin";
+    await linkedIn.fill(updatedLink);
+    await expect(save).toBeInViewport();
+    await save.click();
+    await expect(save).toBeHidden();
+    await settings.reload();
+    await expect(linkedIn).toHaveValue(updatedLink);
+    for (const name of names.slice(1)) {
+      await expect(settings.getByLabel(name, { exact: true })).toHaveValue("https://profile.example.test/" + name.toLowerCase());
+    }
+    await expect(settings.getByLabel("Email publik", { exact: true })).toHaveValue("blog@example.test");
+    await expect(settings.getByLabel("Tentang blog ini", { exact: true })).toHaveValue("Tutorial pengembangan perangkat lunak dan catatan self-hosting.");
 
     await page.route("https://images.example.test/profile.png", (route) => route.fulfill({
       contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"/>',
