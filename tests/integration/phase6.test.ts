@@ -2,7 +2,7 @@ import nodemailer from "nodemailer";
 import { POST as postEngagement } from "../../src/app/api/public/engagement/route";
 import { GET as getSubmission, POST as postSubmission } from "../../src/app/api/public/submissions/route";
 import { PATCH as patchSubmission } from "../../src/app/api/admin/submissions/route";
-import { dashboard } from "../../src/server/services/admin-workspace";
+import { dashboard, getSiteProfile, saveSiteProfile } from "../../src/server/services/admin-workspace";
 import { publicationStats } from "../../src/server/services/publication-stats";
 import { createHash, randomUUID } from "node:crypto";
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
@@ -20,7 +20,11 @@ import { digest, newToken } from "../../src/server/auth/crypto";
 import { commentSettings, likeComment, moderate, readComments, submitComment, verifyTurnstile } from "../../src/server/services/comments";
 import { issueCommentChallenge } from "../../src/server/services/comment-challenge";
 import { browsePosts, hasPublicArticleViews, publicBlogCategories, publicBlogTags, publicPostCount, publicCategoryPreviews, readPublicArticle, sitemapItems } from "../../src/server/services/public-blog";
-import { notifySubmission, saveSubmissionDelivery } from "../../src/server/services/submission-delivery";
+import { notifySubmission, saveSubmissionDelivery, submissionDeliverySettings } from "../../src/server/services/submission-delivery";
+import { siteProfileInput } from "../../src/lib/admin-input";
+import { otpSettingsView, saveOtpSettings } from "../../src/server/services/otp-settings";
+import { managePractice } from "../../src/server/services/practice-administration";
+import { readPracticeSettings } from "../../src/server/services/practice/workspace";
 import { stopJobClient } from "../../src/worker/queues";
 
 let container: StartedPostgreSqlContainer | undefined;
@@ -348,6 +352,40 @@ it("mengirim notifikasi dari worker ke kanal yang dikonfigurasi", async () => {
   }
 });
 
+
+it("menyimpan tiap bagian Pengaturan tanpa mengosongkan tab lainnya", async () => {
+  const db = getDb();
+  const [admin] = await db.insert(users).values({
+    name: "Admin pengaturan", email: "settings-admin@example.test", isSuperAdmin: true, totpEnabled: true,
+  }).returning();
+  const settingsToken = newToken();
+  await db.insert(sessions).values({ id: digest(settingsToken), userId: admin.id, expiresAt: new Date(Date.now() + 3600_000) });
+
+  const profile = siteProfileInput.parse({
+    title: "Identitas uji", description: "Profil yang harus tetap tersimpan", portfolio: "", linkedin: "", github: "",
+  });
+  const delivery = {
+    email: "recipient@example.test", telegramChat: "", telegramToken: "",
+    whatsappPhone: "", whatsappSender: "", whatsappToken: "", whatsappTemplate: "",
+  };
+  const lab = { intent: "settings", enabled: true, performanceEnabled: false } as const;
+  const smtp = { channel: "email", host: "smtp.example.test", port: 587, secure: false, from: "otp@example.test", user: "", password: "" } as const;
+  await saveSiteProfile(settingsToken, profile, identity);
+  await saveSubmissionDelivery(settingsToken, delivery, identity);
+  await managePractice(settingsToken, lab, identity);
+  await saveOtpSettings(settingsToken, smtp, identity);
+
+  await saveSiteProfile(settingsToken, { ...profile, title: "Identitas baru" }, identity);
+  await expect(submissionDeliverySettings()).resolves.toMatchObject({ email: delivery.email });
+  await expect(readPracticeSettings()).resolves.toMatchObject({ performanceEnabled: false });
+  await expect(otpSettingsView(settingsToken)).resolves.toMatchObject({ smtp: { host: smtp.host } });
+
+  await saveSubmissionDelivery(settingsToken, { ...delivery, email: "updated@example.test" }, identity);
+  await managePractice(settingsToken, { ...lab, enabled: false }, identity);
+  await expect(getSiteProfile()).resolves.toMatchObject({ title: "Identitas baru", description: profile.description });
+  await expect(submissionDeliverySettings()).resolves.toMatchObject({ email: "updated@example.test" });
+  await expect(otpSettingsView(settingsToken)).resolves.toMatchObject({ smtp: { host: smtp.host } });
+});
 
 it("mengurutkan arsip publik dari kunjungan dan waktu baca yang tersimpan", async () => {
   const db = getDb();

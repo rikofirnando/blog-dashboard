@@ -1,6 +1,7 @@
 import { FlaskConical, Globe, Mail, MessageCircle, Send, TriangleAlert } from "lucide-react";
 import { creatorSocials } from "@/lib/admin-input";
 import { Card } from "@/components/ui/surface";
+import { IconInput } from "./settings-fields";
 import { SocialIcon } from "@/components/ui/social-icon";
 import { submissionDeliverySettings } from "@/server/services/submission-delivery";
 import { smtpReady } from "@/server/services/smtp";
@@ -53,14 +54,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
           <h2 className="text-base font-semibold">Tautan profil</h2>
           <div className="grid gap-x-4 gap-y-4 sm:grid-cols-2">
             {(Object.keys(creatorSocials) as (keyof typeof creatorSocials)[]).map(key => <label className="min-w-0 font-medium" key={key}>
-              {creatorSocials[key]}
-              <span className="relative block">
-                <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-muted [&_svg]:size-4">
-                  {key === "email" ? <Mail size={16} aria-hidden="true" /> : key === "website" ? <Globe size={16} aria-hidden="true" /> : <SocialIcon name={key} />}
-                </span>
-                <input className={`${field} pl-9`} name={key} type={key === "email" ? "email" : "url"} placeholder={examples[key]}
-                  maxLength={key === "email" ? 254 : 2048} defaultValue={info[key]} />
-              </span>
+              <span className="mb-1.5 block">{key === "email" ? "Email publik" : creatorSocials[key]}</span>
+              <IconInput icon={key === "email" ? <Mail /> : key === "website" ? <Globe /> : <SocialIcon name={key} />}
+                name={key} type={key === "email" ? "email" : "url"} placeholder={examples[key]}
+                maxLength={key === "email" ? 254 : 2048} defaultValue={info[key]} />
               {key === "email" && <span className="mt-1.5 block font-normal text-muted">Dipakai sebagai alamat kontak di blog publik.</span>}
             </label>)}
           </div>
@@ -104,7 +101,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
         </SettingsForm>
       </section>,
       lab: practice && <section id="practice-settings" className="space-y-6">
-        <SettingsForm action={managePracticeSettings} key={`${practice.enabled}:${practice.performanceEnabled}`}>
+        <SettingsForm action={managePracticeSettings} saveTestId="settings-practice-save-button" key={`${practice.enabled}:${practice.performanceEnabled}`}>
           <Card className="!p-5">
             <h2 className="mb-4 flex items-center gap-2 text-base font-semibold"><FlaskConical size={16} aria-hidden="true" />Lab Latihan</h2>
             <input type="hidden" name="intent" value="settings" />

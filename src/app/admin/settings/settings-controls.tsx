@@ -97,10 +97,10 @@ function SaveBar({ dirty, onCancel, testId }: { dirty: boolean; onCancel: () => 
     <div className="flex flex-wrap items-center justify-between gap-2">
       <p className="text-sm text-muted" role="status">{pending ? "Menyimpan…" : "Perubahan belum disimpan."}</p>
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" className={settingsButton} disabled={pending} onClick={onCancel}>
+        <Button variant="outline" className={settingsButton} disabled={pending} data-testid="settings-changes-cancel-button" onClick={onCancel}>
           <RotateCcw size={16} aria-hidden="true" />Batalkan
         </Button>
-        <Button type="submit" className={settingsButton} data-testid={testId} disabled={pending}>
+        <Button type="submit" className={settingsButton} data-testid={testId ?? "settings-changes-save-button"} disabled={pending}>
           {pending ? <LoaderCircle size={16} aria-hidden="true" className="motion-safe:animate-spin" /> : <Save size={16} aria-hidden="true" />}Simpan
         </Button>
       </div>
