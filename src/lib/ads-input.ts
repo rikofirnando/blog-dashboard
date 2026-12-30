@@ -118,4 +118,10 @@ export const adPublicInput = z.object({
   category: z.uuid().optional(),
   device: device.default("desktop"),
 });
-export const adTrackingInput = adPublicInput.extend({ id: z.uuid(), event: z.enum(["view", "click"]) });
+export const adTrackingInput = adPublicInput.extend({ id: z.uuid(), event: z.enum(["view", "click", "dismiss"]) });
+
+export const adDailyStatsQuery = z.object({
+  days: z.enum(["7", "30", "90"]).default("7").transform(Number),
+  position: position.optional(),
+  bannerId: z.uuid().optional(),
+});

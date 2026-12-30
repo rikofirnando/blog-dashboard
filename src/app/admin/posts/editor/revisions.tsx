@@ -5,6 +5,7 @@ import { useDashboardEnglish } from "../../language";
 import { SingleSelect } from "@/components/ui/single-select";
 import type { JSONContent } from "@tiptap/core";
 import { useEffect, useMemo, useState } from "react";
+import { useConfirm } from "../../ui/confirm-dialog";
 import { Modal } from "@/components/ui/dialog";
 import { request } from "../../client";
 import { documentStats, type Draft } from "./model";
@@ -52,6 +53,7 @@ export function Revisions({ id, draft, busy, close, restore }: {
 }) {
   const en = useDashboardEnglish();
   const [restoring, setRestoring] = useState(false);
+  const { ask, dialog } = useConfirm();
   const [items, setItems] = useState<Revision[]>([]);
   const [choice, setChoice] = useState<string>();
   const [error, setError] = useState("");
@@ -92,13 +94,20 @@ export function Revisions({ id, draft, busy, close, restore }: {
   }
 
   async function restoreSelected() {
-    if (!selected || busy || restoring || !window.confirm("Pulihkan judul dan isi dari revisi ini?")) return;
+    if (!selected || busy || restoring) return;
+    if (!(await ask({
+      testId: "editor-restore-revision-dialog",
+      title: "Pulihkan revisi ini?",
+      description: "Judul dan isi draf saat ini akan diganti dengan judul dan isi dari revisi yang dipilih.",
+      variant: "primary",
+      confirmLabel: "Pulihkan revisi",
+    }))) return;
     setRestoring(true);
     try { await restore(selected.id); }
     finally { setRestoring(false); }
   }
 
-  return <Modal framed title="Riwayat revisi" description="Bandingkan revisi dengan versi sebelumnya atau draf yang sedang terbuka."
+  return <>{dialog}<Modal framed title="Riwayat revisi" description="Bandingkan revisi dengan versi sebelumnya atau draf yang sedang terbuka."
     open onOpenChange={(open) => { if (!open) close(); }}>
     <div className="min-h-0 overflow-y-auto px-4 py-4 sm:px-6">
       {error && <p role="alert">{error}</p>}
@@ -135,5 +144,5 @@ export function Revisions({ id, draft, busy, close, restore }: {
         {en ? "Restore Revision" : "Pulihkan Revisi"}
       </Button>
     </div>}
-  </Modal>;
+  </Modal></>;
 }

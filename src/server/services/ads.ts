@@ -1,11 +1,12 @@
 import "server-only";
 
 import { createHash, randomInt, randomUUID } from "node:crypto";
-import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, isNull, lte, sql, sum } from "drizzle-orm";
 import type { z } from "zod";
 import { getDb } from "../../db/client";
-import { adBannerStats, categories, media, siteSettings } from "../../db/schema";
-import { storedBanner, placements, creativeSize, adQuotaReached, adSettings, adStatus, type AdBanner, type adInput, type adPublicInput, type adTrackingInput } from "../../lib/ads-input";
+import { adBannerDailyStats, adBannerStats, categories, media, siteSettings } from "../../db/schema";
+import { storedBanner, placements, creativeSize, adQuotaReached, adSettings, adStatus, type AdBanner, type adDailyStatsQuery, type adInput, type adPublicInput, type adTrackingInput } from "../../lib/ads-input";
+import { jakartaDate, recentJakartaDates } from "../../lib/ads-dates";
 import { mediaUrl } from "../../lib/media-path";
 import { AuthError, conflict } from "../auth/errors";
 import { requireManagementPermission } from "../auth/session";
@@ -45,6 +46,39 @@ export async function adsWorkspace() {
     categories: options, serverNow: Date.now() };
 }
 
+export async function summarizeDailyAds(token: string | undefined, filter: z.infer<typeof adDailyStatsQuery>) {
+  await requireManagementPermission("ads:manage", token);
+  return getDb().transaction(async tx => {
+    const [start] = await tx.select({ value: siteSettings.value }).from(siteSettings)
+      .where(eq(siteSettings.key, "article.ads.dailyStatsStartedAt"));
+    const startedAt = typeof start?.value === "string" ? new Date(start.value).toISOString() : null;
+    const startDate = startedAt ? jakartaDate(new Date(startedAt)) : null;
+    const dates = recentJakartaDates(new Date(), filter.days);
+    const { banners } = await readAds(tx);
+    const bannerIds = banners.filter(banner =>
+      (!filter.position || banner.position === filter.position) &&
+      (!filter.bannerId || banner.id === filter.bannerId),
+    ).map(banner => banner.id);
+    const table = adBannerDailyStats;
+    const rows = startDate && bannerIds.length > 0 ? await tx.select({
+      date: table.date, views: sum(table.views).mapWith(Number),
+      clicks: sum(table.clicks).mapWith(Number), dismissals: sum(table.dismissals).mapWith(Number),
+    }).from(table).where(and(
+      gte(table.date, dates[0]!), gte(table.date, startDate), lte(table.date, dates.at(-1)!),
+      inArray(table.bannerId, bannerIds),
+    )).groupBy(table.date) : [];
+    const byDate = new Map(rows.map(({ date, ...counts }) => [date, counts]));
+    return {
+      startedAt, startDate, timeZone: "Asia/Jakarta",
+      daily: dates.map(date => ({
+        date,
+        partial: date === startDate,
+        counts: !startDate || date < startDate ? null : byDate.get(date) ?? { views: 0, clicks: 0, dismissals: 0 },
+      })),
+    };
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
+}
+
 export async function manageAds(token: string | undefined, data: z.infer<typeof adInput>, details: RequestDetails) {
   return securityTransaction(async (tx) => {
     const actor = await requireManagementPermission("ads:manage", token, tx);
@@ -75,7 +109,12 @@ export async function manageAds(token: string | undefined, data: z.infer<typeof 
         if (ads.banners.length + rows.length > 100) throw conflict("AD_LIMIT");
         ads.banners.push(...rows.map(row => ({ ...storedBanner.parse(row.deletedBanner), enabled: false, draft: false })));
         await tx.update(adBannerStats).set({ deletedAt: null, deletedBanner: null }).where(filter);
-      } else count = (await tx.delete(adBannerStats).where(filter)).rowCount ?? 0;
+      } else {
+        const deleted = await tx.delete(adBannerStats).where(filter).returning({ id: adBannerStats.bannerId });
+        count = deleted.length;
+        if (count) await tx.delete(adBannerDailyStats)
+          .where(inArray(adBannerDailyStats.bannerId, deleted.map(row => row.id)));
+      }
     } else if (data.action === "status") {
       const banner = ads.banners.find(item => item.id === data.id);
       if (!banner) throw new AuthError(404, { error: "AD_NOT_FOUND" });
@@ -186,7 +225,9 @@ export async function publicAds(context: AdContext, allDevices = false) {
 }
 
 export async function trackAd(data: z.infer<typeof adTrackingInput>, details: RequestDetails) {
-  if (!await reserveAttempt(limitKey("ad-event", details.ipHash), 60_000, 120)) return false;
+  const date = jakartaDate(new Date());
+  const dismissal = data.event === "dismiss";
+  if (!await reserveAttempt(limitKey(dismissal ? "ad-dismiss" : "ad-event", details.ipHash), 60_000, 120)) return false;
   return getDb().transaction(async (tx) => {
     const [settings] = await tx.select({ value: siteSettings.value }).from(siteSettings).where(eq(siteSettings.key, key)).for("share");
     if (!settings) return true;
@@ -194,12 +235,21 @@ export async function trackAd(data: z.infer<typeof adTrackingInput>, details: Re
     const banner = ads.banners.find(({ id }) => id === data.id);
     if (!banner || !matchesAudience(banner, data) || adStatus(ads, banner, Date.now()) !== "active" ||
       (data.event === "click" && !banner.url)) return true;
+    const dailyColumn = dismissal ? "dismissals" : data.event === "view" ? "views" : "clicks";
+    const daily = adBannerDailyStats;
+    const incrementDaily = () => tx.insert(daily).values({ bannerId: banner.id, date, [dailyColumn]: 1 })
+      .onConflictDoUpdate({ target: [daily.bannerId, daily.date], set: { [dailyColumn]: sql`${daily[dailyColumn]} + 1` } });
+    if (dismissal) {
+      await incrementDaily();
+      return false;
+    }
     const column = data.event === "view" ? "views" : "clicks";
     const [total] = await tx.insert(adBannerStats).values({ bannerId: banner.id, [column]: 1 })
       .onConflictDoUpdate({ target: adBannerStats.bannerId, set: { [column]: sql`${adBannerStats[column]} + 1` }, setWhere: and(isNull(adBannerStats.deletedAt),
         banner.maxViews ? sql`${adBannerStats.views} < ${banner.maxViews}` : undefined,
         banner.maxClicks ? sql`${adBannerStats.clicks} < ${banner.maxClicks}` : undefined,
       ) }).returning();
+    if (total) await incrementDaily();
     return !total || adQuotaReached(banner, total);
   });
 }

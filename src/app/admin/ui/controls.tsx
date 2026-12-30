@@ -1,8 +1,10 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode, type Ref } from "react";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "./confirm-dialog";
 import { useDashboardEnglish } from "../language";
 
 const variants = { primary: "default", secondary: "outline", ghost: "ghost", danger: "destructive" } as const;
@@ -61,20 +63,34 @@ export function SaveBar({ dirty, saving, children, saveContent, saveButtonRef }:
   dirty: boolean; saving?: boolean; children?: ReactNode; saveContent?: ReactNode; saveButtonRef?: Ref<HTMLButtonElement>;
 }) {
   const en = useDashboardEnglish();
+  const router = useRouter();
+  const { ask, dialog } = useConfirm();
   const warning = en ? "Unsaved changes" : "Ada perubahan belum disimpan";
   useEffect(() => {
     if (!dirty) return;
     function warn(event: BeforeUnloadEvent) { event.preventDefault(); event.returnValue = true; }
     function leave(event: MouseEvent) {
       const link = event.target instanceof Element && event.target.closest("a[href]");
-      if (!(link instanceof HTMLAnchorElement) || link.target === "_blank" || event.ctrlKey || event.metaKey ||
+      if (event.defaultPrevented || !(link instanceof HTMLAnchorElement) || (link.target && link.target !== "_self") ||
+          link.hasAttribute("download") || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
           link.origin !== location.origin || (link.pathname === location.pathname && link.search === location.search)) return;
-      if (!confirm(warning + (en ? ". Leave this page?" : ". Tinggalkan halaman?"))) { event.preventDefault(); event.stopPropagation(); }
+      event.preventDefault();
+      event.stopPropagation();
+      const href = link.href;
+      void ask({
+        testId: "dashboard-leave-page-dialog",
+        title: en ? "Leave this page?" : "Tinggalkan halaman ini?",
+        description: en ? "Leaving this page will discard your unsaved changes."
+          : "Jika meninggalkan halaman ini, perubahan yang belum disimpan akan hilang.",
+        variant: "discard",
+        cancelLabel: en ? "Keep editing" : "Lanjut mengedit",
+        confirmLabel: en ? "Leave page" : "Tinggalkan halaman",
+      }, link).then(confirmed => { if (confirmed) router.push(href); });
     }
     window.addEventListener("beforeunload", warn);
     document.addEventListener("click", leave, true);
     return () => { window.removeEventListener("beforeunload", warn); document.removeEventListener("click", leave, true); };
-  }, [dirty, warning, en]);
-  return dirty && <div className="ui-bulk"><span role="status">{warning}</span>{children}
-    <Action type="submit" loading={saving} ref={saveButtonRef} className={saveContent ? "h-10" : undefined}>{saveContent ?? (en ? "Save changes" : "Simpan perubahan")}</Action></div>;
+  }, [dirty, ask, en, router]);
+  return <>{dialog}{dirty && <div className="ui-bulk"><span role="status">{warning}</span>{children}
+    <Action type="submit" loading={saving} ref={saveButtonRef} className={saveContent ? "h-10" : undefined}>{saveContent ?? (en ? "Save changes" : "Simpan perubahan")}</Action></div>}</>;
 }

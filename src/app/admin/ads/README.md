@@ -41,3 +41,11 @@ Verifikasi manual (ID/EN, Light/Dark, layar kecil, dan keyboard):
 KPI, peringkat, dan tabel utama memakai baris dari snapshot yang sama: inventaris utama beserta counter per ID. Semua status dihitung; arsip dan counter tanpa banner di daftar utama tidak dihitung. Banner tanpa counter bernilai nol. CTR total dan CTR per posisi dihitung dari jumlah klik dibagi jumlah tayangan, bukan rata-rata CTR tiap banner.
 
 Skema hanya menyimpan counter kumulatif, jadi grafik tidak menampilkan tren atau filter tanggal. Posisi pada grafik mengikuti posisi banner saat ini; counter lama tidak mencatat posisi saat event terjadi.
+
+### Ringkasan harian (API)
+
+`GET /api/admin/ads?days=7&position=top&bannerId=<uuid>` memakai izin yang sama dengan menu Iklan. Hari dapat dipilih 7 (default), 30, atau 90; posisi dan ID opsional. Deret memakai kalender Asia/Jakarta dan mencakup hari ini. `startedAt` dan `startDate` menandai awal pencatatan; sebelumnya `counts: null`. Hari pertama parsial. Tidak ada backfill dari total lama.
+
+Tayangan dan klik harian bertambah bersama total yang lolos kuota; tutup hanya dicatat ketika ambang penutupan banner tercapai. Penghitung harian tidak menyimpan data pengunjung. Tong Sampah menyimpan histori tetapi mengecualikan banner dari semua ringkasan, termasuk saat difilter dengan ID. Pulihkan banner untuk memasukkan historinya lagi; aktifkan kembali untuk melanjutkan pencatatan. Hapus permanen dan Kosongkan Tong Sampah menghapus histori terkait; reset total tidak. Filter posisi mengikuti posisi banner saat ini. Tampilan performa kumulatif tetap seperti sebelumnya.
+
+Backup database sebelum deploy: migrasi 0029 berjalan otomatis saat container aplikasi dimulai.

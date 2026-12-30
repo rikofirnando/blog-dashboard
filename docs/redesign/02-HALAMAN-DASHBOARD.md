@@ -379,3 +379,8 @@ Tag editor, menu perintah editor, pilihan radio, menu aksi overflow, dan menu na
 - Tombol **Tur halaman ini** berada tepat di kiri lonceng notifikasi. Tur hanya terbuka saat diminta. Registry [dashboardTours](../../src/app/admin/tour/dashboardTours.ts) memakai target `data-tour` pada kontrol nyata dan mencakup seluruh menu serta editor baru/edit. Target yang tidak tampak dilewati; jika semua target hilang, kartu panduan umum tetap dapat ditutup. Saat Interview berubah menjadi Quiz, perbarui route, teks, dan target untuk entri Interview di registry bersama panel koleksi.
 - Setiap segmen dashboard memakai [siluet route](../../src/app/admin/ui/dashboard-loading.tsx) yang dibangun dari [primitive bersama](../../src/app/admin/ui/skeleton.tsx). Pustaka media, Daftar Artikel di editor, daftar akun, dan popover notifikasi punya skeleton lokal. Refetch tidak menutup data yang masih cocok dengan filter.
 - Cek manual di tema terang dan gelap pada 1280×720 dan 390×844: buka tur Dashboard, Statistik, Artikel, Notifikasi, dan Komentar; uji panah, Enter, Esc, fokus kembali, dan coba ulang. Ulangi dengan tabel kosong atau tab berbeda. Gunakan throttling jaringan pada perpindahan halaman dan tab Media, serta cek reduced motion dan perubahan tata letak saat konten tampil.
+
+### Preview artikel: diagram Mermaid
+
+- Tandai fenced code block dengan `mermaid`. Artikel publik serta preview Desktop, Tablet, dan Mobile menampilkan diagram; Compose tetap bisa mengedit kode. Tab **Kode** dan tombol **Salin** mempertahankan sumber asli. Gunakan panah ASCII `-->` atau `-.->`.
+- Diagram mengikuti tema pratinjau. Jika gagal dirender, sumber tetap bisa dibaca dan disalin. Konfigurasi Mermaid dari isi diagram tidak dipakai.

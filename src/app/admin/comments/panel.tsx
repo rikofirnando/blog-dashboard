@@ -27,6 +27,7 @@ const operations = [
   ["Sembunyikan", "hidden", "archive", (status: string) => status === "approved"],
 ] as const;
 import type { CommentSettings } from "@/lib/comment-settings";
+import { useConfirm } from "../ui/confirm-dialog";
 import { useConfirmDelete } from "../confirm-delete";
 import { ModerationSettings } from "./settings";
 import { SearchBox } from "../ui/list";
@@ -104,6 +105,7 @@ function ModerationContent({ rows, settings, status, page, offset, hasNext, focu
   const [error, setError] = useState("");
 
   const { confirmDelete, confirmation } = useConfirmDelete();
+  const { ask, dialog } = useConfirm();
   const searchInput = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const term = query.trim().toLowerCase();
@@ -120,13 +122,21 @@ function ModerationContent({ rows, settings, status, page, offset, hasNext, focu
       : "Rangkaian komentar belum disetujui atau sudah mencapai batas kedalaman balasan.";
   }
 
-  function openReply(row: Row) {
+  async function openReply(row: Row) {
     if (locked || !row.canReply) return false;
     if (reply?.open && reply.id === row.id) {
       replyInput.current?.focus();
       return true;
     }
-    if (reply?.open && reply.body.trim() && !window.confirm(en ? "Discard the current reply draft?" : "Buang draf balasan saat ini?")) return false;
+    if (reply?.open && reply.body.trim() && !(await ask({
+      testId: "comments-discard-reply-dialog",
+      title: en ? "Discard reply draft?" : "Buang draf balasan?",
+      description: en ? "Starting another reply will discard the current draft."
+        : "Jika mulai membalas komentar lain, draf balasan saat ini akan hilang.",
+      variant: "discard",
+      cancelLabel: en ? "Keep editing" : "Lanjut mengedit",
+      confirmLabel: en ? "Discard draft" : "Buang draf",
+    }))) return false;
     setReply({ id: row.id, open: true, body: "", error: "" });
     return true;
   }
@@ -203,6 +213,7 @@ function ModerationContent({ rows, settings, status, page, offset, hasNext, focu
 
   return <>
     {confirmation}
+    {dialog}
     {error && <p role="alert" className="text-sm text-[var(--color-danger)]">{error}</p>}
     <section hidden={!settingsOpen}>
       <ModerationSettings settings={settings} disabled={locked} save={save} />
@@ -268,7 +279,7 @@ function ModerationContent({ rows, settings, status, page, offset, hasNext, focu
             <span data-comment-reply-trigger title={replyDisabledReason(row)} className="inline-flex"
               tabIndex={row.canReply ? undefined : 0} aria-label={replyDisabledReason(row)}>
               <RowAction icon="reply" label={en ? "Reply to comment" : "Balas Komentar"} disabled={locked || !row.canReply}
-                className={compactRowActionClass} onClick={() => openReply(row)} />
+                className={compactRowActionClass} onClick={() => void openReply(row)} />
             </span>
             <RowAction icon={Trash2} label={en ? "Delete comment" : "Hapus komentar"} disabled={locked}
               className={compactRowActionClass + " " + dangerRowActionClass} onClick={() => remove([row.id])} />
@@ -337,8 +348,8 @@ function ModerationContent({ rows, settings, status, page, offset, hasNext, focu
         {detail.email && <p className="text-sm text-muted">{detail.email}</p>}
         <p className="whitespace-pre-wrap">{detail.body}</p>
         <Link href={"/p/" + detail.permalink + "#komentar"} className="text-accent underline">{en ? "Open article" : "Buka artikel"}</Link>
-        {detail.canReply && <Button variant="outline" className="ml-3" disabled={locked} onClick={() => {
-          if (openReply(detail)) {
+        {detail.canReply && <Button variant="outline" className="ml-3" disabled={locked} onClick={async () => {
+          if (await openReply(detail)) {
             replyFromDetail.current = true;
             setDetail(undefined);
           }

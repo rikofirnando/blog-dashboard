@@ -7,6 +7,7 @@ import { useFormStatus } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { SegmentedTabs, TabPanel } from "../ui/animated-tabs";
 import { settingsButton, settingsField } from "./styles";
+import { useConfirm } from "../ui/confirm-dialog";
 
 const tabs = [
   { id: "identitas", label: "Identitas", icon: Globe },
@@ -16,7 +17,6 @@ const tabs = [
 ] as const;
 
 type Tab = typeof tabs[number]["id"];
-const unsaved = "Perubahan belum disimpan. Pindah tab? Isian tetap ada selama halaman ini terbuka.";
 
 function activeTab(params: Pick<URLSearchParams, "get" | "has">, hasOtp: boolean, hasLab: boolean): Tab {
   const selected = params.get("tab") ?? (params.has("practice") ? "lab" : params.has("delivery") ? "notifikasi" : "identitas");
@@ -44,21 +44,29 @@ function hasChanges(form: HTMLFormElement) {
 
 export function SettingsTabs({ panels }: { panels: Partial<Record<Tab, ReactNode>> }) {
   const params = useSearchParams();
+  const { ask, dialog } = useConfirm();
   const items = tabs.filter(tab => panels[tab.id] != null);
   const hasOtp = panels.kanal != null;
   const hasLab = panels.lab != null;
   const value = activeTab(params, hasOtp, hasLab);
   const panel = useRef<HTMLDivElement>(null);
-  const allowTabChange = useCallback(() => {
+  const allowTabChange = useCallback(async () => {
     const forms = panel.current?.querySelectorAll<HTMLFormElement>("[data-active-settings] form");
-    return !forms || !Array.from(forms).some(hasChanges) || window.confirm(unsaved);
-  }, []);
+    return !forms || !Array.from(forms).some(hasChanges) || await ask({
+      testId: "settings-switch-tab-dialog",
+      title: "Pindah tab pengaturan?",
+      description: "Perubahan belum disimpan. Isian tetap ada selama halaman ini terbuka.",
+      variant: "warning",
+      cancelLabel: "Lanjut mengedit",
+      confirmLabel: "Pindah tab",
+    });
+  }, [ask]);
 
   useEffect(() => {
     const current = new URL(window.location.href);
-    function onPopState() {
+    async function onPopState() {
       const next = new URL(window.location.href);
-      if (current.pathname === next.pathname && value !== activeTab(next.searchParams, hasOtp, hasLab) && !allowTabChange()) {
+      if (current.pathname === next.pathname && value !== activeTab(next.searchParams, hasOtp, hasLab) && !(await allowTabChange())) {
         window.history.pushState(null, "", current);
       }
     }
@@ -66,8 +74,8 @@ export function SettingsTabs({ panels }: { panels: Partial<Record<Tab, ReactNode
     return () => window.removeEventListener("popstate", onPopState);
   }, [allowTabChange, hasLab, hasOtp, value]);
 
-  function select(tab: Tab) {
-    if (tab === value || !allowTabChange()) return;
+  async function select(tab: Tab) {
+    if (tab === value || !(await allowTabChange())) return;
     const url = new URL(window.location.href);
     url.searchParams.set("tab", tab);
     url.hash = "";
@@ -75,12 +83,13 @@ export function SettingsTabs({ panels }: { panels: Partial<Record<Tab, ReactNode
   }
 
   return <div className="min-w-0 space-y-6">
+    {dialog}
     <div className="[&_[role=tab]]:min-h-10 [&_[role=tab]]:gap-2 max-sm:[&_[role=tablist]]:w-full max-sm:[&_[role=tablist]]:overflow-hidden
       max-sm:[&_.ui-segmented-track]:grid max-sm:[&_.ui-segmented-track]:w-full max-sm:[&_.ui-segmented-track]:grid-cols-2
       max-sm:[&_.ui-segmented-thumb]:hidden max-sm:[&_[role=tab]]:whitespace-normal max-sm:[&_[role=tab]]:text-left
       max-sm:[&_[aria-selected=true]]:bg-card">
       <SegmentedTabs group="settings" label="Bagian pengaturan" value={value}
-        items={items.map(tab => ({ ...tab, onSelect: () => select(tab.id), testId: `settings-${tab.id}-tab` }))} />
+        items={items.map(tab => ({ ...tab, onSelect: () => void select(tab.id), testId: `settings-${tab.id}-tab` }))} />
     </div>
     <div ref={panel}>
       <TabPanel group="settings" value={value}>

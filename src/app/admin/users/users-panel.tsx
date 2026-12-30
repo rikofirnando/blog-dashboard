@@ -16,6 +16,7 @@ import { DashboardPageHeading } from "../header";
 import { StatusBadge } from "../status-badge";
 import { FreshLink, RegistrationInvitation } from "./registration-panel";
 import { useDashboardEnglish } from "../language";
+import { useConfirm } from "../ui/confirm-dialog";
 import { useConfirmDelete } from "../confirm-delete";
 import { card, dateLabel, field, formText, request } from "../client";
 
@@ -148,6 +149,9 @@ export function UsersPanel({ actor, dummyEnabled, registrationEnabled, registrat
   const [totpOnly, setTotpOnly] = useState(initialFilter === "2fa");
   const [inviteOpen, setInviteOpen] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [registrationEmail, setRegistrationEmail] = useState("");
+  const [roleFormVersion, setRoleFormVersion] = useState(0);
+  const { ask: askDiscard, dialog: discardDialog } = useConfirm();
   const [loadError, setLoadError] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const inFlight = useRef(false);
@@ -288,12 +292,46 @@ export function UsersPanel({ actor, dummyEnabled, registrationEnabled, registrat
     ...(registrationEnabled ? [{ id: "security", label: "Keamanan & registrasi", icon: ShieldCheck }] : []),
   ].map((item) => ({ ...item, href: "/admin/users?tab=" + item.id }));
 
-  function changeInviteOpen(open: boolean) {
-    if (!open && (inFlight.current || registrationBusy || (dirty && !window.confirm("Buang isian undangan yang belum disimpan?")))) return;
+  function discardInvitation(switching: boolean, trigger?: HTMLElement | null) {
+    return askDiscard({
+      testId: "pengguna-buang-undangan-dialog",
+      title: en ? "Discard invitation details?" : "Buang isian undangan?",
+      description: en
+        ? (switching ? "Switching tabs will discard the unsaved invitation details." : "Closing this panel will discard the unsaved invitation details.")
+        : (switching ? "Isian undangan belum disimpan. Jika berpindah tab sekarang, isian tersebut akan hilang."
+          : "Isian undangan belum disimpan. Jika panel ditutup sekarang, isian tersebut akan hilang."),
+      variant: "warning",
+      cancelLabel: en ? "Keep editing" : "Lanjut mengedit",
+      confirmLabel: en ? "Discard details" : "Buang isian",
+    }, trigger ?? undefined);
+  }
+
+  async function changeInviteOpen(open: boolean, trigger?: HTMLElement) {
+    if (!open) {
+      if (inFlight.current || registrationBusy) return;
+      if ((dirty || registrationEmail) && !(await discardInvitation(false, trigger))) return;
+    }
     setDirty(false);
+    setRegistrationEmail("");
     setError("");
     setInviteMode("role");
     setInviteOpen(open);
+  }
+
+  async function changeInviteMode(mode: typeof inviteMode) {
+    if (mode === inviteMode || inFlight.current || registrationBusy) return;
+    const isDirty = inviteMode === "role" ? dirty : registrationEmail.length > 0;
+    if (isDirty) {
+      if (!(await discardInvitation(true, document.getElementById("users-invite-tab-" + mode)))) return;
+      if (inviteMode === "role") {
+        setRoleFormVersion(version => version + 1);
+        setDirty(false);
+        setError("");
+      } else {
+        setRegistrationEmail("");
+      }
+    }
+    setInviteMode(mode);
   }
 
   function accountActions(user: Account) {
@@ -342,13 +380,15 @@ export function UsersPanel({ actor, dummyEnabled, registrationEnabled, registrat
   }
 
   return <>
+    {discardDialog}
     <Dialog.Root open={inviteOpen} onOpenChange={changeInviteOpen}>
       <DashboardPageHeading title="Pengguna" actions={<Dialog.Trigger asChild>
         <Button className={control}><UserPlus size={16} aria-hidden />Undang pengguna</Button>
       </Dialog.Trigger>} />
       <Dialog.Portal>
-        <Dialog.Overlay className="dashboard-overlay" />
-        <Dialog.Content className="fixed inset-y-0 right-0 z-50 flex h-dvh w-full max-w-[640px] flex-col bg-card text-ink shadow-xl" onInteractOutside={(event) => event.preventDefault()}>
+        <Dialog.Overlay className="dashboard-overlay" onClick={() => void changeInviteOpen(false)} />
+        <Dialog.Content className="fixed inset-y-0 right-0 z-50 flex h-dvh w-full max-w-[640px] flex-col bg-card text-ink shadow-xl"
+          onInteractOutside={event => event.preventDefault()}>
           <header className="shrink-0 border-b border-rule p-5">
             <Dialog.Title className="font-display text-xl font-bold">Undang pengguna</Dialog.Title>
             <Dialog.Description className="mt-1 text-sm text-muted">
@@ -360,14 +400,14 @@ export function UsersPanel({ actor, dummyEnabled, registrationEnabled, registrat
           {registrationEnabled && <div className="shrink-0 px-5 pt-4">
             <SegmentedTabs group="users-invite" label={en ? "Invitation type" : "Jenis undangan"} value={inviteMode}
               disabled={busy || registrationBusy} items={[
-                { id: "role", label: en ? "Invite with a role" : "Undang dengan peran", onSelect: () => setInviteMode("role") },
-                { id: "registration", label: en ? "Registration link" : "Tautan pendaftaran", onSelect: () => setInviteMode("registration") },
+                { id: "role", label: en ? "Invite with a role" : "Undang dengan peran", onSelect: () => void changeInviteMode("role") },
+                { id: "registration", label: en ? "Registration link" : "Tautan pendaftaran", onSelect: () => void changeInviteMode("registration") },
               ]} />
           </div>}
           <div id={registrationEnabled ? "users-invite-panel" : undefined} role={registrationEnabled ? "tabpanel" : undefined}
             aria-labelledby={registrationEnabled ? "users-invite-tab-" + inviteMode : undefined}
             className="flex min-h-0 flex-1 flex-col">
-            <form method="post" className={inviteMode === "role" ? "flex min-h-0 flex-1 flex-col" : "hidden"} onSubmit={(event) => invite(event)} onChange={() => setDirty(true)}>
+            <form key={roleFormVersion} method="post" className={inviteMode === "role" ? "flex min-h-0 flex-1 flex-col" : "hidden"} onSubmit={(event) => invite(event)} onChange={() => setDirty(true)}>
               <div className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain p-5">
                 <fieldset className="grid items-end gap-x-4 gap-y-4 sm:grid-cols-2">
                   <legend className="mb-3 font-semibold">Identitas</legend>
@@ -380,7 +420,9 @@ export function UsersPanel({ actor, dummyEnabled, registrationEnabled, registrat
               <footer className="shrink-0 space-y-3 border-t border-rule p-5">
                 {error && <p role="alert">{error}</p>}
                 <div className="flex flex-wrap justify-between gap-2">
-                  <Dialog.Close asChild><Button className={control} variant="outline" disabled={busy}><X size={16} aria-hidden />Batal</Button></Dialog.Close>
+                  <Button className={control} variant="outline" disabled={busy} onClick={event => void changeInviteOpen(false, event.currentTarget)}>
+                    <X size={16} aria-hidden />{en ? "Cancel" : "Batal"}
+                  </Button>
                   <Button type="submit" className={control} disabled={busy}>
                     {busy ? <LoaderCircle size={16} aria-hidden className="motion-safe:animate-spin" /> : <Send size={16} aria-hidden />}Buat undangan
                   </Button>
@@ -389,12 +431,14 @@ export function UsersPanel({ actor, dummyEnabled, registrationEnabled, registrat
             </form>
             {registrationEnabled && <div className={inviteMode === "registration" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
               <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5">
-                <RegistrationInvitation invitations={registrationInvitations ?? []} onBusyChange={setRegistrationBusy} />
+                <RegistrationInvitation invitations={registrationInvitations ?? []}
+                  onBusyChange={setRegistrationBusy} emailDraft={registrationEmail} onEmailChange={setRegistrationEmail} />
               </div>
               <footer className="shrink-0 border-t border-rule p-5">
-                <Dialog.Close asChild><Button className={control} variant="outline" disabled={registrationBusy}>
+                <Button className={control} variant="outline" disabled={registrationBusy}
+                  onClick={event => void changeInviteOpen(false, event.currentTarget)}>
                   <X size={16} aria-hidden />{en ? "Close" : "Tutup"}
-                </Button></Dialog.Close>
+                </Button>
               </footer>
             </div>}
           </div>

@@ -18,6 +18,7 @@ const codeLanguages = [
   ["csharp", "C#", ["cs", "c#"]],
   ["ruby", "Ruby", ["rb"]],
   ["markdown", "Markdown", ["md"]],
+  ["mermaid", "Mermaid", []],
   ["dockerfile", "Dockerfile", ["docker"]],
   ["xml", "XML", []],
   ["tsx", "TSX", []],

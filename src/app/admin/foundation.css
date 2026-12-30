@@ -312,6 +312,13 @@
   .dashboard-overlay[data-state="open"] { animation: dashboard-fade 150ms ease-out; }
   .dashboard-mobile-sidebar[data-state="open"] { animation: dashboard-drawer-in 220ms cubic-bezier(.2,.8,.2,1); }
   .dashboard-palette[data-state="open"] { animation: dashboard-palette-in 220ms cubic-bezier(.2,.8,.2,1); }
+  .dashboard-confirm-overlay[data-state="open"] { animation: dashboard-fade 170ms ease-out; }
+  .dashboard-confirm-overlay[data-state="closed"] { animation: dashboard-confirm-overlay-out 170ms ease-in; }
+  .dashboard-confirm-card[data-state="open"] { animation: dashboard-confirm-in 170ms ease-out; }
+  .dashboard-confirm-card[data-state="closed"] { animation: dashboard-confirm-out 170ms ease-in; }
+  @keyframes dashboard-confirm-overlay-out { to { opacity: 0; } }
+  @keyframes dashboard-confirm-in { from { opacity: 0; transform: scale(.96); } }
+  @keyframes dashboard-confirm-out { to { opacity: 0; transform: scale(.96); } }
   @keyframes dashboard-fade { from { opacity: 0; } }
   @keyframes dashboard-drawer-in { from { transform: translateX(-100%); } }
   @keyframes dashboard-palette-in { from { opacity: 0; translate: 0 -.25rem; } }

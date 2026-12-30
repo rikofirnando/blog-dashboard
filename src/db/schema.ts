@@ -5,6 +5,7 @@ import {
   boolean,
   check,
   customType,
+  date,
   index,
   integer,
   jsonb,
@@ -579,6 +580,17 @@ export const adBannerStats = pgTable('ad_banner_stats', {
   views: bigint('views', { mode: 'number' }).notNull().default(0),
   clicks: bigint('clicks', { mode: 'number' }).notNull().default(0),
 }, (table) => [index('ad_banner_stats_deleted_at_idx').on(table.deletedAt).where(sql`${table.deletedAt} IS NOT NULL`)]);
+
+export const adBannerDailyStats = pgTable('ad_banner_daily_stats', {
+  bannerId: uuid('banner_id').notNull(),
+  date: date('date').notNull(),
+  views: bigint('views', { mode: 'number' }).notNull().default(0),
+  clicks: bigint('clicks', { mode: 'number' }).notNull().default(0),
+  dismissals: bigint('dismissals', { mode: 'number' }).notNull().default(0),
+}, (table) => [
+  primaryKey({ columns: [table.bannerId, table.date] }),
+  index('ad_banner_daily_stats_date_idx').on(table.date),
+]);
 
 export const siteSettings = pgTable('site_settings', {
   key: varchar('key', { length: 80 }).primaryKey(),
