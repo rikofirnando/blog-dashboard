@@ -29,14 +29,14 @@ const fields = [
   ["website", "Website", Globe, "url", 2048],
 ] as const;
 
-const labelClass = "mb-1 block text-[11px] font-semibold uppercase leading-4 tracking-wide text-muted";
+const labelClass = "mb-1.5 block text-sm font-medium";
 const optionalClass = "ml-1 text-[11px] font-normal normal-case tracking-normal text-muted";
 const controlClass = field + " box-border block border-[var(--ui-border-input)] text-sm";
-const inputClass = controlClass + " h-9 py-0";
+const inputClass = controlClass + " h-10 py-0";
 const formClass = "flex min-h-0 flex-1 flex-col";
-const bodyClass = "min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain px-4 py-3.5 sm:px-6";
+const bodyClass = "min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-3.5 sm:px-6";
 const footerClass = "flex shrink-0 flex-wrap items-center gap-2 border-t border-rule px-4 py-3 sm:px-6";
-const footerButton = "h-9 min-h-0 gap-1.5 rounded-lg px-2.5 py-0 sm:px-4";
+const footerButton = "h-10 gap-2 rounded-lg px-2.5 py-0 text-sm sm:px-4";
 const iconClass = "size-4 shrink-0";
 
 function encodePhoto(file: File) {
@@ -48,8 +48,8 @@ function encodePhoto(file: File) {
   });
 }
 
-export function EditProfileModal({ user, close, saved }: {
-  user: EditableProfile; close: () => void; saved?: () => void;
+export function EditProfileModal({ user, close, saved, returnFocus }: {
+  user: EditableProfile; close: () => void; saved?: () => void; returnFocus?: () => void;
 }) {
   const router = useRouter();
   const photoId = useId();
@@ -102,7 +102,7 @@ export function EditProfileModal({ user, close, saved }: {
 
   const feedback = error && <p role="alert" className="text-sm text-[var(--color-danger)]">{error}</p>;
 
-  return <Modal open framed title={password ? "Ganti Password" : "Edit Profil"} testId="profil-edit-dialog"
+  return <Modal open framed title={password ? "Ganti Password" : "Edit profil"} returnFocus={returnFocus} testId="profil-edit-dialog"
     description={password ? "Perubahan kata sandi akan mengakhiri seluruh sesi aktif." : "Perbarui data kamu, foto profil, dan keahlian."}
     dismissible={!busy} onOpenChange={(open) => { if (!open) close(); }}>
     <form className={password ? "hidden" : formClass} onSubmit={submit} aria-busy={busy}>
@@ -124,14 +124,14 @@ export function EditProfileModal({ user, close, saved }: {
                   setError("");
                   setPhoto({ file, url: URL.createObjectURL(file) });
                 }} />
-              <label htmlFor={photoId} className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-rule bg-card px-3 text-sm font-semibold text-ink hover:border-accent peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-focus peer-disabled:cursor-not-allowed peer-disabled:opacity-50">
-                <Camera className="size-3.5 shrink-0" aria-hidden="true" />Ganti Foto Profil
+              <label htmlFor={photoId} className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg border border-rule bg-card px-3 text-sm font-semibold text-ink hover:border-accent peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-focus peer-disabled:cursor-not-allowed peer-disabled:opacity-50">
+                <Camera className={iconClass} aria-hidden="true" />Ganti Foto Profil
               </label>
             </div>
           </div>
         </div>
 
-        <div className="grid min-w-0 gap-x-4 gap-y-2.5 sm:grid-cols-2">
+        <div className="grid min-w-0 gap-x-4 gap-y-4 sm:grid-cols-2">
           {fields.map(([name, label, FieldIcon, type, maxLength]) => <label key={name} className={name === "bio" ? "col-span-full min-w-0" : "min-w-0"}>
             <span className={labelClass}>{label}{name !== "name" && <span className={optionalClass}> Opsional</span>}</span>
             <span className="relative block">
@@ -144,34 +144,34 @@ export function EditProfileModal({ user, close, saved }: {
           </label>)}
 
           <div className="min-w-0 self-end">
-            <label htmlFor={skillsId} className={labelClass}>SKILLS</label>
-            <SingleSelect id={skillsId} variant="surface" size="sm" className="grid min-w-0"
-              triggerClassName="!min-h-0" data-testid="profil-skills-select" value="" disabled={skills.length >= 20}
+            <label htmlFor={skillsId} className={labelClass}>Keahlian</label>
+            <SingleSelect id={skillsId} variant="surface" size="md" className="grid min-w-0"
+              triggerClassName="!h-10 !min-h-10" data-testid="profil-skills-select" value="" disabled={skills.length >= 20}
               placeholder="Pilih skill dari katalog..." onValueChange={addSkill} searchable>
               <option value="" disabled>Pilih skill dari katalog...</option>
               {catalog.filter((skill) => !skills.some((value) => value.toLowerCase() === skill.toLowerCase())).map((skill) => <option key={skill} value={skill}>{skill}</option>)}
             </SingleSelect>
           </div>
-          <div className="flex min-w-0 items-end gap-2">
-            <label className="min-w-0 flex-1">
+          <div className="flex min-w-0 flex-wrap items-end gap-2">
+            <label className="min-w-28 flex-1">
               <span className={labelClass}>Skill Lainnya<span className={optionalClass}> Opsional</span></span>
               <input className={inputClass} value={custom} maxLength={40} placeholder="Tambah skill custom..."
                 onChange={(event) => setCustom(event.target.value)} onKeyDown={(event) => {
                   if (event.key === "Enter") { event.preventDefault(); addSkill(custom); }
                 }} />
             </label>
-            <Button type="button" variant="outline" className="size-9 min-h-0 rounded-lg border-[var(--ui-border-input)] p-0"
+            <Button type="button" variant="outline" className={footerButton + " border-[var(--ui-border-input)]"}
               data-testid="profil-skill-custom-button" aria-label="Tambah skill custom" title="Tambah skill custom"
               disabled={!custom.trim() || skills.length >= 20} onClick={() => addSkill(custom)}>
-              <Plus className={iconClass} aria-hidden="true" />
+              <Plus className={iconClass} aria-hidden="true" />Tambah
             </Button>
           </div>
           {skills.length > 0 && <ul className="col-span-full flex min-w-0 flex-wrap gap-1.5 pt-1" data-testid="profil-skills-list">
             {skills.map((skill) => <li key={skill} className="min-w-0 max-w-full">
-              <Button type="button" variant="outline" className="min-h-7 max-w-full gap-1 rounded-full bg-paper px-2.5 py-0.5 text-xs text-accent"
+              <Button type="button" variant="outline" className="h-10 max-w-full gap-2 rounded-lg bg-paper px-2.5 py-0 text-sm text-accent"
                 aria-label={`Hapus skill ${skill}`} onClick={() => setSkills(skills.filter((value) => value !== skill))}>
                 <span className="min-w-0 [overflow-wrap:anywhere]">{skill}</span>
-                <X className="size-3 shrink-0" aria-hidden="true" />
+                <X className={iconClass} aria-hidden="true" />
               </Button>
             </li>)}
           </ul>}
@@ -183,7 +183,7 @@ export function EditProfileModal({ user, close, saved }: {
           onClick={() => { setPassword(true); setError(""); }}>
           <Lock className={iconClass} aria-hidden="true" />Ganti Password
         </Button>
-        <div className="ml-auto flex items-center gap-2.5">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
           <Button type="button" variant="outline" className={footerButton} onClick={close} disabled={busy}>
             <X className={iconClass} aria-hidden="true" />Batal
           </Button>
@@ -205,8 +205,8 @@ export function EditProfileModal({ user, close, saved }: {
         </label>
       </div>
       <div className={footerClass + " justify-end"}>
-        <Button type="button" variant="outline" className={footerButton} disabled={busy} onClick={() => { setPassword(false); setError(""); }}>Kembali ke profil</Button>
-        <Button type="submit" className={footerButton} disabled={busy}>Ganti dan keluarkan semua sesi</Button>
+        <Button type="button" variant="outline" className={footerButton} disabled={busy} onClick={() => { setPassword(false); setError(""); }}><X className={iconClass} aria-hidden="true" />Kembali ke profil</Button>
+        <Button type="submit" className={footerButton} disabled={busy}><Save className={iconClass} aria-hidden="true" />Ganti kata sandi</Button>
       </div>
     </form>}
   </Modal>;
