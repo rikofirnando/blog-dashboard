@@ -6,6 +6,7 @@ import { LoaderCircle, X } from "lucide-react";
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useDashboardEnglish } from "../language";
+import { useConfirm } from "./confirm-dialog";
 import { Action } from "./controls";
 import { LoadingRegion } from "./loading-region";
 import { Skeleton } from "./skeleton";
@@ -15,8 +16,19 @@ export function PanelDialog({ trigger, title, description, dirty, drawer, childr
 }) {
   const en = useDashboardEnglish();
   const [open, setOpen] = useState(false);
-  return <Dialog.Root open={open} onOpenChange={next => {
-    if (next || !dirty || confirm(en ? "Discard changes?" : "Buang perubahan?")) setOpen(next);
+  const { ask, dialog } = useConfirm();
+
+  return <>{dialog}<Dialog.Root open={open} onOpenChange={async next => {
+    if (!next && dirty && !(await ask({
+      testId: testId + "-discard-dialog",
+      title: en ? "Discard changes?" : "Buang perubahan?",
+      description: en ? "Closing this panel will discard your unsaved changes."
+        : "Jika panel ditutup sekarang, perubahan yang belum disimpan akan hilang.",
+      variant: "discard",
+      cancelLabel: en ? "Keep editing" : "Lanjut mengedit",
+      confirmLabel: en ? "Discard changes" : "Buang perubahan",
+    }))) return;
+    setOpen(next);
   }}>
     <Dialog.Trigger asChild>{trigger}</Dialog.Trigger>
     <Dialog.Portal>
@@ -30,7 +42,7 @@ export function PanelDialog({ trigger, title, description, dirty, drawer, childr
         {children}
       </Dialog.Content>
     </Dialog.Portal>
-  </Dialog.Root>;
+  </Dialog.Root></>;
 }
 
 type Notice = { message: string; error?: boolean; undo?: () => void };

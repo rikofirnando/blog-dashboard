@@ -1788,3 +1788,106 @@ button.author-scope-trigger { width: auto; max-width: 45%; }
 :is(.article-audio-controls, .article-video-bar) button.article-speed-trigger:enabled:hover {
   background: var(--ui-select-hover);
 }
+
+.article-reading [data-code-read-only]:has(> [data-mermaid-mount] > .mermaid-card) {
+  border: 0;
+  overflow: visible;
+}
+.article-reading [data-code-read-only]:has(> [data-mermaid-mount] > .mermaid-card) > :is(pre, article-code-toolbar) {
+  display: none;
+}
+.mermaid-card {
+  min-width: 0;
+  margin-block: 1.5rem;
+  overflow: hidden;
+  border: 1px solid var(--color-rule);
+  border-radius: .75rem;
+  background: var(--color-card);
+}
+.mermaid-bar, .mermaid-actions, .mermaid-segments, .mermaid-bar strong, .mermaid-bar button {
+  display: flex;
+  align-items: center;
+  gap: .375rem;
+}
+.mermaid-bar {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .5rem .875rem;
+  border-bottom: 1px solid var(--color-rule);
+  background: var(--color-hover);
+  color: var(--color-ink);
+  font-size: .82rem;
+}
+.mermaid-actions { flex-wrap: wrap; }
+.mermaid-bar svg { width: 1rem; height: 1rem; flex: none; }
+.mermaid-segments {
+  gap: .125rem;
+  padding: .125rem;
+  border: 1px solid var(--color-rule);
+  border-radius: .5rem;
+}
+.mermaid-bar button { min-height: 2.25rem; padding-inline: .5rem; border-radius: .375rem; }
+.mermaid-bar button:not(:disabled) { cursor: pointer; }
+.mermaid-bar button:disabled { opacity: .55; }
+@media (pointer: coarse) {
+  .mermaid-bar button { min-width: 2.75rem; min-height: 2.75rem; justify-content: center; }
+}
+.mermaid-bar button:not(:disabled):hover, .mermaid-bar button[aria-pressed="true"] {
+  background: var(--color-card);
+  color: var(--color-ink);
+}
+.mermaid-card :is(button, [tabindex]):focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+.article-reading .mermaid-card .mermaid-source { margin: 0; border: 0; border-radius: 0; }
+.mermaid-card [hidden] { display: none !important; }
+.mermaid-stage, .mermaid-zoom-stage { overflow: auto; padding: clamp(1rem, 3vw, 1.5rem); }
+.mermaid-graphic { display: flex; justify-content: safe center; }
+.article-reading .mermaid-card img { display: block; height: auto; margin: 0; border: 0; border-radius: 0; }
+.mermaid-skeleton {
+  min-height: 200px;
+  border-radius: .5rem;
+  background: linear-gradient(100deg, var(--color-field) 30%, var(--color-hover) 50%, var(--color-field) 70%) 100% 0 / 250% 100%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mermaid-skeleton { animation: mermaid-shimmer 2s ease-in-out infinite; }
+}
+@keyframes mermaid-shimmer { to { background-position: -60% 0; } }
+.article-reading .mermaid-warning {
+  margin: 0;
+  padding: .65rem .875rem;
+  background: color-mix(in srgb, var(--color-warning) 12%, var(--color-card));
+  color: var(--color-ink);
+  font-size: .875rem;
+}
+.mermaid-warning small { display: block; }
+.mermaid-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: calc(100% - 1rem);
+  height: calc(100% - 1rem);
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+  border: 1px solid var(--color-rule);
+  border-radius: .75rem;
+  background: var(--color-card);
+  color: var(--color-ink);
+}
+.mermaid-dialog::backdrop { background: rgb(2 6 23 / .75); backdrop-filter: blur(4px); }
+.mermaid-dialog-content { display: flex; flex-direction: column; height: 100%; }
+.mermaid-dialog-content > .mermaid-bar { flex: none; }
+.mermaid-zoom-stage { flex: 1; overscroll-behavior: contain; }
+.mermaid-zoom-graphic { margin-inline: auto; }
+.article-reading .mermaid-zoom-graphic img { width: 100%; }
+
+@media print {
+  .mermaid-card, .mermaid-stage { overflow: visible; }
+  .mermaid-card { break-inside: avoid; print-color-adjust: exact; }
+  .mermaid-card :is(.mermaid-actions, .mermaid-dialog, .mermaid-skeleton) { display: none !important; }
+  .mermaid-card .mermaid-stage:has(.mermaid-graphic) { display: block !important; padding: .5rem; }
+  .mermaid-card:has(.mermaid-graphic) .mermaid-source { display: none !important; }
+  .mermaid-card:not(:has(.mermaid-graphic)) .mermaid-source { display: block !important; }
+  .mermaid-card .mermaid-graphic img { min-width: 0 !important; max-width: 100%; max-height: 80vh; object-fit: contain; }
+  .mermaid-card pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+}

@@ -65,7 +65,7 @@ export function sanitizeArticle(html: string) {
       th: ["colspan", "rowspan"], td: ["colspan", "rowspan"],
       span: ["class", "data-token", "data-color", "data-font-family", "data-font-size", "data-character-border", "data-reference-style"],
       mark: ["data-token", "data-color"], pre: ["class", "tabindex", "data-line-numbers", "data-language", "data-wrap-code", "data-highlight-lines", "data-math"],
-      code: ["class", "data-math"],
+      code: ["class", "data-language", "data-math"],
     },
     allowedClasses: { pre: ["shiki", "github-light", "github-dark", "shiki-themes"], span: ["line", "highlighted"], code: ["language-*"] },
     allowedStyles,

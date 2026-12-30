@@ -10,3 +10,5 @@ Impor langsung dari modul yang diperlukan. Gunakan komponen ini di dalam Workspa
 - `summary.tsx` menyediakan MetricCard, Tabs dan ActionLink. `dropzone.tsx` menerima batas ukuran dalam byte, daftar tipe atau ekstensi dan fungsi unggah yang melaporkan progres 0–100. Validasi server tetap berlaku.
 
 Token bersama berada di `src/app/globals.css`. CSS admin dan portal berada di `foundation.css`. Gunakan hook bahasa di `language.ts` dan pemformat di `src/lib/dashboard-format.ts`. Ikuti daftar cek manual di `docs/redesign/AUDIT.md` bagian 7.
+
+- Untuk konfirmasi aksi lain, gunakan `useConfirm()` dari `confirm-dialog.tsx`: render `dialog`, lalu `await ask(options)` sebelum mengubah data. Dialog mengutamakan fokus pada aksi aman dan mengembalikan fokus ke pemicu saat ditutup.

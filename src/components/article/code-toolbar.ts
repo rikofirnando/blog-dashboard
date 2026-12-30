@@ -1,5 +1,6 @@
 import { copyText } from "../../../public/public-copy.js";
 import { codeLanguage, codeLanguageLabel, codeLanguages, knownCodeLanguage, type CodeToolChange } from "../../lib/code-language";
+import { isMermaidLanguage } from "./mermaid-source";
 
 const paths = {
   chevron: "m6 9 6 6 6-6",
@@ -239,23 +240,46 @@ class CodeToolbar extends HTMLElement {
 
 customElements.define("article-code-toolbar", CodeToolbar);
 
+const diagrams = new Map<HTMLElement, (() => void) | null>();
+
 function installPublicTools(root: ParentNode) {
   for (const code of root.querySelectorAll<HTMLElement>("[data-article-body] pre:not([data-math]) > code")) {
-    const pre = code.parentElement!;
-    if (pre.parentElement?.classList.contains("article-code-block")) continue;
-    const block = document.createElement("div");
-    block.className = "article-code-block";
-    const toolbar = document.createElement("article-code-toolbar");
-    toolbar.dataset.language = pre.dataset.language || code.className.match(/(?:^|\s)language-([^\s]+)/)?.[1] || "text";
-    block.dataset.codeReadOnly = "";
-    pre.setAttribute("translate", "no");
-    pre.before(block);
-    block.append(toolbar, pre);
+    const pre = code.parentElement;
+    if (!(pre instanceof HTMLPreElement)) continue;
+    if (pre.closest(".mermaid-source")) continue;
+    let block = pre.parentElement!;
+    if (!block.classList.contains("article-code-block")) {
+      block = document.createElement("div");
+      block.className = "article-code-block";
+      const toolbar = document.createElement("article-code-toolbar");
+      toolbar.dataset.language = pre.dataset.language || code.className.match(/(?:^|\s)language-([^\s]+)/)?.[1] || "text";
+      block.dataset.codeReadOnly = "";
+      pre.setAttribute("translate", "no");
+      pre.before(block);
+      block.append(toolbar, pre);
+    }
+    const mermaid = isMermaidLanguage(pre.dataset.language, code.className) || isMermaidLanguage(code.dataset.language);
+    if (diagrams.has(block) || !mermaid) continue;
+    const host = document.createElement("div");
+    host.dataset.mermaidMount = "";
+    block.append(host);
+    diagrams.set(block, null);
+    const locale = block.closest<HTMLElement>("[data-article-presentation]")?.dataset.uiLanguage === "en" ? "en" : "id";
+    import("./mermaid-island").then(({ mountMermaid }) => {
+      if (host.isConnected) diagrams.set(block, mountMermaid(host, pre, code.textContent ?? "", locale));
+    }).catch(() => host.remove());
   }
 }
 
 installPublicTools(document);
 new MutationObserver((records) => {
+  if (records.some(record => record.removedNodes.length)) {
+    for (const [block, unmount] of diagrams) {
+      if (block.isConnected) continue;
+      unmount?.();
+      diagrams.delete(block);
+    }
+  }
   if (records.some((record) => Array.from(record.addedNodes).some((node) => node instanceof HTMLElement &&
     (node.matches("[data-article-body], pre") || node.querySelector("[data-article-body], pre"))))) installPublicTools(document);
 }).observe(document.body, { childList: true, subtree: true });

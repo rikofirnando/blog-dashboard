@@ -13,7 +13,7 @@ import { card, dateLabel, field, formText, request } from "../client";
 import { SaveBar } from "../ui/controls";
 import { toast } from "../ui/feedback";
 import { createSecurityDraft, securityPayload, splitPolicyList, type PolicyListKey, type SecurityDraft } from "./security-draft";
-import { useConfirmDelete } from "../confirm-delete";
+import { useConfirm } from "../ui/confirm-dialog";
 import { useDashboardEnglish } from "../language";
 import { StatusBadge } from "../status-badge";
 
@@ -147,9 +147,14 @@ export function FreshLink({ link, label }: { link: string; label: string }) {
   </div>;
 }
 
-export function RegistrationInvitation({ invitations, onBusyChange }: { invitations: { email: string; expiresAt: string }[]; onBusyChange: (busy: boolean) => void }) {
+export function RegistrationInvitation({ invitations, onBusyChange, emailDraft, onEmailChange }: {
+  invitations: { email: string; expiresAt: string }[];
+  onBusyChange: (busy: boolean) => void;
+  emailDraft: string;
+  onEmailChange: (email: string) => void;
+}) {
   const router = useRouter();
-  const { confirmDelete, confirmation } = useConfirmDelete();
+  const { ask, dialog } = useConfirm();
   const [link, setLink] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -172,6 +177,7 @@ export function RegistrationInvitation({ invitations, onBusyChange }: { invitati
     setLink("");
     try {
       const result = await request<{ link?: string }>(route, "POST", { action, email });
+      if (action === "invite") onEmailChange("");
       setLink(result.link ?? "");
       setMessage(action === "cancel-invite" ? "Undangan dibatalkan." :
         result.link ? "Tautan baru siap disalin." : "Undangan dikirim melalui email.");
@@ -181,11 +187,12 @@ export function RegistrationInvitation({ invitations, onBusyChange }: { invitati
   }
 
   return <div className="min-w-0 space-y-6">
-    {confirmation}
+    {dialog}
     <form method="post" onSubmit={submit} className={card}>
       <p className="text-sm text-muted">{en ? "The link is valid for 7 days for the invited email address. Registration still requires approval." : "Tautan berlaku 7 hari untuk alamat yang diundang. Pendaftaran tetap perlu disetujui."}</p>
       <label className="block text-sm"><span className="mb-1.5 block">{en ? "Invitation email" : "Email undangan"}</span>
-        <input name="email" type="email" className={input} required />
+        <input name="email" type="email" className={input} value={emailDraft} readOnly={busy} required
+          onChange={event => onEmailChange(event.target.value)} />
       </label>
       <Button type="submit" className={control} disabled={busy}>
         {busy ? <LoaderCircle size={16} aria-hidden className="motion-safe:animate-spin" /> : <Send size={16} aria-hidden />}
@@ -207,11 +214,19 @@ export function RegistrationInvitation({ invitations, onBusyChange }: { invitati
             <Button className={control} variant="outline" disabled={busy} onClick={() => void changeInvitation("resend-invite", email)}>
               <RefreshCw size={16} aria-hidden />Kirim ulang
             </Button>
-            <Button className={control} variant="outline" disabled={busy} onClick={() => confirmDelete({
-              title: "Batalkan undangan pendaftaran", label: "Batalkan undangan",
-              description: `Batalkan undangan untuk ${email}? Tautannya tidak dapat digunakan lagi.`,
-              icon: <Ban size={16} aria-hidden />, onConfirm: () => void changeInvitation("cancel-invite", email),
-            })}><Ban size={16} aria-hidden />Batalkan</Button>
+            <Button className={control} variant="outline" disabled={busy} onClick={async event => {
+              if (await ask({
+                testId: "pengguna-batalkan-undangan-dialog",
+                title: en ? "Cancel registration invitation?" : "Batalkan undangan pendaftaran?",
+                description: en ? `The registration link for ${email} will be disabled and can no longer be used.`
+                  : `Tautan pendaftaran untuk ${email} akan dinonaktifkan dan tidak dapat digunakan lagi.`,
+                variant: "danger",
+                cancelLabel: en ? "Go back" : "Kembali",
+                confirmLabel: en ? "Yes, cancel" : "Ya, batalkan",
+                icon: <Ban size={20} aria-hidden />,
+                actionIcon: <Ban size={16} aria-hidden />,
+              }, event.currentTarget)) void changeInvitation("cancel-invite", email);
+            }}><Ban size={16} aria-hidden />Batalkan</Button>
           </div>
         </li>)}
       </ul>

@@ -22,7 +22,7 @@
       method: "POST", headers: { "Content-Type": "application/json" }, keepalive: true,
       body: JSON.stringify({ ...audience, id: banner.id, event }),
     }).then((response) => {
-      if (response.headers.get("X-Ad-Unavailable") === "1") {
+      if (update && response.headers.get("X-Ad-Unavailable") === "1") {
         unavailable.add(banner.id);
         update();
       }
@@ -79,6 +79,7 @@
       if (!banner || now - (lastClosed.get(position) ?? -Infinity) < settings.closeDelay * 1000) return;
       lastClosed.set(position, now);
       closed.set(banner.id, clicks(banner.id) + 1);
+      if (clicks(banner.id) === settings.closeClicks) track(banner, "dismiss", audience);
       if (right && clicks(banner.id) >= settings.closeClicks) { dismissed.add(position); destroy(true); }
       else update(true);
     });

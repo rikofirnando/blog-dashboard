@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { Bell, FlaskConical, Globe, LoaderCircle, Plug, RotateCcw, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useDashboardEnglish } from "../language";
+import { useConfirm } from "../ui/confirm-dialog";
 import { SegmentedTabs, TabPanel } from "../ui/animated-tabs";
 import { field } from "../client";
 import { settingsLabel } from "./settings-fields";
@@ -35,6 +36,7 @@ export function SettingsTabs({ identity, channels, notifications, lab }: {
   identity: ReactNode; channels: ReactNode; notifications: ReactNode; lab: ReactNode;
 }) {
   const english = useDashboardEnglish();
+  const { ask, dialog } = useConfirm();
   const query = useSearchParams();
   const hash = useSyncExternalStore(subscribeToHash, () => window.location.hash, () => "");
   const tabs = [
@@ -57,15 +59,22 @@ export function SettingsTabs({ identity, channels, notifications, lab }: {
     return () => window.removeEventListener("beforeunload", warn);
   }, []);
 
-  function select(id: string) {
+  async function select(id: string) {
     if (id === active.id || document.querySelector('#settings-tabs [data-settings-pending="true"]')) return;
-    if (document.querySelector('#settings-tabs [data-settings-dirty="true"]') && !window.confirm(english
-      ? "Discard unsaved changes and switch tabs?"
-      : "Buang perubahan yang belum disimpan dan pindah tab?")) return;
+    if (document.querySelector('#settings-tabs [data-settings-dirty="true"]') && !(await ask({
+      testId: "settings-discard-tab-dialog",
+      title: english ? "Discard changes?" : "Buang perubahan?",
+      description: english ? "Switching tabs will discard your unsaved changes."
+        : "Jika berpindah tab sekarang, perubahan yang belum disimpan akan hilang.",
+      variant: "discard",
+      cancelLabel: english ? "Keep editing" : "Lanjut mengedit",
+      confirmLabel: english ? "Discard changes" : "Buang perubahan",
+    }))) return;
     window.history.replaceState(null, "", "?tab=" + id);
   }
 
   return <div id="settings-tabs" className="min-w-0 space-y-6">
+    {dialog}
     <div className="max-sm:[&_[role=tablist]]:w-full max-sm:[&_.ui-segmented-track]:w-full max-sm:[&_[role=tab]]:min-w-0
       max-sm:[&_[role=tab]]:flex-1 max-sm:[&_[role=tab]]:flex-col max-sm:[&_[role=tab]]:justify-center
       max-sm:[&_[role=tab]]:self-stretch max-sm:[&_[role=tab]]:whitespace-normal max-sm:[&_[role=tab]]:px-1

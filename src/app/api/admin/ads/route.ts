@@ -1,9 +1,12 @@
-import { adInput } from "@/lib/ads-input";
-import { api, details, input, json, sessionToken, validateOrigin } from "@/server/auth/http";
+import { adDailyStatsQuery, adInput } from "@/lib/ads-input";
+import { api, details, input, json, query, sessionToken, validateOrigin } from "@/server/auth/http";
 import { requireManagementPermission } from "@/server/auth/session";
-import { manageAds } from "@/server/services/ads";
+import { manageAds, summarizeDailyAds } from "@/server/services/ads";
 
 export const runtime = "nodejs";
+
+export const GET = api(async (request) =>
+  json(await summarizeDailyAds(sessionToken(request), query(request, adDailyStatsQuery))));
 
 export const PATCH = api(async (request) => {
   const token = sessionToken(request);

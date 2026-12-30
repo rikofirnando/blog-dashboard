@@ -337,6 +337,7 @@ const matrix: MatrixCase[] = [
     route: "uploads/[[...upload]]", method, permission: "media:upload",
     success: { OPTIONS: 204, POST: 201, HEAD: 200, PATCH: 204, DELETE: 204 }[method]!,
   })),
+  { route: "ads", method: "GET", permission: "settings:manage", success: 200 },
   { route: "ads", method: "PATCH", permission: "settings:manage", success: 200, body: {
     action: "settings", preferences: { enabled: true, slots: { top: true, middle: false, bottom: false, right: true }, interval: 5, closeClicks: 5 },
   } },
