@@ -1,7 +1,7 @@
 "use client";
 
 import { SingleSelect } from "@/components/ui/single-select";
-import { Mail, Search } from "lucide-react";
+import { ImagePlus, Mail, MessageCircle, Search } from "lucide-react";
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -43,22 +43,27 @@ export function SubmissionInbox({ inbox, page, ad = false, focus, onBanner }: {
   const [message, setMessage] = useState("");
   const filters = ad ? ["new", "replied", "approved", "rejected"] as const : ["new", "replied", "archived"] as const;
   const phrase = query.trim().toLowerCase();
-  const visible = rows.filter((row) => (!filter || row.status === filter) && (ad || (
-    (!category || row.category === category) &&
-    (!phrase || [row.name, row.email, row.body, row.category].some((value) => value?.toLowerCase().includes(phrase)))
-  )));
+  const visible = rows.filter(row => (!filter || row.status === filter) &&
+    (ad || !category || row.category === category) &&
+    (!phrase || (ad ? [row.name, row.email] : [row.name, row.email, row.body, row.category])
+      .some(value => value?.toLowerCase().includes(phrase))));
   const current = visible.find((row) => row.id === (selected ?? focus)) ??
     visible.find((row) => row.status === "new") ?? visible[0];
 
   const hasFilters = !!(phrase || category || filter);
   const resetLabel = en ? "Reset filters" : "Reset filter";
   const statusFilter = (
-    <SingleSelect variant={ad ? "solid" : "surface"} className={ad ? "mt-1 block min-w-0" : "block w-full min-w-0"}
+    <SingleSelect variant="surface" className="block w-full min-w-0"
       data-testid={ad ? undefined : "feedback-status-filter"} value={filter} onValueChange={setFilter}>
-      <option value="">{!ad && en ? "All" : "Semua"}</option>
-      {filters.map((status) => <option key={status} value={status}>{ad && status === "replied" ? "Dibalas" : labels[status]}</option>)}
+      <option value="">{en ? "All" : "Semua"}</option>
+      {filters.map((status) => <option key={status} value={status}>{ad ? adStatusLabel(status) : labels[status]}</option>)}
     </SingleSelect>
   );
+
+  function adStatusLabel(status: keyof typeof labels) {
+    if (!en) return status === "replied" ? "Dibalas" : labels[status];
+    return { new: "New", replied: "Replied", approved: "Approved", rejected: "Rejected", archived: "Archived" }[status];
+  }
 
   function resetFilters() {
     setQuery("");
@@ -85,46 +90,77 @@ export function SubmissionInbox({ inbox, page, ad = false, focus, onBanner }: {
       const slots = ad ? readAdPositions(entry.positions, entry.category) : [];
       const emailHref = !ad && entry.email && deliverySettingsInput.shape.email.safeParse(entry.email).success
         ? "mailto:" + encodeURIComponent(entry.email).replace("%40", "@") : undefined;
-      return <Card key={entry.id} className={`scroll-mt-24 break-words ${ad ? "space-y-3" : "rounded-xl p-5 shadow-sm sm:p-6"} ${entry.id === focus ? "border-accent" : ""}`}>
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="min-w-0">
-            <h3 className={ad ? "font-bold" : "text-base font-semibold"}>{entry.name}</h3>
-            <p className="text-sm text-muted">{emailHref ? <a className="rounded-sm underline-offset-2 hover:underline focus-visible:outline-focus" href={emailHref}>{entry.email}</a> : entry.email}{entry.phone && " · +" + entry.phone}</p>
+      const Container = ad ? "div" : Card;
+      return <Container key={entry.id} className={ad ? "min-w-0 break-words" : `scroll-mt-24 break-words rounded-xl p-5 shadow-sm sm:p-6 ${entry.id === focus ? "border-accent" : ""}`}>
+        {ad ? <dl className="grid gap-4 text-sm">
+          <div>
+            <dt className="mb-1.5 font-medium text-muted">{en ? "Contact" : "Kontak"}</dt>
+            <dd>{entry.email}{entry.phone && <span className="block">+{entry.phone}</span>}</dd>
           </div>
-          <StatusBadge tone={entry.status === "new" ? "amber" : entry.status === "rejected" ? "red" : "gray"}>{ad && entry.status === "replied" ? "Dibalas" : labels[entry.status]}</StatusBadge>
-        </div>
-        {slots.length > 0 ? <ul aria-label="Posisi iklan" className="flex flex-wrap gap-2">{slots.map((slot) => <li key={slot}>
-          <StatusBadge tone="gray">{bannerSlots[slot].join(" · ")}</StatusBadge></li>)}</ul> : <p className={ad ? "text-sm font-medium text-accent" : "mt-3 inline-flex items-center rounded-md bg-ui-surface-2 px-2.5 py-1 text-xs font-medium text-accent"}>{entry.category}</p>}
-        <p className={ad ? "whitespace-pre-wrap" : "mt-4 whitespace-pre-wrap text-sm leading-relaxed text-ink sm:text-[15px] sm:leading-relaxed"}>{entry.body}</p>
-        <p className={ad ? "text-xs text-muted" : "mt-3 text-xs text-muted"}><time dateTime={entry.createdAt}>{dateLabel(entry.createdAt)} WIB</time></p>
-        <div className={ad ? "flex flex-wrap items-end gap-2 border-t border-rule pt-3" : "mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4"}>
-          <Button variant={ad ? "outline" : "default"} className={ad ? undefined : "h-10 rounded-lg"}
+          <div>
+            <dt className="mb-1.5 font-medium text-muted">{en ? "Placement and size" : "Posisi dan ukuran"}</dt>
+            <dd>{slots.length ? <ul className="flex flex-wrap gap-2">{slots.map(slot => <li key={slot}>
+              <StatusBadge tone="gray">{bannerSlots[slot].join(" · ")}</StatusBadge>
+            </li>)}</ul> : "–"}</dd>
+          </div>
+          <div>
+            <dt className="mb-1.5 font-medium text-muted">{en ? "Message" : "Pesan"}</dt>
+            <dd className="whitespace-pre-wrap leading-relaxed">{entry.body}</dd>
+          </div>
+          <div>
+            <dt className="mb-1.5 font-medium text-muted">{en ? "Received" : "Waktu pengajuan"}</dt>
+            <dd><time dateTime={entry.createdAt}>{dateLabel(entry.createdAt)} WIB</time></dd>
+          </div>
+        </dl> : <>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0">
+              <h3 className="text-base font-semibold">{entry.name}</h3>
+              <p className="text-sm text-muted">{emailHref ? <a className="rounded-sm underline-offset-2 hover:underline focus-visible:outline-focus" href={emailHref}>{entry.email}</a> : entry.email}{entry.phone && " · +" + entry.phone}</p>
+            </div>
+            <StatusBadge tone={entry.status === "new" ? "amber" : entry.status === "rejected" ? "red" : "gray"}>{labels[entry.status]}</StatusBadge>
+          </div>
+          <p className="mt-3 inline-flex items-center rounded-md bg-ui-surface-2 px-2.5 py-1 text-xs font-medium text-accent">{entry.category}</p>
+          <p className="mt-4 whitespace-pre-wrap text-sm leading-relaxed text-ink sm:text-[15px] sm:leading-relaxed">{entry.body}</p>
+          <p className="mt-3 text-xs text-muted"><time dateTime={entry.createdAt}>{dateLabel(entry.createdAt)} WIB</time></p>
+        </>}
+        <div className={ad ? "mt-5 flex flex-wrap items-end gap-4 border-t border-rule pt-4" : "mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4"}>
+          <Button variant={ad ? "outline" : "default"} className="h-10 rounded-lg"
             onClick={() => {
               openMobile(false); setLink(""); setMessage("");
               setReplyBody(`Halo ${entry.name}, terima kasih atas masukan Anda untuk Blog Dashboard.\n\n`);
               setReply({ entry, channel: "email", id: crypto.randomUUID() });
             }}>
-            {!ad && <Mail aria-hidden size={16} />}{!ad && en ? "Reply by email" : "Balas via Email"}
+            <Mail aria-hidden size={16} />{en ? "Reply by email" : ad ? "Balas email" : "Balas via Email"}
           </Button>
-          {ad && entry.phone && <Button variant="outline" onClick={() => { openMobile(false); setLink(""); setMessage(""); setReply({ entry, channel: "whatsapp", id: crypto.randomUUID() }); }}>Balas via WhatsApp</Button>}
-          {slots.length > 0 && onBanner && <Button variant="outline" onClick={() => { openMobile(false); onBanner(entry); }}>Jadikan Banner</Button>}
-          <label className={ad ? "text-xs" : "flex min-w-0 max-w-full items-center gap-2.5"}>
-            <span className={ad ? undefined : "shrink-0 whitespace-nowrap text-xs font-medium text-muted"}>{!ad && en ? "Change status" : "Ubah status"}</span><span className="sr-only"> {entry.name}</span>
-            <SingleSelect variant={ad ? "solid" : "surface"} className={ad ? "mt-1 block min-w-0" : "block w-auto min-w-[148px] text-sm"} disabled={busy} value={entry.status} onValueChange={nextValue => void update({ action: "status", id: entry.id, status: nextValue })}>
-              {filters.map((status) => <option key={status} value={status}>{ad && status === "replied" ? "Dibalas" : labels[status]}</option>)}
+          {ad && entry.phone && <Button variant="outline" className="h-10 rounded-lg" onClick={() => { openMobile(false); setLink(""); setMessage(""); setReply({ entry, channel: "whatsapp", id: crypto.randomUUID() }); }}><MessageCircle aria-hidden size={16} />{en ? "Reply on WhatsApp" : "Balas WhatsApp"}</Button>}
+          {slots.length > 0 && onBanner && <Button className="h-10 rounded-lg" onClick={() => { openMobile(false); onBanner(entry); }}><ImagePlus aria-hidden size={16} />{en ? "Create banner" : "Jadikan banner"}</Button>}
+          <label className={ad ? "w-full text-sm" : "flex min-w-0 max-w-full items-center gap-2.5"}>
+            <span className={ad ? filterLabel : "shrink-0 whitespace-nowrap text-xs font-medium text-muted"}>{en ? "Change status" : "Ubah status"}</span>{!ad && <span className="sr-only"> {entry.name}</span>}
+            <SingleSelect variant="surface" className={ad ? "block w-full min-w-0 sm:max-w-60" : "block w-auto min-w-[148px] text-sm"} disabled={busy} value={entry.status} onValueChange={nextValue => void update({ action: "status", id: entry.id, status: nextValue })}>
+              {filters.map((status) => <option key={status} value={status}>{ad ? adStatusLabel(status) : labels[status]}</option>)}
             </SingleSelect>
           </label>
         </div>
-      </Card>;
+      </Container>;
   }
 
   return <section id={ad ? "ad-requests" : "feedback-inbox"} aria-labelledby="inbox-title" className="space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex flex-wrap items-center gap-3">
-        <h2 id="inbox-title" className="font-display text-xl font-bold">{ad ? "Pengajuan Kerja Sama Iklan" : en ? "Reader feedback" : "Masukan pembaca"}</h2>
-        <StatusBadge tone="amber">{newCount} {!ad && en ? "new" : "baru"}</StatusBadge>
+        <h2 id="inbox-title" className="font-display text-xl font-bold">{ad ? (en ? "Ad requests" : "Pengajuan iklan") : en ? "Reader feedback" : "Masukan pembaca"}</h2>
+        <StatusBadge tone="amber">{newCount} {en ? "new" : "baru"}</StatusBadge>
       </div>
-      {ad ? <label className="text-sm">Status{statusFilter}</label> : (
+      {ad ? <div className="grid w-full min-w-0 gap-4 sm:w-auto sm:grid-cols-[minmax(0,14rem)_10rem]">
+        <label className="min-w-0">
+          <span className={filterLabel}>{en ? "Search this page" : "Cari di halaman ini"}</span>
+          <span className="relative block">
+            <Search aria-hidden size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+            <input type="search" data-testid="ads-requests-search-input" value={query} onChange={event => setQuery(event.currentTarget.value)}
+              className={selectAlignedField + " rounded-lg !pl-9"} placeholder={en ? "Name or email" : "Nama atau email"} />
+          </span>
+        </label>
+        <label className="min-w-0"><span className={filterLabel}>Status</span>{statusFilter}</label>
+      </div> : (
         <div className="flex flex-wrap items-center gap-2">
           {hasFilters && <>
             <span className="text-xs text-muted">{en ? "Filters apply to this page" : "Filter aktif pada halaman ini"}</span>
@@ -156,13 +192,13 @@ export function SubmissionInbox({ inbox, page, ad = false, focus, onBanner }: {
     </Card>}
     {busy && <p role="status" className="text-sm text-muted">{en ? "Updating…" : "Memperbarui…"}</p>}
     {message && !reply && <p role={failed ? "alert" : "status"}>{message}</p>}
-    {!visible.length && <Card><LoadState empty={ad ? "Belum ada pengajuan." : rows.length ? (en ? "No feedback matches these filters." : "Tidak ada feedback yang cocok.") : (en ? "No feedback yet." : "Belum ada masukan.")} action={!ad && hasFilters ?
+    {!visible.length && <Card><LoadState empty={ad ? (rows.length ? (en ? "No requests match these filters." : "Tidak ada pengajuan yang cocok.") : (en ? "No requests yet." : "Belum ada pengajuan.")) : rows.length ? (en ? "No feedback matches these filters." : "Tidak ada feedback yang cocok.") : (en ? "No feedback yet." : "Belum ada masukan.")} action={hasFilters ?
       <Button variant="outline" onClick={resetFilters}>{resetLabel}</Button> : undefined} /></Card>}
     {current && <div className={ad ? "grid gap-4" : "grid items-start gap-4 lg:grid-cols-12"}>
       <ul data-tour={ad ? undefined : "feedback-list"} className={ad ? "divide-y divide-rule rounded-panel border border-rule bg-card" : "min-w-0 space-y-2.5 lg:col-span-5"}>
         {visible.map((entry) => <li key={entry.id} id={"submission-" + entry.id} className="scroll-mt-24">
-          <Button variant="ghost" aria-pressed={current.id === entry.id} className={`h-auto w-full min-w-0 justify-start whitespace-normal px-4 py-3 text-left ${ad
-            ? "aria-pressed:bg-ui-surface-2 aria-pressed:text-accent"
+          <Button variant="ghost" aria-pressed={ad ? undefined : current.id === entry.id} aria-haspopup={ad ? "dialog" : undefined} className={`h-auto w-full min-w-0 justify-start whitespace-normal px-4 py-3 text-left ${ad
+            ? "rounded-none"
             : "rounded-xl border border-rule bg-card hover:bg-ui-surface-2 aria-pressed:border-accent aria-pressed:bg-[var(--color-hover)]"}`}
             onClick={(event) => {
               select(entry.id);
@@ -174,9 +210,12 @@ export function SubmissionInbox({ inbox, page, ad = false, focus, onBanner }: {
             <span className="grid min-w-0 flex-1 gap-1">
               <span className={ad ? "flex flex-wrap items-center justify-between gap-2" : "flex items-start justify-between gap-2"}>
                 <strong className={ad ? "break-all" : "min-w-0 break-words font-semibold [overflow-wrap:anywhere]"}>{entry.name}</strong>
-                <span className="shrink-0"><StatusBadge tone={entry.status === "new" ? "amber" : "gray"}>{ad && entry.status === "replied" ? "Dibalas" : labels[entry.status]}</StatusBadge></span>
+                <span className="shrink-0"><StatusBadge tone={entry.status === "new" ? "amber" : "gray"}>{ad ? adStatusLabel(entry.status) : labels[entry.status]}</StatusBadge></span>
               </span>
-              <span className="truncate text-xs text-muted">{entry.category} · {dateLabel(entry.createdAt)}</span>
+              {ad && <span className="flex flex-wrap gap-1.5">
+                {readAdPositions(entry.positions, entry.category).map(slot => <StatusBadge key={slot} tone="gray">{bannerSlots[slot][0]}</StatusBadge>)}
+              </span>}
+              <span className="truncate text-xs text-muted">{!ad && entry.category + " · "}{dateLabel(entry.createdAt)}</span>
               <span className="line-clamp-2 break-words text-sm font-normal text-muted">{entry.body}</span>
             </span>
           </Button>
@@ -187,6 +226,7 @@ export function SubmissionInbox({ inbox, page, ad = false, focus, onBanner }: {
     {current && <Modal drawer title={ad ? (en ? "Ad request details" : "Detail pengajuan iklan") : (en ? "Feedback details" : "Detail feedback")} description={current.name}
       open={mobileOpen} onOpenChange={openMobile} returnFocus={() =>
         (mobileTrigger.current ?? document.getElementById("submission-" + current.id)?.querySelector("button"))?.focus()}
+      closeClassName={ad ? "size-11 rounded-lg p-0 text-xl" : undefined} closeLabel={ad && en ? "Close request details" : undefined}
       testId={ad ? "ads-request-drawer" : "feedback-detail-drawer"}>{details(current)}{message && !reply && <p role={failed ? "alert" : "status"} className="mt-3">{message}</p>}</Modal>}
     {pages > 1 && <nav aria-label="Halaman kiriman" className="flex items-center gap-3">
       {page > 1 && <Button asChild variant="outline"><Link href={`?page=${page - 1}` + (ad ? "&tab=requests" : "")}>Sebelumnya</Link></Button>}

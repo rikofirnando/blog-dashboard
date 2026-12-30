@@ -1,6 +1,6 @@
 "use client";
 
-import { ArchiveRestore, Inbox, LayoutGrid, Megaphone, Pencil, Power, PowerOff, RotateCw, Trash2 } from "lucide-react";
+import { Archive, TriangleAlert, Ellipsis, Inbox, LayoutGrid, Megaphone, Pencil, Plus, Power, RefreshCw, RotateCw, Trash2, X } from "lucide-react";
 
 import { SingleSelect } from "@/components/ui/single-select";
 import { useDashboardEnglish } from "../language";
@@ -16,24 +16,25 @@ import Image from "next/image";
 
 import { SubmissionInbox, type InboxRow } from "../submission-inbox";
 import { bannerSlots, readAdPositions } from "@/lib/public-submissions";
-import { useEffect, useOptimistic, useState, useTransition } from "react";
+import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { creativeSize, adImage, defaultSize, placements, sizes, adDevices, adSlots, adStatus, adTargets, type AdBanner, type AdSettings, type AdStats } from "@/lib/ads-input";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/dialog";
-import { Icon } from "@/components/ui/icon";
-import { Card } from "@/components/ui/surface";
-import { ApiError, dateLabel, field, request } from "../client";
+import { SlotSettings } from "./slot-settings";
+import { ApiError, dateLabel, field as baseField, request } from "../client";
 import { useConfirmDelete } from "../confirm-delete";
-import { BulkActionBar, bulkButtonClass, bulkDangerButtonClass, compactRowActionClass, dangerRowActionClass, RowAction, SelectAll, TableHeading } from "../data-controls";
+import { DataPopup, dangerRowActionClass, RowAction, SelectAll } from "../data-controls";
 import { StatusBadge } from "../status-badge";
 import { uploadAsset, type MediaAsset } from "../media/upload";
 
 type Banner = AdBanner;
 type Category = { id: string; name: string };
-const bannerToolbarButton = bulkButtonClass + " rounded-lg";
-const bannerDangerButton = bulkDangerButtonClass + " rounded-lg";
-const statusLabels = { draft: "Draft", active: "Aktif", scheduled: "Terjadwal", expired: "Kedaluwarsa", disabled: "Nonaktif" } as const;
+const field = baseField + " mt-1.5 block min-h-10 text-sm";
+const toolbarButton = "h-10 rounded-lg";
+const dayMs = 86_400_000;
+const statusLabels = { draft: "Dimatikan", active: "Aktif", scheduled: "Terjadwal", expired: "Berakhir", disabled: "Dimatikan" } as const;
+const statusLabelsEn = { draft: "Disabled", active: "Active", scheduled: "Scheduled", expired: "Ended", disabled: "Disabled" } as const;
 const statusTones = { draft: "gray", active: "green", scheduled: "amber", expired: "red", disabled: "gray" } as const;
 
 function wibParts(instant?: string) {
@@ -119,11 +120,11 @@ function BannerForm({ banner, previews, categories, canUpload, busy, save }: {
   }}>
     <label className="block">Nama kampanye / pengiklan<input className={field} name="name" defaultValue={banner.name} required maxLength={120} /></label>
     <label className="block">URL tujuan {kind === "image" && "(opsional)"}<input required={kind === "promo"} type="url" className={field} name="url" defaultValue={banner.url} maxLength={2048} /></label>
-    <label className="block">Posisi<SingleSelect className="mt-1 block min-w-0" value={position} onValueChange={nextValue => { setPosition(nextValue as Banner["position"]); setPreset(undefined); setMobilePreset(undefined); }}>
+    <label className="block">Posisi<SingleSelect variant="surface" className="mt-1.5 block min-w-0" value={position} onValueChange={nextValue => { setPosition(nextValue as Banner["position"]); setPreset(undefined); setMobilePreset(undefined); }}>
       {positions.map(([id, label]) => <option value={id} key={id}>{label}</option>)}
     </SingleSelect></label>
     <p className="text-sm text-muted">{placements[position]} · {bannerSlots[position].join(" · ")}</p>
-    <label className="block">Jenis iklan<SingleSelect data-testid="ads-kind-select" className="mt-1 block min-w-0" value={kind} onValueChange={nextValue => setKind(nextValue as Banner["kind"])}>
+    <label className="block">Jenis iklan<SingleSelect variant="surface" data-testid="ads-kind-select" className="mt-1.5 block min-w-0" value={kind} onValueChange={nextValue => setKind(nextValue as Banner["kind"])}>
       <option value="image">Banner gambar</option><option value="promo">Kartu sponsor / promosi</option>
     </SingleSelect></label>
     {kind === "promo" ? <div className="grid gap-2">
@@ -136,7 +137,7 @@ function BannerForm({ banner, previews, categories, canUpload, busy, save }: {
     <label className="block">Teks alternatif<input data-testid="ads-alt-input" className={field} name="alt" maxLength={200} defaultValue={banner.alt || banner.name} placeholder="Nama kampanye jika kosong" /></label>
     <label className="block">Cari gambar di Pustaka Media<input type="search" className={field} maxLength={100} value={query}
       onChange={(event) => { setQuery(event.target.value); setPage(1); }} /></label>
-    <label className="block">Gambar banner<SingleSelect className="mt-1 block min-w-0" required={!imageUrl} value={imageUrl ? "" : mediaId}
+    <label className="block">Gambar banner<SingleSelect variant="surface" className="mt-1.5 block min-w-0" required={!imageUrl} value={imageUrl ? "" : mediaId}
       searchable onValueChange={nextValue => { setMediaId(nextValue); setSelectedUrl(assets.find(asset => asset.id === nextValue)?.url); setImageUrl(""); }}>
       <option value="">Pilih gambar</option>
       {mediaId && !assets.some(({ id }) => id === mediaId) && <option value={mediaId}>Gambar terpilih</option>}
@@ -160,14 +161,14 @@ function BannerForm({ banner, previews, categories, canUpload, busy, save }: {
           setImageUrl("");
         } finally { setUploading(false); }
       }} />}
-    <label className="block">Mode gambar<SingleSelect data-testid="ads-fit-select" className="mt-1 block min-w-0" value={fit} onValueChange={nextValue => setFit(nextValue as Banner["fit"])}>
+    <label className="block">Mode gambar<SingleSelect variant="surface" data-testid="ads-fit-select" className="mt-1.5 block min-w-0" value={fit} onValueChange={nextValue => setFit(nextValue as Banner["fit"])}>
       <option value="contain">Utuh (contain)</option><option value="cover">Penuhi bingkai (cover)</option>
     </SingleSelect></label>
     </>}
     <fieldset className="grid min-w-0 gap-3 sm:grid-cols-2 [&_input]:min-w-0">
       <legend className="font-semibold">Ukuran kreatif</legend>
       {[false, true].map(small => <label key={String(small)}>{small ? "Ponsel dan tablet" : "Desktop"}
-        <SingleSelect data-testid={small ? "ads-mobile-size-select" : "ads-desktop-size-select"} className="mt-1 block min-w-0"
+        <SingleSelect variant="surface" data-testid={small ? "ads-mobile-size-select" : "ads-desktop-size-select"} className="mt-1.5 block min-w-0"
           value={(small ? mobilePreset : preset) ?? defaultSize(position, small)}
           onValueChange={nextValue => (small ? setMobilePreset : setPreset)(nextValue as Banner["preset"])}>
           {sizes.map(value => <option key={value} value={value}>{value === "auto" ? "Responsif / Auto" : value === "custom" ? "Kustom" : value.replace("x", " × ")}</option>)}
@@ -197,7 +198,7 @@ function BannerForm({ banner, previews, categories, canUpload, busy, save }: {
       <label>Jam Mulai (WIB)<input className={field} name="startTime" type="time" defaultValue={start.time} /></label>
       <p className="text-xs text-muted sm:col-span-2">Kosongkan untuk mulai saat banner pertama kali disimpan.</p>
     </fieldset>
-    <label className="block">Jadwal berakhir<SingleSelect className="mt-1 block min-w-0" value={explicitEnd ? "end" : "duration"}
+    <label className="block">Jadwal berakhir<SingleSelect variant="surface" className="mt-1.5 block min-w-0" value={explicitEnd ? "end" : "duration"}
       onValueChange={nextValue => setExplicitEnd(nextValue === "end")}>
       <option value="duration">Durasi Tayang</option><option value="end">Tanggal & Waktu Berakhir</option>
     </SingleSelect></label>
@@ -210,7 +211,7 @@ function BannerForm({ banner, previews, categories, canUpload, busy, save }: {
           defaultValue={banner.duration?.[key] ?? (key === "days" ? 1 : 0)} /></label>)}
     </fieldset>}
     <div className="grid min-w-0 gap-3 sm:grid-cols-2 [&_input]:min-w-0">
-      <label>Target halaman<SingleSelect className="mt-1 block min-w-0" value={target} onValueChange={nextValue => setTarget(nextValue as Banner["target"])}>
+      <label>Target halaman<SingleSelect variant="surface" className="mt-1.5 block min-w-0" value={target} onValueChange={nextValue => setTarget(nextValue as Banner["target"])}>
         {Object.entries(adTargets).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
       </SingleSelect></label>
       <label>Prioritas Urutan Slide<input className={field} name="priority" type="number" min={1} max={9999} required defaultValue={banner.priority ?? 1} /></label>
@@ -233,7 +234,7 @@ function BannerForm({ banner, previews, categories, canUpload, busy, save }: {
     </div>
     <label className="flex items-center gap-2"><input type="checkbox" name="fallback" defaultChecked={banner.fallback} />Banner fallback saat slot kosong</label>
     <label className="flex items-center gap-2"><input className="accent-accent" type="checkbox" name="sponsor" defaultChecked={banner.sponsor} />Gunakan label Sponsor pada halaman selain artikel</label>
-    <label className="block">Status<SingleSelect data-testid="ads-status-select" name="status" className="mt-1 block min-w-0" defaultValue={banner.draft ? "draft" : banner.enabled === false ? "disabled" : "active"}>
+    <label className="block">Status<SingleSelect variant="surface" data-testid="ads-status-select" name="status" className="mt-1.5 block min-w-0" defaultValue={banner.draft ? "draft" : banner.enabled === false ? "disabled" : "active"}>
       <option value="active">Aktif</option><option value="disabled">Nonaktif</option><option value="draft">Draft</option>
     </SingleSelect></label>
     {banner.id && !explicitEnd && !banner.startAt && <label className="flex items-center gap-2"><input type="checkbox" name="restart" />Mulai ulang durasi dari sekarang</label>}
@@ -250,6 +251,7 @@ export function AdsPanel({ initial: ads, trash, revision, canUpload, serverNow, 
   const [refreshing, startRefresh] = useTransition();
   const refresh = () => startRefresh(() => router.refresh());
   const [showTrash, setShowTrash] = useState(false);
+  const selectAllRegion = useRef<HTMLTableCellElement>(null);
   const [selected, select] = useState<string[]>([]);
   const [trashPage, setTrashPage] = useState(1);
   const pages = Math.max(1, Math.ceil(trash.length / 100));
@@ -259,6 +261,8 @@ export function AdsPanel({ initial: ads, trash, revision, canUpload, serverNow, 
   const tableRows = showTrash ? bannerPerformanceRows(rows, stats) : performanceRows;
   const chosen = rows.filter(row => selected.includes(row.id)).map(row => row.id);
   const [now, setNow] = useState(serverNow);
+  const previewTrigger = useRef<HTMLButtonElement>(null);
+  const [imagePreview, setImagePreview] = useState<{ url: string; name: string; alt: string }>();
   const [editing, setEditing] = useState<Partial<Banner>>();
   const [saving, setBusy] = useState(false);
   const [changingStatus, setChangingStatus] = useOptimistic<{ id: string; enabled: boolean } | null>(null);
@@ -267,7 +271,10 @@ export function AdsPanel({ initial: ads, trash, revision, canUpload, serverNow, 
   const [feedback, setFeedback] = useState("");
 
   useEffect(() => {
-    const changes = ads.banners.flatMap(({ startsAt, expiresAt }) => [startsAt ? Date.parse(startsAt) : 0, Date.parse(expiresAt)])
+    const changes = ads.banners.flatMap(({ startsAt, expiresAt }) => {
+      const end = Date.parse(expiresAt);
+      return [startsAt ? Date.parse(startsAt) : 0, end - 3 * dayMs, end - 2 * dayMs, end - dayMs, end];
+    })
       .filter((date) => date > now);
     if (!changes.length) return;
     const wait = Math.min(2_147_483_647, Math.max(0, Math.min(...changes) - Date.now()));
@@ -285,6 +292,7 @@ export function AdsPanel({ initial: ads, trash, revision, canUpload, serverNow, 
       if (close) setEditing(undefined);
       select([]);
       refresh();
+      return true;
     } catch (error) {
       const messages: Record<string, string> = {
         TRASH_CHANGED: en ? "Trash has changed. Refresh the list before emptying it." : "Isi Tong Sampah berubah. Segarkan daftar sebelum mengosongkannya.",
@@ -299,6 +307,7 @@ export function AdsPanel({ initial: ads, trash, revision, canUpload, serverNow, 
         : "Perubahan belum dapat disimpan. Segarkan dan periksa pengaturan banner.");
       setFeedback(message);
       toast({ message, error: true });
+      return false;
     } finally { setBusy(false); }
   }
 
@@ -338,158 +347,122 @@ export function AdsPanel({ initial: ads, trash, revision, canUpload, serverNow, 
       setEditing({ name: entry.name, position: readAdPositions(entry.positions, entry.category)[0] });
     }} />}
     {feedback && !editing && <p role="alert" className="text-ui-danger">{feedback}</p>}
-    <div hidden={view !== "slots"}>
-      <form className="space-y-3" onSubmit={(event) => {
-        event.preventDefault();
-        const form = new FormData(event.currentTarget);
-        void save({ action: "settings", preferences: {
-          enabled: form.has("enabled"), slots: Object.fromEntries(positions.map(([id]) => [id, form.has(id)])),
-          empty: Object.fromEntries(positions.map(([id]) => [id, form.has("empty-" + id)])),
-          minParagraphs: Number(form.get("minimum")), afterParagraph: Number(form.get("after")) || undefined,
-          interval: Number(form.get("interval")), closeClicks: Number(form.get("closeClicks")), rotation: form.get("rotation"),
-          transition: form.get("transition"), pauseOnHover: form.has("pauseOnHover"),
-          closeDelay: Number(form.get("closeDelay")), frequencyCap: Number(form.get("frequencyCap")),
-        } });
-      }}>
-        <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-          <Card className="self-start space-y-3">
-            <h2 className="text-lg font-semibold">Letak slot di artikel</h2>
-            <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-2 rounded-control bg-ui-surface-2 p-3">
-              {(["top", "right", "middle", "bottom"] as const).map(id => <Action key={id} variant="secondary"
-                className={id === "right" ? "col-start-2 row-span-3 row-start-1" : "col-start-1"}
-                onClick={event => event.currentTarget.form?.querySelector<HTMLInputElement>("#ads-slot-" + id)?.focus()}>
-                {adSlots[id]}
-              </Action>)}
-            </div>
-          </Card>
-          <div className="grid min-w-0 gap-3">
-          <Card className="space-y-4">
-            <h2 className="flex items-center gap-2 border-b border-rule pb-3 font-display text-lg font-bold"><Icon name="settings" />Pengaturan Slot Artikel</h2>
-            <label className="flex items-center gap-2 font-semibold"><input type="checkbox" name="enabled" defaultChecked={ads.enabled} />Tampilkan semua iklan</label>
-            <fieldset className="flex flex-wrap gap-4"><legend className="mb-2">Posisi yang ditampilkan</legend>
-              {positions.map(([id, label]) => <label className="flex items-center gap-2" key={id}>
-                <input type="checkbox" id={"ads-slot-" + id} name={id} defaultChecked={ads.slots[id]} />{label}
-              </label>)}
-            </fieldset>
-            <fieldset className="flex flex-wrap gap-3" data-testid="ads-vacancy-settings">
-              <legend className="mb-2">Tampilkan “Ruang Iklan Tersedia” jika kosong</legend>
-              {positions.map(([id, label]) => <label key={id}><input type="checkbox" name={"empty-" + id} defaultChecked={ads.empty[id]} /> {label}</label>)}
-            </fieldset>
-            <div className="grid min-w-0 gap-2 sm:grid-cols-2 [&_input]:min-w-0">
-              <label>Setelah paragraf ke-<input data-testid="ads-after-input" className={field} name="after" type="number" min={1} max={10000}
-                defaultValue={ads.afterParagraph} placeholder="Otomatis (50%)" /></label>
-              <label>Minimal paragraf<input data-testid="ads-minimum-input" className={field} name="minimum" type="number" min={4} max={10000} required defaultValue={ads.minParagraphs} /></label>
-            </div>
-            <label className="block">Batas tampil per sesi pembaca<input className={field} name="frequencyCap" type="number" min={0} max={100}
-              defaultValue={ads.frequencyCap} required /><span className="mt-1 block text-xs text-muted">0 = tanpa batas per sesi.</span></label>
-            <div className="grid min-w-0 gap-3 sm:grid-cols-2 [&_input]:min-w-0">
-              <label>Jumlah klik × untuk menutup iklan<input className={field} name="closeClicks" type="number" min={1} max={20} defaultValue={ads.closeClicks} required /></label>
-              <label>Jeda minimum antar-klik (detik)<input className={field} name="closeDelay" type="number" min={0} max={60} defaultValue={ads.closeDelay} required /></label>
-            </div>
-            <p className="text-sm text-muted">Satu klik lebih nyaman bagi pembaca.</p>
-          </Card>
-          <Card className="space-y-4">
-            <h2 className="flex items-center gap-2 border-b border-rule pb-3 font-display text-lg font-bold"><Icon name="play" />Slideshow</h2>
-            <label className="block">Interval slideshow (detik)<input className={field} name="interval" type="number" min={1} max={300} defaultValue={ads.interval} required /></label>
-            <label className="block">Mode rotasi slot<SingleSelect className="mt-1 block min-w-0" name="rotation" defaultValue={ads.rotation}>
-              <option value="priority">Prioritas Urutan</option><option value="random">Acak</option><option value="ctr">CTR Tertinggi</option>
-            </SingleSelect></label>
-            <label className="block">Efek transisi slideshow<SingleSelect className="mt-1 block min-w-0" name="transition" defaultValue={ads.transition}>
-              <option value="fade">Fade Halus</option><option value="slide">Geser Horizontal</option><option value="none">Tanpa Efek</option>
-            </SingleSelect></label>
-            <label className="flex items-center gap-2"><input type="checkbox" name="pauseOnHover" defaultChecked={ads.pauseOnHover} />Jeda slideshow saat kursor hover</label>
-          </Card>
-          </div>
-        </div>
-        <div className="flex justify-end"><Action type="submit" loading={saving} disabled={refreshing}><Icon name="save" />Simpan pengaturan</Action></div>
-      </form>
-    </div>
-    <div hidden={view !== "banner"} className="space-y-4">
+    {view === "slots" && <SlotSettings ads={ads} busy={busy} save={save} />}
+    <div hidden={view !== "banner"} className="space-y-6">
       {!showTrash && <>
-        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
           {([
             ["Banner aktif", active, "Sedang tayang"], ["Tayangan", totals.views, "Semua banner"],
             ["Klik", totals.clicks, "Semua banner"], ["CTR", percentage(totals.ctr), totals.views < 100 ? "Data masih sedikit" : "Klik per tayangan"],
           ] as const).map(([label, value, context]) => <MetricCard key={label} label={label}
             value={value.toLocaleString(en ? "en-GB" : "id-ID")} context={context} />)}
         </div>
-        <BannerPerformance rows={performanceRows} />
       </>}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <h2 className="font-display text-xl font-semibold">{showTrash ? (en ? "Trash" : "Tong Sampah") : "Banner"}</h2>
-        <div className="ml-auto flex flex-wrap justify-end gap-2">
+        <div className="flex flex-wrap gap-2 sm:ml-auto sm:justify-end">
           <Action className="h-10 rounded-lg" variant="secondary" loading={refreshing} disabled={busy} onClick={refresh}>
-            <Icon name="refresh" />{en ? "Refresh statistics" : "Segarkan statistik"}
+            <RefreshCw size={16} aria-hidden="true" />{en ? "Refresh statistics" : "Segarkan statistik"}
           </Action>
           <Action className="h-10 rounded-lg" disabled={busy} onClick={() => { setFeedback(""); setEditing({}); }}>
-            <Icon name="plus" />{en ? "Add banner" : "Tambah banner"}
+            <Plus size={16} aria-hidden="true" />{en ? "Add banner" : "Tambah banner"}
           </Action>
         </div>
       </div>
-      <BulkActionBar data-tour="ads-bulk" testId="ads-banner-toolbar" busy={busy} count={chosen.length}
-        countLabel={en ? (chosen.length === 1 ? "banner selected" : "banners selected") : "banner dipilih"} countTestId="ads-selection-status">
-        {showTrash ? <>
-          <Button data-testid="ads-restore-selected-button" disabled={busy || !chosen.length} onClick={() => void save({ action: "restore", ids: chosen })}>{en ? "Restore selected" : "Pulihkan terpilih"}</Button>
-          <Button data-testid="ads-purge-selected-button" variant="destructive" disabled={busy || !chosen.length} onClick={() => purge(chosen)}>{en ? "Delete selected permanently" : "Hapus terpilih permanen"}</Button>
-          <Button data-testid="ads-empty-trash-button" variant="destructive" disabled={busy || !trash.length} onClick={() => confirmDelete({ all: true,
-            description: en ? `Permanently delete all ${trash.length} archived banners? This cannot be undone.` : `Hapus permanen seluruh ${trash.length} banner di Tong Sampah? Tindakan ini tidak dapat dibatalkan.`,
-            onConfirm: () => void save({ action: "empty_trash", revision, confirmation: "HAPUS" }) })}>{en ? "Empty trash" : "Kosongkan tong sampah"}</Button>
-        </> : <>
-          <Button className={bannerToolbarButton} data-testid="ads-disable-selected-button" variant="outline" disabled={busy || !chosen.length}
-            onClick={() => void save({ action: "disable", ids: chosen })}><PowerOff size={16} aria-hidden="true" />{en ? "Disable selected" : "Matikan terpilih"}</Button>
-          <Button className={bannerToolbarButton} data-testid="ads-disable-all-button" variant="outline" disabled={busy || !active} onClick={() => confirmDelete({ title: en ? "Disable all banners?" : "Matikan semua banner?", label: en ? "Disable" : "Matikan",
-            description: en ? "All currently active banners will stop serving." : "Semua banner yang sedang aktif akan dinonaktifkan.", onConfirm: () => void save({ action: "disable_all" }) })}>
-            <Power size={16} aria-hidden="true" />{en ? "Disable all" : "Matikan semua"}</Button>
-          <Button className={bannerDangerButton} data-testid="ads-trash-selected-button" variant="destructive" disabled={busy || !chosen.length} onClick={() => confirmDelete({
-            description: en ? `Move ${chosen.length} selected banners to trash?` : `Pindahkan ${chosen.length} banner terpilih ke Tong Sampah?`, onConfirm: () => void save({ action: "trash", ids: chosen }) })}>
-            <Trash2 size={16} aria-hidden="true" />{en ? "Delete selected" : "Hapus terpilih"}</Button>
-          <Button className={bannerDangerButton} data-testid="ads-trash-all-button" variant="destructive" disabled={busy || !rows.length} onClick={() => confirmDelete({ all: true,
-            description: en ? `Move all ${rows.length} banners to trash?` : `Pindahkan semua ${rows.length} banner ke Tong Sampah?`, onConfirm: () => void save({ action: "trash_all", confirmation: "HAPUS" }) })}>
-            <Trash2 size={16} aria-hidden="true" />{en ? "Delete all" : "Hapus semua"}</Button>
-          <span aria-hidden="true" className="mx-0.5 hidden h-5 w-px bg-rule sm:block" />
-        </>}
-        <Button className={bannerToolbarButton} variant="outline" data-testid="ads-trash-toggle" aria-pressed={showTrash} disabled={busy}
+      <div data-tour="ads-bulk" data-testid="ads-banner-toolbar" aria-busy={busy} className="flex flex-wrap items-center justify-between gap-4">
+        <Button className={toolbarButton} variant="outline" data-testid="ads-trash-toggle" aria-pressed={showTrash} disabled={busy}
           onClick={() => { setShowTrash(!showTrash); setTrashPage(1); select([]); setFeedback(""); }}>
-          <ArchiveRestore size={16} aria-hidden="true" />
-          {showTrash ? (en ? "Back to banners" : "Kembali ke Banner") : `${en ? "Trash" : "Tong Sampah"} (${trash.length})`}
+          <Archive size={16} aria-hidden="true" />
+          {showTrash ? (en ? "Back to banners" : "Kembali ke Banner") : `${en ? "Trash" : "Tong sampah"} (${trash.length})`}
         </Button>
-      </BulkActionBar>
+        {showTrash ? <Button className={toolbarButton} data-testid="ads-empty-trash-button" variant="destructive" disabled={busy || !trash.length} onClick={() => confirmDelete({ all: true,
+          description: en ? `Permanently delete all ${trash.length} archived banners? This cannot be undone.` : `Hapus permanen seluruh ${trash.length} banner di Tong Sampah? Tindakan ini tidak dapat dibatalkan.`,
+          onConfirm: () => void save({ action: "empty_trash", revision, confirmation: "HAPUS" }) })}>
+          <Trash2 size={16} aria-hidden="true" />{en ? "Empty trash" : "Kosongkan tong sampah"}
+        </Button> : <DataPopup label={en ? "More banner actions" : "Aksi banner lainnya"} testId="ads-banner-more-button"
+          triggerClass="size-10 rounded-lg p-0" triggerContent={<Ellipsis size={16} aria-hidden="true" />} disabled={busy || !rows.length}>
+          {close => <div className="grid gap-2">
+            <Button className={toolbarButton} data-testid="ads-disable-all-button" variant="ghost" disabled={busy || !active} onClick={() => {
+              close();
+              confirmDelete({ title: en ? "Disable all active banners?" : "Matikan semua banner aktif?", label: en ? "Disable" : "Matikan",
+                description: en ? `Disable ${active} currently active banners?` : `Matikan ${active} banner yang sedang aktif?`, onConfirm: () => void save({ action: "disable_all" }) });
+            }}><Power size={16} aria-hidden="true" />{en ? "Disable all" : "Matikan semua"}</Button>
+            <div className="border-t border-rule pt-2">
+              <Button className={toolbarButton + " w-full"} data-testid="ads-trash-all-button" variant="destructive" disabled={busy || !rows.length} onClick={() => {
+                close();
+                confirmDelete({ all: true, description: en ? `Move all ${rows.length} banners to trash?` : `Pindahkan semua ${rows.length} banner ke Tong Sampah?`,
+                  onConfirm: () => void save({ action: "trash_all", confirmation: "HAPUS" }) });
+              }}><Trash2 size={16} aria-hidden="true" />{en ? "Delete all" : "Hapus semua"}</Button>
+            </div>
+          </div>}
+        </DataPopup>}
+      </div>
+      {chosen.length > 0 && <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-rule bg-card p-3">
+        <span className="text-sm font-medium tabular-nums" role="status" data-testid="ads-selection-status">{chosen.length} {en ? "selected" : "dipilih"}</span>
+        {showTrash ? <>
+          <Button className={toolbarButton} data-testid="ads-restore-selected-button" disabled={busy} onClick={() => void save({ action: "restore", ids: chosen })}>
+            <Archive size={16} aria-hidden="true" />{en ? "Restore selected" : "Pulihkan terpilih"}
+          </Button>
+          <Button className={toolbarButton} data-testid="ads-purge-selected-button" variant="destructive" disabled={busy} onClick={() => purge(chosen)}>
+            <Trash2 size={16} aria-hidden="true" />{en ? "Delete permanently" : "Hapus permanen"}
+          </Button>
+        </> : <>
+          <Button className={toolbarButton} data-testid="ads-disable-selected-button" variant="outline" disabled={busy}
+            onClick={() => void save({ action: "disable", ids: chosen })}><Power size={16} aria-hidden="true" />{en ? "Disable" : "Matikan"}</Button>
+          <Button className={toolbarButton} data-testid="ads-trash-selected-button" variant="destructive" disabled={busy} onClick={() => confirmDelete({
+            description: en ? `Move ${chosen.length} selected banners to trash?` : `Pindahkan ${chosen.length} banner terpilih ke Tong Sampah?`, onConfirm: () => void save({ action: "trash", ids: chosen }) })}>
+            <Trash2 size={16} aria-hidden="true" />{en ? "Delete" : "Hapus"}</Button>
+        </>}
+        <Button className={toolbarButton} variant="ghost" disabled={busy} onClick={() => {
+          select([]);
+          selectAllRegion.current?.querySelector("input")?.focus();
+        }}><X size={16} aria-hidden="true" />{en ? "Clear selection" : "Batal pilih"}</Button>
+      </div>}
       {showTrash && <p>{en ? "Restored banners return as disabled." : "Banner yang dipulihkan kembali dengan status Nonaktif."}</p>}
-      <LoadState refreshing={refreshing}><CollectionTable label={showTrash ? "Tong Sampah" : "Banner iklan"}><thead><tr><th><SelectAll label={en ? "Select all banners on this page" : "Pilih semua banner di halaman ini"} checked={!!rows.length && chosen.length === rows.length} partial={!!chosen.length} disabled={busy || !rows.length}
-        onChange={() => select(chosen.length === rows.length ? [] : rows.map(row => row.id))} /></th><TableHeading icon="person">Pengiklan</TableHeading><TableHeading icon="grid">Posisi</TableHeading>
-        <TableHeading icon="calendar">{showTrash ? (en ? "Deleted (WIB)" : "Dihapus (WIB)") : "Mulai (WIB)"}</TableHeading><TableHeading icon="calendar">Berakhir (WIB)</TableHeading>
-        <TableHeading icon="filter">Status</TableHeading><TableHeading icon="preview">Views</TableHeading>
-        <TableHeading icon="link">Clicks</TableHeading><TableHeading icon="list">CTR %</TableHeading><TableHeading icon="options" className="min-w-[180px] text-right">{en ? "Actions" : "Aksi"}</TableHeading></tr></thead>
+      <LoadState refreshing={refreshing}><div className="max-md:[&_.ui-grid]:border-0 max-md:[&_.ui-grid]:bg-transparent max-md:[&_tbody_tr]:mb-3 max-md:[&_tbody_tr]:rounded-lg max-md:[&_tbody_tr]:border max-md:[&_tbody_tr]:bg-card max-md:[&_tbody_tr]:!p-4">
+      <CollectionTable label={showTrash ? "Tong Sampah" : "Banner iklan"}><thead><tr><th ref={selectAllRegion} scope="col"><SelectAll label={en ? "Select all banners on this page" : "Pilih semua banner di halaman ini"} checked={!!rows.length && chosen.length === rows.length} partial={!!chosen.length} disabled={busy || !rows.length}
+        onChange={() => select(chosen.length === rows.length ? [] : rows.map(row => row.id))} /></th><th scope="col">{en ? "Advertiser" : "Pengiklan"}</th><th scope="col">{en ? "Position" : "Posisi"}</th>
+        <th scope="col">{showTrash ? (en ? "Deleted (WIB)" : "Dihapus (WIB)") : "Mulai (WIB)"}</th><th scope="col">Berakhir (WIB)</th>
+        <th scope="col">Status</th><th scope="col" data-numeric>{en ? "Views" : "Tayangan"}</th>
+        <th scope="col" data-numeric>{en ? "Clicks" : "Klik"}</th><th scope="col" data-numeric>CTR %</th><th scope="col" className="md:min-w-[180px] text-right">{en ? "Actions" : "Aksi"}</th></tr></thead>
         <tbody>{tableRows.map(({ banner, views, clicks, ctr }) => {
           const isChanging = changingStatus?.id === banner.id;
           const current = isChanging ? { ...banner, enabled: changingStatus.enabled, draft: false } : banner;
           const enabled = current.enabled && !current.draft;
-          const status = showTrash ? "disabled" : adStatus(ads, current, now, stats[banner.id]);
+          const status = showTrash ? "disabled" : enabled && Date.parse(current.expiresAt) <= now ? "expired" : adStatus(ads, current, now, stats[banner.id]);
           const switchLabel = en ? `${enabled ? "Disable" : "Enable"} banner ${banner.name}`
             : `${enabled ? "Nonaktifkan" : "Aktifkan"} banner ${banner.name}`;
           const image = adImage.safeParse((banner.mediaId && previews[banner.mediaId]) || banner.imageUrl).data;
-          const size = creativeSize(banner.position, false, banner);
-          const daysLeft = Math.max(0, Math.ceil((Date.parse(banner.expiresAt) - now) / 86_400_000));
-          return <tr key={banner.id}>
-            <td><input className="size-4 accent-accent focus-visible:outline-focus" type="checkbox" data-testid={`ads-select-${banner.id}`} aria-label={(en ? "Select " : "Pilih ") + banner.name} checked={chosen.includes(banner.id)} disabled={busy}
+          const daysLeft = Math.max(0, Math.ceil((Date.parse(banner.expiresAt) - now) / dayMs));
+          const expiring = status === "active" && daysLeft <= 3;
+          const previewLabel = (en ? "Preview banner " : "Pratinjau banner ") + banner.name;
+          return <tr key={banner.id} className="md:[&_td]:h-[76px]">
+            <td className="max-md:float-right max-md:ml-2"><input className="size-4 accent-accent focus-visible:outline-focus" type="checkbox" data-testid={`ads-select-${banner.id}`} aria-label={(en ? "Select " : "Pilih ") + banner.name} checked={chosen.includes(banner.id)} disabled={busy}
               onChange={e => select(e.target.checked ? [...chosen, banner.id] : chosen.filter(id => id !== banner.id))} /></td>
-            <td data-label="Pengiklan"><div className="flex flex-wrap items-center gap-2 md:min-w-28">
-              {image && <div className="relative w-20 max-w-full overflow-hidden rounded-control bg-ui-surface-2"
-                style={{ aspectRatio: size.width + "/" + size.height }}>
+            <td data-label={en ? "Advertiser" : "Pengiklan"}><div className="flex min-w-0 items-center gap-2">
+              {image ? <Button className="relative h-12 w-20 shrink-0 overflow-hidden rounded-lg p-0" variant="outline" title={previewLabel} aria-label={previewLabel}
+                onClick={event => { previewTrigger.current = event.currentTarget; setImagePreview({ url: image, name: banner.name, alt: banner.alt || banner.name }); }}>
                 <Image unoptimized src={image} fill sizes="80px" className="object-contain" alt="" decoding="async" />
-              </div>}
-              <div className="flex flex-wrap items-center gap-1">{banner.name} {banner.sponsor && <StatusBadge tone="gray">Sponsor</StatusBadge>}
-                {banner.fallback && <StatusBadge tone="gray">Fallback</StatusBadge>}</div>
+              </Button> : <span aria-hidden="true" className="grid h-12 w-20 shrink-0 place-items-center rounded-lg bg-ui-surface-2 text-muted"><Megaphone size={16} /></span>}
+              <div className="min-w-0">
+                <span title={banner.name} className="line-clamp-2 font-medium">{banner.name}</span>
+                {(banner.sponsor || banner.fallback) && <span className="block truncate text-xs text-muted">
+                  {[banner.sponsor && "Sponsor", banner.fallback && "Fallback"].filter(Boolean).join(" · ")}
+                </span>}
+              </div>
             </div></td>
             <td data-label="Posisi">{adSlots[banner.position]} · {banner.priority}</td>
             <td data-label={showTrash ? "Dihapus (WIB)" : "Mulai (WIB)"}>{dateLabel(showTrash && "deletedAt" in banner ? String(banner.deletedAt) : banner.startsAt ?? null)}</td>
             <td data-label="Berakhir (WIB)">{dateLabel(banner.expiresAt)}
-              {!showTrash && status === "active" && <span className="block text-xs text-muted">{daysLeft} hari tersisa</span>}</td>
-            <td data-label="Status"><StatusBadge tone={statusTones[status]}>{statusLabels[status]}</StatusBadge></td>
-            <td data-label="Views" className="tabular-nums">{views.toLocaleString("id-ID")}</td><td data-label="Clicks" className="tabular-nums">{clicks.toLocaleString("id-ID")}</td>
-            <td data-label="CTR" className="tabular-nums">{percentage(ctr)}{views < 100 && <span className="block text-xs text-muted">{en ? "Limited data" : "Data masih sedikit"}</span>}</td>
-            <td data-label={en ? "Actions" : "Aksi"} className="min-w-[180px] align-middle text-right">
-              {showTrash ? <div className="flex flex-wrap items-center justify-end gap-1">
+              {status === "active" && <span className={`flex items-center gap-1 text-xs ${expiring ? "font-semibold text-ui-danger" : "text-muted"}`}>
+                {expiring && <TriangleAlert size={14} aria-hidden="true" />}
+                {en ? `${daysLeft} days left` : `${daysLeft} hari tersisa`}
+              </span>}</td>
+            <td data-label="Status"><StatusBadge tone={statusTones[status]}>{(en ? statusLabelsEn : statusLabels)[status]}</StatusBadge></td>
+            <td data-label={en ? "Views" : "Tayangan"} data-numeric className="tabular-nums">{views.toLocaleString("id-ID")}</td><td data-label={en ? "Clicks" : "Klik"} data-numeric className="tabular-nums">{clicks.toLocaleString("id-ID")}</td>
+            <td data-label="CTR" data-numeric className="tabular-nums">{percentage(ctr)}{views < 100 && <span className="block text-xs text-muted">{en ? "Limited data" : "Data masih sedikit"}</span>}</td>
+            <td data-label={en ? "Actions" : "Aksi"} className="md:min-w-[180px] align-middle md:text-right">
+              {showTrash ? <div className="flex flex-wrap items-center gap-1 md:justify-end">
                 <Button disabled={busy} onClick={() => void save({ action: "restore", ids: [banner.id] })}>{en ? "Restore" : "Pulihkan"}</Button>
                 <Button disabled={busy} variant="destructive" onClick={() => purge([banner.id])}>{en ? "Delete permanently" : "Hapus permanen"}</Button>
               </div> : <div role="group" aria-label={en ? "Banner actions" : "Aksi banner"} className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
@@ -499,14 +472,14 @@ export function AdsPanel({ initial: ads, trash, revision, canUpload, serverNow, 
                   className="inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-ui-border-input bg-slate-200 p-0.5 transition-colors aria-checked:border-transparent aria-checked:bg-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none dark:bg-slate-700">
                   <span aria-hidden="true" className={`size-3.5 rounded-full bg-white shadow-sm transition-transform duration-150 motion-reduce:transition-none ${enabled ? "translate-x-4" : "translate-x-0"}`} />
                 </button>
-                <RowAction icon={Pencil} label="Edit banner" className={compactRowActionClass} disabled={busy} onClick={() => { setFeedback(""); setEditing(banner); }} />
-                <RowAction icon={RotateCw} label={(en ? "Reset statistics for " : "Reset statistik ") + banner.name} className={compactRowActionClass}
+                <RowAction icon={Pencil} label={"Edit banner " + banner.name} className={"size-10 rounded-lg p-0"} disabled={busy} onClick={() => { setFeedback(""); setEditing(banner); }} />
+                <RowAction icon={RotateCw} label={(en ? "Reset statistics for " : "Reset statistik ") + banner.name} className={"size-10 rounded-lg p-0"}
                   disabled={busy || !(views || clicks)}
                   onClick={() => confirmDelete({
                     description: `Reset tayangan dan klik banner “${banner.name}”? Statistik lama tidak dapat dipulihkan.`,
                     onConfirm: () => void save({ action: "reset_stats", id: banner.id }),
                   })} />
-                <RowAction icon={Trash2} label={en ? "Delete banner" : "Hapus banner"} className={compactRowActionClass + " " + dangerRowActionClass} disabled={busy}
+                <RowAction icon={Trash2} label={en ? "Delete banner" : "Hapus banner"} className={"size-10 rounded-lg p-0" + " " + dangerRowActionClass} disabled={busy}
                   onClick={() => confirmDelete({
                     description: en ? `Move banner “${banner.name}” to trash?` : `Pindahkan banner “${banner.name}” ke Tong Sampah?`, onConfirm: () => void save({ action: "delete", id: banner.id }),
                   })} />
@@ -514,18 +487,26 @@ export function AdsPanel({ initial: ads, trash, revision, canUpload, serverNow, 
             </td>
           </tr>;
         })}{!rows.length && <tr><td colSpan={10} className="text-muted">{showTrash ? (en ? "Trash is empty." : "Tong Sampah kosong.") : (en ? "No banners yet." : "Belum ada banner.")}</td></tr>}</tbody>
-      </CollectionTable></LoadState>
+      </CollectionTable></div></LoadState>
       {showTrash && pages > 1 && <nav className="flex items-center gap-2" aria-label="Halaman Tong Sampah">
         <Button disabled={busy || page === 1} onClick={() => { select([]); setTrashPage(page - 1); }}>Sebelumnya</Button>
         <span>{page} / {pages}</span>
         <Button disabled={busy || page === pages} onClick={() => { select([]); setTrashPage(page + 1); }}>Berikutnya</Button>
       </nav>}
+      {!showTrash && <BannerPerformance rows={performanceRows} />}
     </div>
     </TabPanel>
+    <Modal open={!!imagePreview} title={en ? "Banner preview" : "Pratinjau banner"} description={imagePreview?.name ?? ""}
+      onOpenChange={open => { if (!open) setImagePreview(undefined); }} returnFocus={() => previewTrigger.current?.focus()}
+      testId="ads-banner-preview-dialog" closeLabel={en ? "Close preview" : "Tutup pratinjau"}>
+      {imagePreview && <div className="relative h-[min(55dvh,32rem)] rounded-lg bg-ui-surface-2">
+        <Image unoptimized src={imagePreview.url} fill sizes="(max-width: 768px) 90vw, 720px" className="object-contain" alt={imagePreview.alt} />
+      </div>}
+    </Modal>
     <Modal open={!!editing} title={editing?.id ? "Edit banner" : "Tambah banner"} description="Atur gambar, posisi, dan durasi tayang."
       dismissible={!busy} onOpenChange={(open) => { if (!open) setEditing(undefined); }}>
       {feedback && editing && <p role="alert" className="mb-3 text-[var(--color-danger)]">{feedback}</p>}
-      {editing && <BannerForm key={editing.id ?? "new"} banner={editing} previews={previews} categories={categories} canUpload={canUpload} busy={busy} save={(data) => save(data, true)} />}
+      {editing && <BannerForm key={editing.id ?? "new"} banner={editing} previews={previews} categories={categories} canUpload={canUpload} busy={busy} save={async (data) => { await save(data, true); }} />}
     </Modal>
   </div>;
 }

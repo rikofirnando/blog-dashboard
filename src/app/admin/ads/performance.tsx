@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/surface";
@@ -37,15 +38,17 @@ export function BannerPerformance({ rows }: { rows: readonly PerformanceRow[] })
   const placementMax = Math.max(...placements.map(row => row[metric]));
   const hasData = rows.some(({ clicks, views }) => clicks > 0 || views > 0);
 
-  return <Card aria-labelledby="ads-performance-title" data-testid="ads-performance-card">
-    <div className="flex flex-wrap items-start justify-between gap-3">
-      <div>
+  return <Card aria-labelledby="ads-performance-title" data-testid="ads-performance-card" className="!p-5">
+    <details className="group">
+      <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-4 rounded-lg focus-visible:outline-focus [&::-webkit-details-marker]:hidden">
         <h2 id="ads-performance-title" className="font-display text-xl font-semibold">{en ? "Banner performance" : "Performa banner"}</h2>
-        <p className="mt-1 text-sm text-muted">{en ? "Based on cumulative totals" : "Berdasarkan total akumulasi"}</p>
-      </div>
+        <ChevronDown size={16} aria-hidden="true" className="group-open:rotate-180" />
+      </summary>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
+        <p className="text-sm text-muted">{en ? "Based on cumulative totals" : "Berdasarkan total akumulasi"}</p>
       {hasData && <div role="group" aria-label={en ? "Performance metric" : "Metrik performa"}
         className="flex flex-wrap gap-1 rounded-lg border border-rule bg-paper p-1">
-        {metrics.map(key => <Button key={key} className="px-2.5" variant={metric === key ? "default" : "ghost"}
+        {metrics.map(key => <Button key={key} className="h-10 rounded-lg px-2.5" variant={metric === key ? "default" : "ghost"}
           aria-pressed={metric === key} data-testid={`ads-performance-${key}-button`} onClick={() => setMetric(key)}>
           {labels[key]}
         </Button>)}
@@ -88,5 +91,6 @@ export function BannerPerformance({ rows }: { rows: readonly PerformanceRow[] })
     </div> : <p data-testid="ads-performance-empty-state" className="mt-4 rounded-lg border border-dashed border-rule bg-paper p-4 text-sm text-muted">
       {en ? "No impressions or clicks yet." : "Belum ada tayangan atau klik."}
     </p>}
+    </details>
   </Card>;
 }
