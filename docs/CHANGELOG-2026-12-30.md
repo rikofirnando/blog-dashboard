@@ -64,3 +64,15 @@ Seluruh perubahan lokal pada branch `redesign/ui`, termasuk pekerjaan dashboard 
 - [src/server/services/ads.ts](../src/server/services/ads.ts)
 - [tests/integration/auth-rbac.test.ts](../tests/integration/auth-rbac.test.ts)
 - [Catatan penggabungan ini](./CHANGELOG-2026-12-30.md)
+
+## Pembaruan Performa Banner dan perbaikan pencatatan
+
+- Panel Iklan: filter periode/posisi/banner di URL, KPI harian, tren interaktif, peringkat banner, perbandingan posisi, donat bersyarat, tabel data, ekspor CSV dengan proteksi formula, serta filter tabel dari peringkat.
+- Grafik dimuat lazy dengan Recharts; tooltip, animasi, light/dark dan reduced motion didukung. Grafik kosong tidak dirender agar elemen tersembunyi tidak memperpanjang area gulir. Tombol segarkan statistik ditempatkan di header performa.
+- API ringkasan menambah parameter opsional `breakdown=1`, agregat per banner dan perbandingan periode sebelumnya hanya jika histori lengkap. Total kumulatif pada tabel tetap dipertahankan.
+- Diagnosis lokal: migrasi 0028 dan 0029 tertunda; tabel harian belum ada sehingga transaksi event baru gagal. Keduanya sudah diterapkan melalui `npm run db:migrate` pada PostgreSQL dev lokal. Total asli 14 tayangan dan 1 klik tetap utuh. Tidak menjalankan migrasi produksi; aktivitas yang gagal tercatat tidak di-backfill.
+- UI membedakan pencatatan belum tersedia dari periode tanpa aktivitas. Panduan Iklan diperbarui.
+- Dependensi yang sudah ada dalam perubahan lokal ikut disimpan: `recharts` 3.11.3 dan `react-is` 19.3.1 beserta lockfile. Tidak ada env baru.
+- Validasi: lint, typecheck, build dan 24 tes Iklan lulus, termasuk migrasi database test kosong, event HTTP, konsistensi KPI/grafik dan kuota klik konkuren. Suite penuh: 287 lulus, 12 gagal pada Auth/RBAC dan Lab, 3 dilewati. Tidak menjalankan Playwright; spec visual yang sudah ada ikut disimpan, belum tervalidasi.
+- Inventaris batch ini: `package.json`, `package-lock.json`, `src/app/admin/ads/README.md`, `panel.tsx`, `performance.tsx`, `performance-charts.tsx`, `performance-data.ts`, `performance-data.test.ts`, `src/app/admin/foundation.css`, `src/lib/ads-input.ts`, `src/server/services/ads.ts`, `src/server/services/ads.test.ts`, `tests/e2e/ads-performance.spec.ts`, serta catatan ini.
+- Verifikasi manual: tampilkan dan klik banner artikel, segarkan statistik dashboard, periksa tren/filter/CSV, lalu cek area gulir desktop/mobile. Donat membutuhkan 30 tayangan dan dua posisi.

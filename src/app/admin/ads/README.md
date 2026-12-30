@@ -13,7 +13,7 @@ Sidebar tersembunyi pada lebar di bawah 1280 px. Beberapa materi per posisi meng
 
 Migrasi `0026_article_ad_placements.sql` melengkapi JSON `article.ads` di `site_settings` tanpa mengubah ID atau statistik. Iklan lama tetap khusus desktop. Halaman artikel dirender per permintaan agar konfigurasi dan ukuran tersedia sejak HTML pertama. Cache data artikel dan tautan tetap digunakan.
 
-Migrasi `0027_banner_trash.sql` menyimpan konfigurasi banner terhapus dan waktu hapus di `ad_banner_stats`. Pemulihan mempertahankan counter dan mengembalikan banner ke daftar utama dalam keadaan nonaktif. KPI dan grafik menggunakan counter kumulatif banner dalam daftar utama.
+Migrasi `0027_banner_trash.sql` menyimpan konfigurasi banner terhapus dan waktu hapus di `ad_banner_stats`. Pemulihan mempertahankan counter dan mengembalikan banner ke daftar utama dalam keadaan nonaktif. Tabel pengelolaan menampilkan counter kumulatif.
 
 ## Fase 4: Banner dan Tong Sampah
 
@@ -38,14 +38,16 @@ Verifikasi manual (ID/EN, Light/Dark, layar kecil, dan keyboard):
 
 ## Fase 5: Statistik Banner
 
-KPI, peringkat, dan tabel utama memakai baris dari snapshot yang sama: inventaris utama beserta counter per ID. Semua status dihitung; arsip dan counter tanpa banner di daftar utama tidak dihitung. Banner tanpa counter bernilai nol. CTR total dan CTR per posisi dihitung dari jumlah klik dibagi jumlah tayangan, bukan rata-rata CTR tiap banner.
+Performa banner memakai histori harian untuk KPI tayangan/klik/CTR, tren, peringkat (maksimum delapan berdasarkan tayangan), posisi, dan CSV. Filter `days`, `position`, serta `bannerId` dipertahankan di URL. Banner aktif adalah status saat ini untuk pilihan yang sama; tidak ada histori status aktif. Tabel pengelolaan tetap memakai total kumulatif dan dapat disaring secara terpisah dengan memilih peringkat.
 
-Skema hanya menyimpan counter kumulatif, jadi grafik tidak menampilkan tren atau filter tanggal. Posisi pada grafik mengikuti posisi banner saat ini; counter lama tidak mencatat posisi saat event terjadi.
+Perbandingan ditampilkan jika seluruh periode sebelumnya sudah tercatat. CTR adalah klik dibagi tayangan, bukan rata-rata CTR harian/banner. Donat hanya tampil mulai dari 30 tayangan dan dua posisi yang memiliki tayangan.
 
 ### Ringkasan harian (API)
 
-`GET /api/admin/ads?days=7&position=top&bannerId=<uuid>` memakai izin yang sama dengan menu Iklan. Hari dapat dipilih 7 (default), 30, atau 90; posisi dan ID opsional. Deret memakai kalender Asia/Jakarta dan mencakup hari ini. `startedAt` dan `startDate` menandai awal pencatatan; sebelumnya `counts: null`. Hari pertama parsial. Tidak ada backfill dari total lama.
+`GET /api/admin/ads?days=7&position=top&bannerId=<uuid>` memakai izin yang sama dengan menu Iklan. Hari dapat dipilih 7 (default), 30, atau 90; posisi dan ID opsional. Deret memakai kalender Asia/Jakarta dan mencakup hari ini. `startedAt` dan `startDate` menandai awal pencatatan; sebelumnya `counts: null`. Hari pertama ditandai parsial pada deret. Tambahkan `breakdown=1` untuk memperoleh total periode per banner dan `previous` (agregat periode sebelumnya atau `null` jika belum tercatat penuh). Tidak ada backfill dari total lama.
 
-Tayangan dan klik harian bertambah bersama total yang lolos kuota; tutup hanya dicatat ketika ambang penutupan banner tercapai. Penghitung harian tidak menyimpan data pengunjung. Tong Sampah menyimpan histori tetapi mengecualikan banner dari semua ringkasan, termasuk saat difilter dengan ID. Pulihkan banner untuk memasukkan historinya lagi; aktifkan kembali untuk melanjutkan pencatatan. Hapus permanen dan Kosongkan Tong Sampah menghapus histori terkait; reset total tidak. Filter posisi mengikuti posisi banner saat ini. Tampilan performa kumulatif tetap seperti sebelumnya.
+Tayangan dan klik harian bertambah bersama total yang lolos kuota; tutup hanya dicatat ketika ambang penutupan banner tercapai. Penghitung harian tidak menyimpan data pengunjung. Tong Sampah menyimpan histori tetapi mengecualikan banner dari semua ringkasan, termasuk saat difilter dengan ID. Pulihkan banner untuk memasukkan historinya lagi; aktifkan kembali untuk melanjutkan pencatatan. Hapus permanen dan Kosongkan Tong Sampah menghapus histori terkait; reset total tidak. Filter posisi mengikuti posisi banner saat ini. Tabel pengelolaan banner tetap menampilkan angka kumulatif.
 
-Backup database sebelum deploy: migrasi 0029 berjalan otomatis saat container aplikasi dimulai.
+Pencatatan membutuhkan `0029_ad_banner_daily_stats.sql`. Di database dev lokal, jalankan `npm run db:migrate` jika panel menyatakan pencatatan harian belum tersedia. Tanpa migrasi ini, event baru gagal dicatat, termasuk pada total kumulatif, karena keduanya ditulis dalam transaksi yang sama. Total lama tetap utuh, tetapi tidak dimasukkan ke grafik periode.
+
+Untuk memeriksa pencatatan, buka artikel dengan banner aktif, tunggu materi terlihat, lalu klik tautannya. Kembali ke tab Banner dan pilih **Segarkan statistik**. Periksa angka Tayangan, Klik, dan CTR serta Tren Harian pada posisi yang sesuai. Porsi tayangan (donat) baru muncul setelah minimal 30 tayangan di setidaknya dua posisi.
