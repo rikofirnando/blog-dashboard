@@ -4,9 +4,12 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { eq } from "drizzle-orm";
 import { expect, it, vi } from "vitest";
 import { GET, PATCH } from "../../app/api/admin/ads/route";
+import { POST } from "../../app/api/public/ads/route";
+import { performanceReport } from "../../app/admin/ads/performance-data";
 import { closePool, getDb, getPool } from "../../db/client";
 import { adBannerDailyStats, adBannerStats, sessions, siteSettings, userPermissions, users } from "../../db/schema";
 import { placements, type AdSettings } from "../../lib/ads-input";
+import { recentJakartaDates } from "../../lib/ads-dates";
 import { digest, newToken } from "../auth/crypto";
 import { adsWorkspace, manageAds, publicAds, readAds, trackAd } from "./ads";
 
@@ -88,6 +91,10 @@ it("memigrasikan iklan lama, memeriksa akses dan mengelola empat slot dengan sta
       expect((await patch({ action: "save", banner: { ...creative, placement } })).status).toBe(200);
     }
     const context = { page: "article", device: "desktop" } as const;
+    const postEvent = (id: string, event: "view" | "click") => POST(new Request("https://blog.test/api/public/ads", {
+      method: "POST", headers: { Origin: "https://blog.test", "Content-Type": "application/json" },
+      body: JSON.stringify({ ...context, id, event }),
+    }), {});
     const ads = await publicAds(context);
     expect(ads.banners.map(item => item.placement)).toEqual(Object.values(placements));
     expect(ads.afterParagraph).toBe(3);
@@ -101,21 +108,40 @@ it("memigrasikan iklan lama, memeriksa akses dan mengelola empat slot dengan sta
     await db.insert(adBannerStats).values({ bannerId: tracked, views: 40, clicks: 10 });
     await Promise.all(Array.from({ length: 8 }, (_, index) =>
       trackAd({ ...context, id: tracked, event: "view" }, { ipHash: "fixture-" + index, userAgent: null })));
-    for (const event of ["click", "dismiss"] as const) {
-      await trackAd({ ...context, id: tracked, event }, { ipHash: "fixture", userAgent: null });
-    }
-    const counts = { views: 48, clicks: 11 };
-    expect(await db.select().from(adBannerStats)).toMatchObject([counts]);
-    const daily = { views: 8, clicks: 1, dismissals: 1 };
+    expect((await postEvent(tracked, "click")).status).toBe(204);
+    await trackAd({ ...context, id: tracked, event: "dismiss" }, { ipHash: "fixture", userAgent: null });
+    expect(await db.select().from(adBannerStats)).toMatchObject([{ views: 48, clicks: 11 }]);
+    const firstDaily = { views: 8, clicks: 1, dismissals: 1 };
     const [dailyRow] = await db.select().from(adBannerDailyStats).where(eq(adBannerDailyStats.bannerId, tracked));
-    expect(dailyRow).toMatchObject(daily);
+    expect(dailyRow).toMatchObject(firstDaily);
     const dailyReport = async (position: string) => (await summary(
       "?days=30&bannerId=" + tracked + "&position=" + position, token,
     )).json();
     const report = await dailyReport("top");
     expect(report.daily).toHaveLength(30);
-    expect(report.daily.find((row: { date: string }) => row.date === dailyRow!.date).counts).toEqual(daily);
+    expect(report.daily.find((row: { date: string }) => row.date === dailyRow!.date).counts).toEqual(firstDaily);
     expect((await dailyReport("right")).daily.at(-1).counts).toEqual({ views: 0, clicks: 0, dismissals: 0 });
+    const dashboardResponse = () => summary("?days=7&breakdown=1&bannerId=" + tracked, token).then(res => res.json());
+    const chart = performanceReport(await dashboardResponse());
+    expect(chart.daily.find(row => row.date === dailyRow!.date)).toMatchObject({ views: 8, clicks: 1, ctr: 1 / 8 });
+    expect(chart.ranking).toMatchObject([{ id: tracked, views: 8, clicks: 1 }]);
+    expect(chart.positions.find(row => row.position === "top")).toMatchObject(chart.totals);
+    expect(chart.previous).toBeNull();
+    expect((await postEvent(tracked, "view")).status).toBe(204);
+    expect((await postEvent(tracked, "click")).status).toBe(204);
+    const daily = { views: 9, clicks: 2, dismissals: 1 };
+    const counts = { views: 49, clicks: 12 };
+    expect(performanceReport(await dashboardResponse()).totals).toEqual({ views: daily.views, clicks: daily.clicks, ctr: 2 / 9 });
+    expect((await adsWorkspace()).stats[tracked]).toEqual(counts);
+    const [priorStart] = recentJakartaDates(new Date(), 14);
+    const startKey = eq(siteSettings.key, "article.ads.dailyStatsStartedAt");
+    await db.insert(adBannerDailyStats).values({ bannerId: tracked, date: priorStart!, views: 20, clicks: 2 });
+    await db.update(siteSettings).set({ value: priorStart + "T00:01:00+07:00" }).where(startKey);
+    expect((await dashboardResponse()).previous).toBeNull();
+    await db.update(siteSettings).set({ value: priorStart + "T00:00:00+07:00" }).where(startKey);
+    expect(performanceReport(await dashboardResponse()).previous).toEqual({ views: 20, clicks: 2, ctr: 0.1 });
+    await db.delete(adBannerDailyStats).where(eq(adBannerDailyStats.date, priorStart!));
+    await db.update(siteSettings).set({ value: report.startedAt }).where(startKey);
     expect((await patch({ action: "purge", ids: [tracked], confirmation: true })).status).toBe(200);
     expect((await readAds()).banners.some(b => b.id === tracked)).toBe(true);
     expect((await patch({ action: "status", status: "draft", id: tracked })).status).toBe(200);
@@ -161,6 +187,19 @@ it("memigrasikan iklan lama, memeriksa akses dan mengelola empat slot dengan sta
     expect((await patch({ action: "disable_all" })).status).toBe(200);
     expect((await publicAds(context)).banners).toHaveLength(0);
     expect((await readAds()).banners.find(banner => banner.id === middle.id)?.draft).toBe(true);
+
+    const capped = ads.banners.find(banner => banner.position === "right")!.id;
+    expect((await patch({ action: "save", id: capped,
+      banner: { ...creative, placement: placements.right, maxClicks: 1 } })).status).toBe(200);
+    expect((await postEvent(capped, "view")).status).toBe(204);
+    const concurrent = await Promise.all([postEvent(capped, "click"), postEvent(capped, "click")]);
+    expect(concurrent.map(response => [response.status, response.headers.get("X-Ad-Unavailable")]))
+      .toEqual([[204, "1"], [204, "1"]]);
+    expect((await adsWorkspace()).stats[capped]).toEqual({ views: 1, clicks: 1 });
+    const cappedReport = await (await summary(`?days=7&breakdown=1&bannerId=${capped}`, token)).json();
+    expect(performanceReport(cappedReport).totals).toEqual({ views: 1, clicks: 1, ctr: 1 });
+    expect((await publicAds(context)).banners).toHaveLength(0);
+
     const stale = (await adsWorkspace()).revision;
     expect((await patch({ action: "trash_all", confirmation: "HAPUS" })).status).toBe(200);
     expect((await publicAds(context)).banners).toHaveLength(0);

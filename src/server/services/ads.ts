@@ -53,28 +53,62 @@ export async function summarizeDailyAds(token: string | undefined, filter: z.inf
       .where(eq(siteSettings.key, "article.ads.dailyStatsStartedAt"));
     const startedAt = typeof start?.value === "string" ? new Date(start.value).toISOString() : null;
     const startDate = startedAt ? jakartaDate(new Date(startedAt)) : null;
-    const dates = recentJakartaDates(new Date(), filter.days);
+    const dates = recentJakartaDates(new Date(), filter.days * (filter.breakdown ? 2 : 1));
+    const currentDates = dates.slice(-filter.days);
+    const currentStart = currentDates[0]!;
+    const previousComplete = Boolean(filter.breakdown && startedAt && startDate &&
+      (startDate < dates[0]! || startedAt === new Date(dates[0]! + "T00:00:00+07:00").toISOString()));
     const { banners } = await readAds(tx);
-    const bannerIds = banners.filter(banner =>
+    const filteredBanners = banners.filter(banner =>
       (!filter.position || banner.position === filter.position) &&
       (!filter.bannerId || banner.id === filter.bannerId),
-    ).map(banner => banner.id);
+    );
+    const bannerIds = filteredBanners.map(banner => banner.id);
     const table = adBannerDailyStats;
+    const dimensions = filter.breakdown ? [table.date, table.bannerId] : [table.date];
     const rows = startDate && bannerIds.length > 0 ? await tx.select({
+      bannerId: filter.breakdown ? table.bannerId : sql<null>`null`,
       date: table.date, views: sum(table.views).mapWith(Number),
       clicks: sum(table.clicks).mapWith(Number), dismissals: sum(table.dismissals).mapWith(Number),
     }).from(table).where(and(
-      gte(table.date, dates[0]!), gte(table.date, startDate), lte(table.date, dates.at(-1)!),
+      gte(table.date, previousComplete ? dates[0]! : currentStart), gte(table.date, startDate), lte(table.date, dates.at(-1)!),
       inArray(table.bannerId, bannerIds),
-    )).groupBy(table.date) : [];
-    const byDate = new Map(rows.map(({ date, ...counts }) => [date, counts]));
+    )).groupBy(...dimensions) : [];
+    const emptyCounts = () => ({ views: 0, clicks: 0, dismissals: 0 });
+    type Counts = ReturnType<typeof emptyCounts>;
+    const byDate = new Map<string, Counts>();
+    const byBanner = new Map<string, Counts>();
+    const previous = previousComplete ? emptyCounts() : null;
+    function addCounts(total: Counts, counts: Counts) {
+      total.views += counts.views;
+      total.clicks += counts.clicks;
+      total.dismissals += counts.dismissals;
+    }
+    for (const { date, bannerId, ...counts } of rows) {
+      if (date < currentStart) {
+        if (previous) addCounts(previous, counts);
+        continue;
+      }
+      const day = byDate.get(date) ?? emptyCounts();
+      addCounts(day, counts);
+      byDate.set(date, day);
+      if (bannerId) {
+        const banner = byBanner.get(bannerId) ?? emptyCounts();
+        addCounts(banner, counts);
+        byBanner.set(bannerId, banner);
+      }
+    }
     return {
       startedAt, startDate, timeZone: "Asia/Jakarta",
-      daily: dates.map(date => ({
+      daily: currentDates.map(date => ({
         date,
         partial: date === startDate,
-        counts: !startDate || date < startDate ? null : byDate.get(date) ?? { views: 0, clicks: 0, dismissals: 0 },
+        counts: !startDate || date < startDate ? null : byDate.get(date) ?? emptyCounts(),
       })),
+      ...(filter.breakdown ? {
+        previous,
+        banners: filteredBanners.map(({ id, name, position }) => ({ id, name, position, ...byBanner.get(id) ?? emptyCounts() })),
+      } : {}),
     };
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }

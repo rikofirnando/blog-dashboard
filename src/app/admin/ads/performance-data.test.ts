@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bannerPerformanceRows, summarizePerformance } from "./performance-data";
+import { bannerPerformanceRows, performanceCsv, performanceReport, summarizePerformance } from "./performance-data";
 
 describe("banner performance snapshot", () => {
   it("counts every main-table row regardless of status, but excludes trash and stale counters", () => {
@@ -24,4 +24,31 @@ describe("banner performance snapshot", () => {
     expect(summarizePerformance(rows)).toEqual({ views: 0, clicks: 1, ctr: 0 });
     expect(summarizePerformance([])).toEqual({ views: 0, clicks: 0, ctr: 0 });
   });
+});
+
+it("shares recorded values across the trend, ranking, breakdown, and KPI without filling unknown days", () => {
+  const report = performanceReport({
+    startDate: "2026-12-29",
+    daily: [
+      { date: "2026-12-28", partial: false, counts: null },
+      { date: "2026-12-29", partial: true, counts: { views: 40, clicks: 4 } },
+      { date: "2026-12-30", partial: false, counts: { views: 0, clicks: 1 } },
+    ],
+    banners: [
+      { id: "a", name: "A", position: "top", views: 25, clicks: 3 },
+      { id: "b", name: "B", position: "right", views: 15, clicks: 2 },
+    ],
+    previous: null,
+  });
+  expect(report.daily.map(({ views, clicks, ctr }) => [views, clicks, ctr]))
+    .toEqual([[null, null, null], [40, 4, 0.1], [0, 1, 0]]);
+  expect(report.ranking.map(({ id, views }) => [id, views])).toEqual([["a", 25], ["b", 15]]);
+  expect(summarizePerformance(report.positions)).toEqual(report.totals);
+  expect(report.totals).toEqual({ views: 40, clicks: 5, ctr: 0.125 });
+  expect(report.previous).toBeNull();
+});
+
+it("quotes CSV fields and neutralizes spreadsheet formulas", () => {
+  expect(performanceCsv([["=1+1", "+1", "-1", "@a", "  =1", 'A, "B"', -4]]))
+    .toBe("\uFEFF\"'=1+1\",\"'+1\",\"'-1\",\"'@a\",\"'  =1\",\"A, \"\"B\"\"\",\"-4\"");
 });

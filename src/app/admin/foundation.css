@@ -592,3 +592,56 @@
     .comment-reply-row[data-open="true"] .comment-reply-reveal { grid-template-rows: 0fr; opacity: 0; }
   }
 }
+
+section.ads-performance {
+  padding: 1rem;
+  --ads-chart-top: #0a6cb0;
+  --ads-chart-middle: #f47230;
+  --ads-chart-bottom: #00b894;
+  --ads-chart-right: #6a4ce2;
+}
+:root[data-theme="dark"] .ads-performance {
+  --ads-chart-top: #2391db;
+  --ads-chart-middle: #e76624;
+  --ads-chart-bottom: #00a888;
+  --ads-chart-right: #9887ef;
+}
+
+.ads-chart-height { height: 220px; }
+.ads-performance-filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr); }
+.ads-performance-ranking { grid-template-rows: repeat(8, minmax(0, 1fr)); }
+.ads-performance-rank { grid-template-columns: minmax(0, 3fr) minmax(1.25rem, 2fr) auto; }
+.ads-performance-data-label { width: 28%; }
+
+@media (min-width: 640px) {
+  .ads-performance-rank { grid-template-columns: minmax(0, 2fr) minmax(1.25rem, 3fr) auto; }
+}
+@media (min-width: 768px) {
+  section.ads-performance { padding: 1.25rem; }
+  .ads-chart-height { height: 260px; }
+}
+
+.ads-chart-bar[data-active="true"] { filter: brightness(1.14); }
+.ads-chart-sector[data-active="true"] { transform: scale(1.07); }
+.ads-performance-ranking:has(.ads-performance-rank:is(:hover, :focus-visible, :active))
+  .ads-performance-rank:not(:is(:hover, :focus-visible, :active)) .ads-performance-rank-fill { opacity: 0.6; }
+.ads-performance-rank:is(:hover, :focus-visible, :active) .ads-performance-rank-fill { filter: brightness(1.14); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .ads-chart-bar { transition: opacity 150ms ease-out, filter 150ms ease-out; }
+  .ads-chart-sector { transition: transform 150ms ease-out, fill-opacity 150ms ease-out; }
+  .ads-performance-rank-fill { transition: width 300ms ease-out, opacity 150ms ease-out, filter 150ms ease-out; }
+
+  [data-testid="ads-performance-trend-chart"] .recharts-area-area { animation: ads-area-rise 600ms ease-out both; }
+  .ads-performance-rank-fill { animation: ads-rank-enter 600ms ease-out; }
+}
+
+@keyframes ads-area-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes ads-rank-enter {
+  from { transform: scaleX(0); transform-origin: left; }
+  to { transform: scaleX(1); transform-origin: left; }
+}

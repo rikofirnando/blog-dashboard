@@ -124,4 +124,5 @@ export const adDailyStatsQuery = z.object({
   days: z.enum(["7", "30", "90"]).default("7").transform(Number),
   position: position.optional(),
   bannerId: z.uuid().optional(),
+  breakdown: z.literal("1").optional(),
 });

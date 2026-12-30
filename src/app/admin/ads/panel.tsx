@@ -9,9 +9,8 @@ import { Action } from "../ui/controls";
 import { Dropzone } from "../ui/dropzone";
 import { SegmentedTabs, TabPanel } from "../ui/animated-tabs";
 import { CollectionTable } from "../ui/list";
-import { MetricCard } from "../ui/summary";
 import { BannerPerformance } from "./performance";
-import { bannerPerformanceRows, summarizePerformance } from "./performance-data";
+import { bannerPerformanceRows } from "./performance-data";
 import Image from "next/image";
 
 import { SubmissionInbox, type InboxRow } from "../submission-inbox";
@@ -251,14 +250,15 @@ export function AdsPanel({ initial: ads, trash, revision, canUpload, serverNow, 
   const [refreshing, startRefresh] = useTransition();
   const refresh = () => startRefresh(() => router.refresh());
   const [showTrash, setShowTrash] = useState(false);
+  const [tableBannerId, setTableBannerId] = useState<string>();
+  const tableBanner = ads.banners.find(banner => banner.id === tableBannerId);
   const selectAllRegion = useRef<HTMLTableCellElement>(null);
   const [selected, select] = useState<string[]>([]);
   const [trashPage, setTrashPage] = useState(1);
   const pages = Math.max(1, Math.ceil(trash.length / 100));
   const page = Math.min(trashPage, pages);
-  const rows = showTrash ? trash.slice((page - 1) * 100, page * 100) : ads.banners;
-  const performanceRows = bannerPerformanceRows(ads.banners, stats);
-  const tableRows = showTrash ? bannerPerformanceRows(rows, stats) : performanceRows;
+  const rows = showTrash ? trash.slice((page - 1) * 100, page * 100) : ads.banners.filter(banner => !tableBanner || banner.id === tableBanner.id);
+  const tableRows = bannerPerformanceRows(rows, stats);
   const chosen = rows.filter(row => selected.includes(row.id)).map(row => row.id);
   const [now, setNow] = useState(serverNow);
   const previewTrigger = useRef<HTMLButtonElement>(null);
@@ -328,12 +328,15 @@ export function AdsPanel({ initial: ads, trash, revision, canUpload, serverNow, 
   }
 
   const active = ads.banners.filter((banner) => adStatus(ads, banner, now, stats[banner.id]) === "active").length;
-  const totals = summarizePerformance(performanceRows);
   const percentage = (ctr: number) => ctr.toLocaleString("id-ID", { style: "percent", maximumFractionDigits: 2 });
 
   const requestParams = new URLSearchParams({ tab: "requests" });
   if (requestPage > 1) requestParams.set("page", String(requestPage));
   if (focus) requestParams.set("focus", focus);
+  const refreshAction = <Action className="h-10 rounded-lg" variant="secondary" loading={refreshing} disabled={busy} onClick={refresh}
+    data-testid="ads-banner-refresh-button">
+    <RefreshCw size={16} aria-hidden="true" />{en ? "Refresh statistics" : "Segarkan statistik"}
+  </Action>;
 
   return <div className="space-y-4">
     {confirmation}
@@ -349,21 +352,15 @@ export function AdsPanel({ initial: ads, trash, revision, canUpload, serverNow, 
     {feedback && !editing && <p role="alert" className="text-ui-danger">{feedback}</p>}
     {view === "slots" && <SlotSettings ads={ads} busy={busy} save={save} />}
     <div hidden={view !== "banner"} className="space-y-6">
-      {!showTrash && <>
-        <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-          {([
-            ["Banner aktif", active, "Sedang tayang"], ["Tayangan", totals.views, "Semua banner"],
-            ["Klik", totals.clicks, "Semua banner"], ["CTR", percentage(totals.ctr), totals.views < 100 ? "Data masih sedikit" : "Klik per tayangan"],
-          ] as const).map(([label, value, context]) => <MetricCard key={label} label={label}
-            value={value.toLocaleString(en ? "en-GB" : "id-ID")} context={context} />)}
-        </div>
-      </>}
+      {view === "banner" && !showTrash && <BannerPerformance version={serverNow} tableBanner={tableBanner?.id} refreshAction={refreshAction}
+        banners={ads.banners.map(banner => ({
+          id: banner.id, name: banner.name, position: banner.position,
+          active: adStatus(ads, banner, now, stats[banner.id]) === "active",
+        }))} filterTable={id => { setTableBannerId(id); select([]); }} />}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h2 className="font-display text-xl font-semibold">{showTrash ? (en ? "Trash" : "Tong Sampah") : "Banner"}</h2>
         <div className="flex flex-wrap gap-2 sm:ml-auto sm:justify-end">
-          <Action className="h-10 rounded-lg" variant="secondary" loading={refreshing} disabled={busy} onClick={refresh}>
-            <RefreshCw size={16} aria-hidden="true" />{en ? "Refresh statistics" : "Segarkan statistik"}
-          </Action>
+          {showTrash && refreshAction}
           <Action className="h-10 rounded-lg" disabled={busy} onClick={() => { setFeedback(""); setEditing({}); }}>
             <Plus size={16} aria-hidden="true" />{en ? "Add banner" : "Tambah banner"}
           </Action>
@@ -417,6 +414,12 @@ export function AdsPanel({ initial: ads, trash, revision, canUpload, serverNow, 
           select([]);
           selectAllRegion.current?.querySelector("input")?.focus();
         }}><X size={16} aria-hidden="true" />{en ? "Clear selection" : "Batal pilih"}</Button>
+      </div>}
+      {!showTrash && tableBanner && <div className="flex flex-wrap items-center gap-2 text-sm" data-testid="ads-banner-filter-status">
+        <span className="min-w-0 break-words" role="status">{en ? "Table filter" : "Filter tabel"}: {tableBanner.name}</span>
+        <Button variant="outline" onClick={() => { setTableBannerId(undefined); select([]); }} data-testid="ads-banner-clear-filter-button">
+          <X size={16} aria-hidden="true" />{en ? "Clear filter" : "Hapus filter"}
+        </Button>
       </div>}
       {showTrash && <p>{en ? "Restored banners return as disabled." : "Banner yang dipulihkan kembali dengan status Nonaktif."}</p>}
       <LoadState refreshing={refreshing}><div className="max-md:[&_.ui-grid]:border-0 max-md:[&_.ui-grid]:bg-transparent max-md:[&_tbody_tr]:mb-3 max-md:[&_tbody_tr]:rounded-lg max-md:[&_tbody_tr]:border max-md:[&_tbody_tr]:bg-card max-md:[&_tbody_tr]:!p-4">
@@ -493,7 +496,6 @@ export function AdsPanel({ initial: ads, trash, revision, canUpload, serverNow, 
         <span>{page} / {pages}</span>
         <Button disabled={busy || page === pages} onClick={() => { select([]); setTrashPage(page + 1); }}>Berikutnya</Button>
       </nav>}
-      {!showTrash && <BannerPerformance rows={performanceRows} />}
     </div>
     </TabPanel>
     <Modal open={!!imagePreview} title={en ? "Banner preview" : "Pratinjau banner"} description={imagePreview?.name ?? ""}
