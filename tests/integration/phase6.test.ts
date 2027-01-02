@@ -1,16 +1,18 @@
+import { GET as exportStats } from "../../src/app/api/admin/stats/export/route";
+import { jakartaDay } from "../../src/lib/public-engagement";
 import nodemailer from "nodemailer";
 import { POST as postEngagement } from "../../src/app/api/public/engagement/route";
 import { GET as getSubmission, POST as postSubmission } from "../../src/app/api/public/submissions/route";
 import { PATCH as patchSubmission } from "../../src/app/api/admin/submissions/route";
 import { dashboard, getSiteProfile, saveSiteProfile } from "../../src/server/services/admin-workspace";
-import { publicationStats } from "../../src/server/services/publication-stats";
+import { publicationDetail, publicationReport, publicationStats } from "../../src/server/services/publication-stats";
 import { createHash, randomUUID } from "node:crypto";
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { eq, like } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { getDb, getPool } from "../../src/db/client";
-import { articleReactions, articleVisits, authRateLimits, categories, comments, dashboardNotifications, permissions, postRedirects, posts, postTags, publicSubmissions, sessions, tags, userPermissions, users } from "../../src/db/schema";
+import { articleHourlyViews, articleReactions, articleVisits, authRateLimits, categories, comments, dashboardNotifications, permissions, postRedirects, posts, postTags, publicSubmissions, sessions, tags, userPermissions, users } from "../../src/db/schema";
 import { PAGE_SIZE } from "../../src/lib/pagination";
 import { permissionCatalog } from "../../src/lib/permissions";
 import { moderationInput } from "../../src/lib/public-input";
@@ -243,7 +245,9 @@ it("mencatat view berulang, pembaca unik, dan satu reaksi yang dapat diganti", a
   const first = await postEngagement(publicRequest(endpoint, "", view), undefined);
   expect(first.status).toBe(200);
   const cookie = first.headers.get("Set-Cookie")!.split(";")[0];
-  await postEngagement(publicRequest(endpoint, cookie, view), undefined);
+  const concurrent = await Promise.all(Array.from({ length: 5 }, () =>
+    postEngagement(publicRequest(endpoint, cookie, view), undefined)));
+  expect(concurrent.map(({ status }) => status)).toEqual([200, 200, 200, 200, 200]);
   for (const reaction of ["like", "like", "love"]) {
     const response = await postEngagement(publicRequest(endpoint, cookie, { ...view, action: "react", reaction,
       fingerprint: reaction === "love" ? "9".repeat(64) : fingerprint }), undefined);
@@ -254,9 +258,12 @@ it("mencatat view berulang, pembaca unik, dan satu reaksi yang dapat diganti", a
   expect(await removed.json()).toEqual({ selected: null, counts: {} });
   const actor = { ...await requireSession(token), isSuperAdmin: true };
   const stats = await publicationStats(actor, { status: "published" });
-  expect(stats.rows.find(({ id }) => id === articleId)).toMatchObject({ views: 2, readers: 1 });
+  expect(stats.rows.find(({ id }) => id === articleId)).toMatchObject({ views: 6, readers: 1 });
+  const day = jakartaDay(new Date());
+  const hourly = await publicationStats(actor, { year: day.slice(0, 4), month: day.slice(5, 7), bucket: day });
+  expect(hourly.hourlyViews?.reduce((total, row) => total + row.views, 0)).toBe(6);
   const overview = await dashboard(actor);
-  expect(overview.popular[0]).toMatchObject({ id: articleId, views: 2, reactions: 0 });
+  expect(overview.popular[0]).toMatchObject({ id: articleId, views: 6, reactions: 0 });
 });
 
 it("berbagi cooldown dan kuota WIB, menampilkan notifikasi, dan mengonfirmasi fallback balasan", async () => {
@@ -493,4 +500,80 @@ it("memfilter rentang notifikasi dan mengurutkan sebelum pagination", async () =
   expect(newestPage.items[0].id).toBe(String(newest.id));
   expect(widerRange.total).toBe(PAGE_SIZE + 2);
   expect(widerRange.items[0].id).toBe(String(older.id));
+});
+
+
+it("membatasi Statistik dan CSV menurut izin serta mengecualikan draf dan arsip dari produktivitas", async () => {
+  const db = getDb();
+  const own = await requireSession(token);
+  const [reviewer] = await db.insert(users).values({ name: "Reviewer", email: "stats-reviewer@example.test" }).returning();
+  const reviewerToken = newToken();
+  await db.insert(sessions).values({ id: digest(reviewerToken), userId: reviewer.id, expiresAt: new Date(Date.now() + 3600_000) });
+  await db.insert(userPermissions).values({ userId: reviewer.id, permission: "post:read" });
+  const publishedAt = new Date("2020-12-29T04:00:00Z");
+  const [mine, other] = await db.insert(posts).values([
+    { permalink: "stats-own", status: "published", authorId: own.id },
+    { permalink: "stats-other", status: "published", authorId: reviewer.id },
+    { permalink: "stats-draft", status: "draft", authorId: own.id },
+    { permalink: "stats-archive", status: "archived", authorId: own.id },
+  ].map(row => ({ ...row, title: row.permalink, createdAt: publishedAt, publishedAt,
+    contentJson: { type: "doc" }, contentHtml: "<p>Statistik</p>" }))).returning();
+  await db.insert(articleVisits).values([
+    { postId: mine.id, day: "2020-12-29", reader: "fixture-reader", views: 2 },
+    { postId: mine.id, day: "2020-12-30", reader: "fixture-reader", views: 3 },
+    { postId: other.id, day: "2020-12-30", reader: "fixture-reader", views: 4 },
+  ]);
+
+  const filter = { year: "2020", month: "12" };
+  const ownStats = await publicationStats(own, filter);
+  expect(ownStats.activity).toEqual([{ day: "2020-12-29", count: 1 }]);
+  expect(ownStats).toMatchObject({ views: 5, readers: 1 });
+  expect(ownStats.rows.map(row => row.permalink).sort()).toEqual(["stats-archive", "stats-draft", "stats-own"]);
+  const reviewerActor = await requireSession(reviewerToken);
+  const fullStats = await publicationStats(reviewerActor, filter);
+  expect(fullStats.activity).toEqual([{ day: "2020-12-29", count: 2 }]);
+  expect(fullStats).toMatchObject({ views: 9, readers: 1 });
+  const withoutHourlyHistory = await publicationStats(reviewerActor, { ...filter, bucket: "2020-12-29" });
+  expect(withoutHourlyHistory.hourlyViews).toEqual([]);
+  expect(withoutHourlyHistory.views).toBe(9);
+
+  const range = { from: "2020-12-29", to: "2020-12-30", status: "published" } as const;
+  const report = await publicationReport(own, range, "2020-12-30");
+  const detail = await publicationDetail(own, range, 10, 0);
+  const response = await exportStats(new Request(
+    "https://blog.test/api/admin/stats/export?range=custom&from=2020-12-29&to=2020-12-30&status=published",
+    { headers: { Cookie: "__Host-riko-session=" + token } },
+  ), undefined);
+  expect(report.current).toEqual({ views: 5, readers: 1, published: 1 });
+  expect(report.trend.reduce((sum, row) => sum + row.views, 0)).toBe(report.current.views);
+  expect(report.popular?.[0].count).toBe(report.current.views);
+  expect(report.shares?.[0].count).toBe(report.current.views);
+  expect(detail.rows[0].views).toBe(report.current.views);
+  expect(await response.text()).toContain('"stats-own","stats-own","2020-12-29","11:00","","published","5","1"');
+
+  await db.update(posts).set({ categoryId }).where(eq(posts.id, mine.id));
+  await db.insert(articleHourlyViews).values({ postId: mine.id, day: "2020-12-29", hour: 11, views: 2 });
+  const weeklyFilter = { from: "2020-12-01", to: "2021-01-03", category: categoryId };
+  const weekly = await publicationReport(reviewerActor, weeklyFilter, "2021-01-03");
+  expect(weekly.resolution).toBe("week");
+  expect(weekly.current).toEqual({ views: 5, readers: 1, published: 1 });
+  expect(weekly.trend.find(row => row.views)).toMatchObject({ from: "2020-12-29", views: 5, readers: 1, published: 1 });
+  expect(weekly.hourly).toEqual({ since: "2020-12-29", rows: [{ weekday: 2, hour: 11, count: 2 }] });
+  expect((await publicationDetail(reviewerActor, { ...weeklyFilter, hour: "2-11" }, 10, 0)).rows.map(row => row.id)).toEqual([mine.id]);
+  expect((await publicationDetail(reviewerActor, { ...weeklyFilter, hour: "2-12" }, 10, 0)).rows).toEqual([]);
+  const monthly = await publicationReport(reviewerActor, { ...weeklyFilter, from: "2020-07-01", to: "2021-01-31" }, "2021-01-31");
+  expect(monthly.resolution).toBe("month");
+  expect(monthly.trend.find(row => row.views)).toMatchObject({ from: "2020-12-01", views: 5, readers: 1, published: 1 });
+
+
+
+  const download = (session?: string) => exportStats(new Request(
+    "https://blog.test/api/admin/stats/export?year=2020&month=12",
+    { headers: session ? { Cookie: "__Host-riko-session=" + session } : {} },
+  ), undefined);
+  expect((await download()).status).toBe(401);
+  const ownCsv = await (await download(token)).text();
+  expect(ownCsv).toContain("stats-own");
+  expect(ownCsv).not.toContain("stats-other");
+  expect(await (await download(reviewerToken)).text()).toContain("stats-other");
 });

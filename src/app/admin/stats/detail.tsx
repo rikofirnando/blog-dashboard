@@ -98,7 +98,7 @@ export function StatsDetail({ rows, filter, maxViews, total, size, page, start, 
               </th>;
             })}</tr>
           </thead>
-          <tbody>{rows.map(row => <tr key={row.id} className="hover:bg-[var(--color-hover)]">
+          <tbody>{rows.map(row => <tr key={row.id} data-selected={row.id === filter.article} className="hover:bg-[var(--color-hover)] data-[selected=true]:bg-[var(--color-hover)]">
             {rowContent(row).map((cell, index) => <td key={columns[index].label}
               className={`border-b border-rule px-2.5 py-2.5 last:pr-2 ${index >= 4 ? "text-right" : "text-left"}`}>{cell}</td>)}
           </tr>)}</tbody>
@@ -107,7 +107,7 @@ export function StatsDetail({ rows, filter, maxViews, total, size, page, start, 
       <ul className="grid gap-6 lg:hidden" aria-labelledby="stats-detail-title">
         {rows.map(row => {
           const [title, date, category, status, views, readers, action] = rowContent(row);
-          return <li key={row.id} className="min-w-0 rounded-card border border-rule bg-[var(--color-surface-muted)] p-5 text-sm">
+          return <li key={row.id} data-selected={row.id === filter.article} className="min-w-0 rounded-card border border-rule bg-[var(--color-surface-muted)] p-5 text-sm data-[selected=true]:border-accent">
             <div className="mb-4 flex items-start justify-between gap-4"><h3 className="min-w-0">{title}</h3>{action}</div>
             <dl className="grid grid-cols-2 gap-4">
               {[date, category, status, views, readers].map((value, index) => <div key={columns[index + 1].label} className="min-w-0">

@@ -3,14 +3,14 @@ import { jakartaDay } from "@/lib/public-engagement";
 import { statsFilter } from "@/lib/stats-input";
 import { api, query, sessionToken } from "@/server/auth/http";
 import { requireSession } from "@/server/auth/session";
-import { publicationCsvRows } from "@/server/services/publication-stats";
+import { publicationCsvRows, resolveStatsFilter } from "@/server/services/publication-stats";
 
 export const runtime = "nodejs";
 
 export const GET = api(async (request) => {
   const actor = await requireSession(sessionToken(request));
   const filter = query(request, statsFilter);
-  const rows = publicationCsvRows(actor, filter);
+  const rows = publicationCsvRows(actor, resolveStatsFilter(filter));
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {

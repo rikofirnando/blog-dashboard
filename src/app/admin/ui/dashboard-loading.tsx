@@ -10,9 +10,9 @@ import {
 type Page = "dashboard" | "stats" | "notifications" | "posts" | "editor" | "media" | "taxonomy" | "downloads"
   | "interviews" | "comments" | "feedback" | "scheduler" | "ads" | "import" | "export" | "settings" | "audit" | "users" | "profile";
 
-function ChartSkeleton({ className = "" }: { className?: string }) {
+function ChartSkeleton({ className = "", height = "h-48" }: { className?: string; height?: string }) {
   return <div className={`space-y-4 rounded-panel border border-rule bg-card p-4 sm:p-5 ${className}`}>
-    <Skeleton className="h-5 w-36" /><Skeleton className="h-48" />
+    <Skeleton className="h-5 w-36" /><Skeleton className={height} />
   </div>;
 }
 
@@ -43,7 +43,14 @@ function PageSilhouette({ page, grid }: { page: Page; grid?: boolean }) {
     </>;
     case "stats": return <>
       <FormModalSkeleton><ToolbarSkeleton count={3} card /><ToolbarSkeleton count={4} /></FormModalSkeleton>
-      <StatCardsSkeleton count={5} /><ChartSkeleton /><TableSkeleton cols={6} />
+      <StatCardsSkeleton count={4} />
+      <div className="grid gap-4 xl:grid-cols-12">
+        <ChartSkeleton className="xl:col-span-12" height="h-[220px] sm:h-[300px]" />
+        {[8, 4, 12, 8, 4].map((span, index) => <ChartSkeleton key={index}
+          className={span === 8 ? "xl:col-span-8" : span === 4 ? "xl:col-span-4" : "xl:col-span-12"}
+          height="h-[220px] sm:h-[260px]" />)}
+      </div>
+      <TableSkeleton cols={7} />
     </>;
     case "notifications": return <><ToolbarSkeleton count={4} /><SegmentedTabsSkeleton count={8} /><NotificationRowsSkeleton /></>;
     case "posts": return <><SegmentedTabsSkeleton count={6} /><ToolbarSkeleton count={5} /><BulkBarSkeleton />
