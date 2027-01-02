@@ -1,0 +1,46 @@
+.stats-dashboard {
+  --stats-category-1: #0a6cb0;
+  --stats-category-2: #f47230;
+  --stats-category-3: #00b894;
+  --stats-category-4: #6a4ce2;
+  --stats-heat-0: #eaf1f9;
+  --stats-heat-1: #bbd9f3;
+  --stats-heat-2: #7db8e8;
+  --stats-heat-3: #3c8fd0;
+  --stats-heat-4: #0a6cb0;
+}
+:root[data-theme="dark"] .stats-dashboard {
+  --stats-category-1: #2391db;
+  --stats-category-2: #e76624;
+  --stats-category-3: #00a888;
+  --stats-category-4: #9887ef;
+  --stats-heat-0: #112338;
+  --stats-heat-1: #0e3a5e;
+  --stats-heat-2: #14578a;
+  --stats-heat-3: #2391db;
+  --stats-heat-4: #8ccbff;
+}
+
+.dashboard-heat-block:focus-visible,
+.dashboard-heat-block:hover,
+.dashboard-heat-block[aria-pressed="true"] {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: 1px;
+  stroke: var(--ui-primary);
+}
+.dashboard-heat-block[data-unavailable="true"] {
+  opacity: .36;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .stats-enter { animation: stats-enter 600ms ease-out both; }
+  .dashboard-heat-block {
+    animation: stats-enter 600ms ease-out var(--heat-delay, 0ms) both;
+    transition: fill 300ms ease-out, background-color 300ms ease-out;
+  }
+  .dashboard-heat-block[data-unavailable="true"] { animation: none; }
+  .dashboard-chart-mark { transition: opacity 150ms ease-out; }
+  @keyframes stats-enter {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+}

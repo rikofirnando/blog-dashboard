@@ -204,6 +204,13 @@
       "when": 1798605676088,
       "tag": "0029_ad_banner_daily_stats",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1798868034564,
+      "tag": "0030_article_hourly_views",
+      "breakpoints": true
     }
   ]
 }

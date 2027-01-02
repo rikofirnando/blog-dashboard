@@ -13,4 +13,11 @@ export const engagementInput = z.discriminatedUnion("action", [
   visitorInput.extend({ action: z.literal("react"), reaction: z.enum(Object.keys(reactionOptions) as [keyof typeof reactionOptions, ...(keyof typeof reactionOptions)[]]).nullable() }),
 ]);
 
-export const jakartaDay = (now: Date) => new Date(+now + 7 * 3600_000).toISOString().slice(0, 10);
+const jakartaTime = (now: Date) => new Date(+now + 7 * 3600_000);
+
+export const jakartaDay = (now: Date) => jakartaTime(now).toISOString().slice(0, 10);
+
+export function jakartaHour(now: Date) {
+  const time = jakartaTime(now);
+  return { day: time.toISOString().slice(0, 10), hour: time.getUTCHours() };
+}

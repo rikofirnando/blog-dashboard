@@ -687,6 +687,23 @@ export const articleVisits = pgTable(
   (table) => [primaryKey({ columns: [table.postId, table.day, table.reader] })]
 );
 
+export const articleHourlyViews = pgTable(
+  'article_hourly_views',
+  {
+    postId: uuid('post_id')
+      .notNull()
+      .references(() => posts.id, { onDelete: 'cascade' }),
+    day: date('day').notNull(),
+    hour: integer('hour').notNull(),
+    views: bigint('views', { mode: 'number' }).notNull().default(1),
+  },
+  (table) => [
+    primaryKey({ columns: [table.day, table.hour, table.postId] }),
+    check('article_hourly_views_hour_check', sql`${table.hour} between 0 and 23`),
+    index('article_hourly_views_post_idx').on(table.postId),
+  ]
+);
+
 export const articleReactions = pgTable(
   'article_reactions',
   {

@@ -1,8 +1,8 @@
 import { and, count, eq, or, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { getDb } from "@/db/client";
-import { articleReactions, articleVisits, posts } from "@/db/schema";
-import { engagementInput, jakartaDay } from "@/lib/public-engagement";
+import { articleHourlyViews, articleReactions, articleVisits, posts } from "@/db/schema";
+import { engagementInput, jakartaHour } from "@/lib/public-engagement";
 import { privateDigest } from "../auth/crypto";
 import { AuthError } from "../auth/errors";
 import { publicPost } from "./public-blog";
@@ -10,6 +10,7 @@ import { publicIdentity } from "./public-visitor";
 import { limitKey, reserveAttempt } from "./rate-limit";
 
 export async function recordEngagement(request: Request, session: string, data: z.infer<typeof engagementInput>) {
+  const visit = data.action === "view" ? jakartaHour(new Date()) : null;
   const { ipHash, device } = publicIdentity(request, data.fingerprint);
   const visitor = privateDigest(JSON.stringify([ipHash, device]));
   const action = data.action;
@@ -18,14 +19,14 @@ export async function recordEngagement(request: Request, session: string, data: 
     throw new AuthError(429, { error: "RATE_LIMITED", retryAfter: 60 });
   }
   const db = getDb();
-  return db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     const [post] = await tx.select({ id: posts.id }).from(posts).where(and(
       eq(posts.id, data.post), publicPost,
     )).for("share");
     if (!post) throw new AuthError(404, { error: "POST_NOT_FOUND" });
-    if (data.action === "view") {
+    if (visit) {
       await tx.insert(articleVisits).values({
-        postId: post.id, reader: privateDigest(JSON.stringify([visitor, session])), day: jakartaDay(new Date()),
+        postId: post.id, reader: privateDigest(JSON.stringify([visitor, session])), day: visit.day,
       }).onConflictDoUpdate({
         target: [articleVisits.postId, articleVisits.day, articleVisits.reader],
         set: { views: sql`${articleVisits.views} + 1` },
@@ -56,4 +57,17 @@ export async function recordEngagement(request: Request, session: string, data: 
     ]);
     return { counts: Object.fromEntries(counts.map(({ reaction, count }) => [reaction, count])), selected: selected?.reaction ?? null };
   });
+
+  if (visit) {
+    // Keep existing daily totals independent of the optional hourly write.
+    try {
+      await db.insert(articleHourlyViews).values({ postId: data.post, ...visit }).onConflictDoUpdate({
+        target: [articleHourlyViews.day, articleHourlyViews.hour, articleHourlyViews.postId],
+        set: { views: sql`${articleHourlyViews.views} + 1` },
+      });
+    } catch {
+      console.warn("Pencatatan tayangan per jam gagal.");
+    }
+  }
+  return result;
 }
